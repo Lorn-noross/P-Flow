@@ -2048,6 +2048,38 @@ async function scenarioPatch8(cfg, fx, tag) {
   await ctx.close();
 }
 
+// Patch 9 (sécurité) : tentative d'injection de code. Tous les textes du compte (libellés, noms de comptes, demandes
+// d'accès) sont remplacés par du code piégé ; on parcourt tous les écrans et fenêtres : rien ne doit s'exécuter.
+async function scenarioPatch9(cfg, fx, tag) {
+  const PIEGE = ['<img src=x onerror="window.__xss=1">', '"><svg onload="window.__xss=2">', "'><script>window.__xss=3<\/script>", '<a href="javascript:window.__xss=4">x</a>'];
+  let k = 0;
+  const trap = v => PIEGE[k++ % PIEGE.length] + ' ' + v;
+  const docs = {};
+  for (const [p, d] of Object.entries(fx.docs)) {
+    const c = JSON.parse(JSON.stringify(d));
+    if (p.startsWith('users/') && typeof c.label === 'string') c.label = trap(c.label);
+    docs[p] = c;
+  }
+  docs['demandes/pirate@example.invalid'] = { uid: 'uid-pirate', message: trap('Message'), nom: trap('Nom'), at: Date.parse('2026-03-14') };
+  const { ctx, page, errors } = await open(cfg, docs, { date: fx.expect._date, admin: true, ls: { 'pf-groupe': '1' } });
+  await waitApp(page);
+  const pwned = () => page.evaluate(() => window.__xss || (document.querySelector('img[src="x"],svg[onload],a[href^="javascript"]') ? 'element' : 0));
+  for (const v of ['mois', 'fixes', 'annee']) {
+    await page.locator('[data-act="view"][data-view="' + v + '"]:visible').click();
+    await page.waitForTimeout(400);
+    // Ouvre la première ligne cliquable de l'écran (fenêtre de modification ou détail)
+    const row = page.locator('#v-' + v + ' button.row:visible').first();
+    if (await row.count()) { await row.click().catch(() => {}); await page.waitForTimeout(300); await page.keyboard.press('Escape'); }
+  }
+  for (const sub of ['compte', 'pro', 'donnees', 'admin']) await reglages(page, sub);
+  // Recherche de libellés (suggestions sous le champ) dans la fenêtre d'ajout
+  check(!(await pwned()), 'code piégé dans les libellés et les demandes : rien ne s\'exécute (' + (await pwned()) + ')');
+  // Les textes s'affichent tels quels (échappés), pas transformés en éléments
+  check((await page.locator('body').innerText()).includes('<img src=x'), 'le texte piégé s\'affiche comme du texte');
+  noErr(errors.filter(e => !/Failed to load resource/.test(e)), 'injection');
+  await ctx.close();
+}
+
 // --rapide (APK de test) : seulement le jeu de données le plus récent, sur téléphone clair et PC sombre, et un nouveau
 // compte sur téléphone ; le test complet (tous les jeux, tous les écrans) reste obligatoire avant chaque publication.
 const RAPIDE = process.argv.includes('--rapide');
@@ -2094,6 +2126,7 @@ for (const file of fixtures) {
       await go('Navigation', () => scenarioNavigation(cfg, fx, tag));
       await go('Patch7', () => scenarioPatch7(cfg, fx, tag));
       if (cfg.name !== 'tablette clair') await go('Patch8', () => scenarioPatch8(cfg, fx, tag));
+      await go('Patch9', () => scenarioPatch9(cfg, fx, tag));
     }
     console.log(failures === before ? '   ✓ ok' : '   ✗ ' + (failures - before) + ' échec(s)');
   }

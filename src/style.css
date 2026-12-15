@@ -991,3 +991,8 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .tuto-t{margin:0 2px 12px;font-size:calc(15*var(--u));line-height:1.45}
 .tuto-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .tuto-foot .btn-row{gap:6px;align-items:center}
+
+/* Patch 9 : verrou de l'appli, au-dessus de tout (fenêtres et visite guidée comprises). */
+.lock-screen{display:none;position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto}
+.locked .lock-screen{display:grid}
+.locked body{overflow:hidden}

@@ -37,6 +37,18 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
+      # Patch 9 (sécurité) : rien n'est construit ni publié si un de ces contrôles échoue.
+      - name: "Sécurité : failles connues des bibliothèques"
+        run: node tests/securite/audit.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: "Sécurité : tentatives d'intrusion sur les règles Firestore (émulateur, aucune donnée réelle)"
+        run: npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-pflow "node tests/securite/regles.mjs"
+
       - name: Déterminer la version
         id: version
         run: |

@@ -58,6 +58,21 @@ function decodeText(buf) {
   try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder('windows-1252').decode(buf); } // banques : souvent en Latin-1
   return t.replace(/^﻿/, '');
 }
+// Patch 9 (sécurité) : limites à l'import, pour qu'un fichier piégé ou énorme ne bloque pas l'appli.
+const MAX_OPS = 20000, MAX_LABEL = 140, MAX_AMOUNT = 1e8, MAX_UNZIP = 60e6;
+const tooMany = () => new Error('Trop de lignes dans ce fichier (' + MAX_OPS.toLocaleString('fr-FR') + ' au plus).');
+// Libellé raccourci, montant hors bornes refusé (compté comme ligne illisible).
+function sane(ops) {
+  if (ops.length > MAX_OPS) throw tooMany();
+  let bad = 0;
+  const out = [];
+  for (const o of ops) {
+    if (!(Math.abs(o.amount) <= MAX_AMOUNT)) { bad++; continue; }
+    o.label = String(o.label == null ? '' : o.label).slice(0, MAX_LABEL);
+    out.push(o);
+  }
+  return { ops: out, bad };
+}
 const ext = name => (String(name).toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
 // Renvoie { kind: 'rows', sheets: [{ name, rows }] } (CSV, Excel) ou { kind: 'ops', ops, balance } (OFX, QIF).
 export async function readImport(file) {
@@ -66,8 +81,8 @@ export async function readImport(file) {
   if (e === 'xls' && !(u8[0] === 0x50 && u8[1] === 0x4b)) throw new Error('Ancien format Excel (.xls) : ouvre-le et enregistre-le en .xlsx ou en CSV.');
   if (u8[0] === 0x50 && u8[1] === 0x4b) return { kind: 'rows', sheets: await readXlsx(buf) };
   const text = decodeText(buf);
-  if (e === 'ofx' || e === 'qfx' || /<OFX>|<STMTTRN>/i.test(text.slice(0, 4000))) return Object.assign({ kind: 'ops' }, parseOfx(text));
-  if (e === 'qif' || /^!Type:/im.test(text.slice(0, 200))) return { kind: 'ops', ops: parseQif(text), balance: null };
+  if (e === 'ofx' || e === 'qfx' || /<OFX>|<STMTTRN>/i.test(text.slice(0, 4000))) { const r = parseOfx(text); return { kind: 'ops', ops: sane(r.ops).ops, balance: r.balance }; }
+  if (e === 'qif' || /^!Type:/im.test(text.slice(0, 200))) return { kind: 'ops', ops: sane(parseQif(text)).ops, balance: null };
   return { kind: 'rows', sheets: [{ name: '', rows: parseCsv(text) }] };
 }
 
@@ -94,7 +109,7 @@ export function parseCsv(text) {
       if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch;
     } else if (ch === '"' && !cell.trim()) { q = true; cell = ''; }
     else if (ch === sep) { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; if (rows.length > MAX_OPS + 100) throw tooMany(); }
     else cell += ch;
   }
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
@@ -106,7 +121,20 @@ async function inflate(data) {
   if (typeof DecompressionStream === 'undefined') throw new Error('Cet appareil ne sait pas lire les fichiers Excel : enregistre le tableau en CSV.');
   let ds;
   try { ds = new DecompressionStream('deflate-raw'); } catch (e) { throw new Error('Cet appareil ne sait pas lire les fichiers Excel : enregistre le tableau en CSV.'); }
-  return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer());
+  // Patch 9 : lecture par morceaux, arrêtée au-delà de 60 Mo décompressés (fichier piégé « bombe zip »).
+  const rd = new Blob([data]).stream().pipeThrough(ds).getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.length;
+    if (n > MAX_UNZIP) { try { rd.cancel(); } catch (e) { /* déjà fermé */ } throw new Error('Ce fichier Excel est trop gros une fois ouvert : enregistre-le en CSV.'); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const v of parts) { out.set(v, o); o += v.length; }
+  return out;
 }
 async function unzip(buf, want) {
   const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
@@ -285,7 +313,8 @@ export function rowsToOps(rows, g, positive) {
     if (!signed) o.amount = Math.abs(o.amount) * (o.t ? o.t : positive === 'revenu' ? 1 : -1);
     delete o.t;
   }
-  return { ops, bad, needSign: !signed && !hasT };
+  const S = sane(ops);
+  return { ops: S.ops, bad: bad + S.bad, needSign: !signed && !hasT };
 }
 // Solde lu dans la colonne Solde : celui de la ligne la plus récente (la dernière de ce jour-là dans le fichier).
 export function balanceOf(ops) {

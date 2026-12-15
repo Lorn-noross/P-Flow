@@ -29,6 +29,7 @@
     if (ac && /^[a-z]{3,12}$/.test(ac) && ac !== 'bleu') d.setAttribute('data-accent', ac);
     var fx = g('pf-effets');
     if (fx === 'reduits' || (!fx && navigator.deviceMemory && navigator.deviceMemory <= 2)) d.setAttribute('data-effets', 'reduits');
+    if (g('pf-verrou') === '1') d.classList.add('locked'); // patch 9 : verrou (Android), écran caché dès le départ
   } catch (e) { /* apparence par défaut */ }
 })();
 </script>
@@ -319,6 +320,12 @@
           <p class="hint" id="ep-toggle-hint" hidden>Désactivée : tes opérations d'épargne restent enregistrées, mais elles ne sont plus affichées ni comptées.</p>
         </article>
         <!-- Patch 6 (point 6) -->
+        <!-- Patch 9 : verrou (Android seulement, réglage de l'appareil pf-verrou) -->
+        <article class="card stack native-only">
+          <h3>Verrou</h3>
+          <label class="check"><span>Verrouiller P-Flow<small>Empreinte ou code du téléphone à l'ouverture. Montants cachés dans les applis récentes.</small></span><input type="checkbox" id="verrou-toggle"></label>
+          <p class="hint">Réglé pour cet appareil seulement.</p>
+        </article>
         <article class="card stack">
           <h3>Rappel du solde</h3>
           <p class="hint">Ces jours-là, l'appli te demande ton solde.</p>
@@ -583,6 +590,15 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<!-- Patch 9 : verrou de l'appli (Android, réglage de l'appareil pf-verrou). Au-dessus de tout, même mise en page que « Vérifie ton email ». -->
+<div class="screen lock-screen" id="s-lock" aria-modal="true" role="dialog" aria-labelledby="lk-title">
+  <div class="screen-card">
+    <div class="auth-brand"><span class="mark"><svg class="i logo"><use href="#i-logo"/></svg></span></div>
+    <h2 id="lk-title">P-Flow verrouillé</h2>
+    <p class="error" id="lk-error" role="alert"></p>
+    <button type="button" class="btn primary block" id="lk-btn">Déverrouiller</button>
+  </div>
+</div>
 <!-- Patch 6 : didacticiel (point 9) : un seul calque, l'élément expliqué reste visible dans le « trou ». -->
 <div class="tuto" id="tuto" hidden>
   <div class="tuto-hole" aria-hidden="true"></div>

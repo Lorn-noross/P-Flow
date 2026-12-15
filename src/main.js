@@ -140,6 +140,9 @@ const NUM2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumF
 const amountStr = v => (Number.isInteger(r2(v)) ? NUM : NUM2).format(v).replace(/[\s\u00a0\u202f]/g, '');
 
 if (isNative) document.body.classList.add('native');
+// Patch 9 : verrou de l'appli (voir plus bas, « verrou de l'appli »).
+const LOCK_DELAY = 60000;
+const LOCK = { on: isNative && lsGet('pf-verrou') === '1', busy: false, away: 0 };
 
 /* ---------- apparence (propre à chaque appareil) ---------- */
 // pf-theme : auto | clair | sombre ; pf-noir : 1 ; pf-texte : grand ; pf-effets : reduits.
@@ -2585,6 +2588,7 @@ function renderReglages() {
   $$('#theme-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.theme)));
   $$('#texte-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.texte)));
   $('#noir-toggle').checked = APP.noir;
+  $('#verrou-toggle').checked = LOCK.on;
   $('#effets-toggle').checked = APP.effets === 'reduits';
   $('#export-btn').textContent = 'Ouvrir ' + S.year + ' dans un tableur';
   renderEr();
@@ -4105,6 +4109,70 @@ function openUpdAuto(btn) {
     onPick: v => { if (v in UPD_FREQ) { lsSet('pf-maj-auto', v); renderUpdate(); } } });
 }
 if (isNative) CapApp.addListener('appStateChange', st => { if (st && st.isActive) { checkDay(); if (S.ready) maybeAutoUpdate(); } });
+
+/* ---------- patch 9 : verrou de l'appli (Android) ---------- */
+// Réglage de l'appareil pf-verrou = '1'. À l'ouverture et au retour après plus d'une minute ailleurs : empreinte,
+// visage ou code du téléphone (PFlowNative.authenticate). Écran caché dès qu'on quitte l'appli (applis récentes,
+// setPrivacy). Le petit script de index.html pose html.locked avant le premier affichage. Rien dans Firestore.
+if (!LOCK.on) document.documentElement.classList.remove('locked');
+const isLocked = () => document.documentElement.classList.contains('locked');
+function lockShow() {
+  if (isLocked()) return;
+  $('#lk-error').textContent = '';
+  document.documentElement.classList.add('locked');
+}
+function lockHide() {
+  if (!isLocked()) return;
+  const el = $('#s-lock');
+  const a = anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE_IN });
+  const done = () => document.documentElement.classList.remove('locked');
+  if (a) a.finished.then(done, done); else done();
+}
+async function lockAsk() {
+  if (LOCK.busy) return;
+  LOCK.busy = true; $('#lk-error').textContent = '';
+  let r = null;
+  try { r = await PFlowNative.authenticate({ title: 'Déverrouiller P-Flow' }); } catch (e) { r = null; }
+  // Le retour du système (fenêtre d'empreinte ou de code) arrive avant appStateChange : on attend un peu.
+  setTimeout(() => { LOCK.busy = false; }, 600);
+  if (r && r.ok) { lockHide(); return true; }
+  if (r && r.reason === 'none') { lockHide(); toast('Aucun verrouillage d\'écran sur ce téléphone.', true); return true; }
+  $('#lk-error').textContent = 'Pas déverrouillé. Réessaie.';
+  return false;
+}
+$('#lk-btn').addEventListener('click', () => { lockAsk(); });
+if (LOCK.on) {
+  PFlowNative.setPrivacy({ hide: true }).catch(() => {});
+  lockAsk();
+}
+if (isNative) CapApp.addListener('appStateChange', st => {
+  if (!LOCK.on || LOCK.busy || !st) return;
+  if (!st.isActive) { if (!isLocked()) { LOCK.away = Date.now(); lockShow(); } return; }
+  if (!LOCK.away) return;
+  const t = Date.now() - LOCK.away; LOCK.away = 0;
+  if (t < LOCK_DELAY) lockHide(); else lockAsk();
+});
+async function setVerrou(on) {
+  const box = $('#verrou-toggle');
+  if (!isNative) { box.checked = false; return; }
+  if (on) {
+    // Essai tout de suite : on n'active que si le téléphone sait déverrouiller.
+    let r = null;
+    LOCK.busy = true;
+    try { r = await PFlowNative.authenticate({ title: 'Activer le verrou' }); } catch (e) { r = null; }
+    setTimeout(() => { LOCK.busy = false; }, 600);
+    if (!r || !r.ok) {
+      box.checked = false;
+      toast(r && r.reason === 'none' ? 'Mets d\'abord un verrouillage d\'écran sur ton téléphone.' : 'Verrou non activé.', true);
+      return;
+    }
+  }
+  LOCK.on = on; box.checked = on;
+  if (on) lsSet('pf-verrou', '1'); else { try { localStorage.removeItem('pf-verrou'); } catch (e) { /* stockage indisponible */ } }
+  PFlowNative.setPrivacy({ hide: on }).catch(() => {});
+  toast(on ? 'Verrou activé' : 'Verrou désactivé');
+}
+$('#verrou-toggle').addEventListener('change', e => setVerrou(e.target.checked));
 // Patch 7 (point 6) : NOW, CUR et TODAY sont pris au démarrage. Une appli restée en mémoire garderait l'ancienne date
 // après minuit (mois en cours, « Disponible d'ici le 31 », solde du jour, rappels). Au retour dans l'appli, si le jour
 // a changé : on recharge, mais jamais avec une fenêtre ouverte ou un brouillon du + (gardé seulement en mémoire) :
@@ -4174,8 +4242,9 @@ function validItem(it, kind) {
   if (kind === 'pointages') return typeof it.passee === 'boolean';
   if (kind === 'hebdo') return hebOk(it) && typeof it.label === 'string' && !!it.label.trim() && typeof it.amount === 'number' && isFinite(it.amount);
   if (kind === 'urssaf') return /^\d{4}-(\d{2}|T[1-4])$/.test(it.id) && (it.payee === false || (it.payee === true && typeof it.montant === 'number' && isFinite(it.montant) && it.montant >= 0 && DATE_RE.test(it.date)));
-  const amt = typeof it.amount === 'number' && isFinite(it.amount);
-  if (typeof it.label !== 'string' || !it.label.trim()) return false;
+  // Patch 9 (sécurité) : montant et libellé dans des bornes raisonnables (fichier piégé ou abîmé).
+  const amt = typeof it.amount === 'number' && isFinite(it.amount) && Math.abs(it.amount) <= 1e9;
+  if (typeof it.label !== 'string' || !it.label.trim() || it.label.length > 500) return false;
   if (kind === 'epargne') return OPS.includes(it.op) && amt && (it.amount > 0 || (it.op === 'solde' && it.amount === 0)) && DATE_RE.test(it.date) && YM_RE.test(it.month);
   if (!amt || !(it.amount > 0)) return false;
   if (kind === 'periodiques') return PER_TYPES.includes(it.type) && !!FREQ[it.freq] && YM_RE.test(it.start) && (it.end == null || YM_RE.test(it.end));
@@ -4191,6 +4260,7 @@ function parseBackup(text) {
   const r = { when: o.exportedAt, invalid: 0 };
   for (const c of BK_COLS) {
     const arr = Array.isArray(o[c]) ? o[c] : [];
+    if (arr.length > 100000) throw new Error('Ce fichier est trop gros pour être une sauvegarde P-Flow.');
     r[c] = arr.filter(x => validItem(x, c));
     r.invalid += arr.length - r[c].length;
   }

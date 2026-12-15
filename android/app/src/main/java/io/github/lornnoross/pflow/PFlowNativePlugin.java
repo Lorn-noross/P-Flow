@@ -1,6 +1,12 @@
 package io.github.lornnoross.pflow;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.CancellationSignal;
+import android.view.WindowManager;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -44,7 +50,8 @@ import java.util.Locale;
  * - autorisation Google Drive limitée aux fichiers créés par P-Flow (drive.file) ;
  * - « Enregistrer sous » pour l'export des données ;
  * - téléchargement et installation des mises à jour, uniquement depuis les versions publiées de P-Flow ;
- * - couleur des barres du système (heure, batterie, navigation) assortie au thème choisi dans l'appli.
+ * - couleur des barres du système (heure, batterie, navigation) assortie au thème choisi dans l'appli ;
+ * - patch 9 : verrou (empreinte, visage ou code du téléphone) et contenu caché dans les applis récentes.
  */
 @CapacitorPlugin(name = "PFlowNative")
 public class PFlowNativePlugin extends Plugin {
@@ -287,5 +294,85 @@ public class PFlowNativePlugin extends Plugin {
         getContext().startActivity(i);
         r.put("needsPermission", false);
         call.resolve(r);
+    }
+
+    /* ---------- Patch 9 : verrou de l'appli ---------- */
+
+    // Contenu caché dans les applis récentes quand le verrou est activé (réglage de l'appareil, pf-verrou).
+    private volatile boolean hideRecents = false;
+    private CancellationSignal lockCancel;
+
+    // Déverrouille avec ce que le téléphone propose : empreinte, visage ou code / schéma de l'écran de verrouillage.
+    // Résout { ok: true } si c'est bon, { ok: false, reason: "none" } sans verrouillage d'écran, sinon { ok: false, reason: "cancel" }.
+    @PluginMethod
+    public void authenticate(PluginCall call) {
+        final Activity a = getActivity();
+        KeyguardManager km = (KeyguardManager) a.getSystemService(Context.KEYGUARD_SERVICE);
+        if (km == null || !km.isDeviceSecure()) { lockDone(call, false, "none"); return; }
+        final String title = call.getString("title", "P-Flow");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            a.runOnUiThread(() -> {
+                try {
+                    BiometricPrompt p = new BiometricPrompt.Builder(a)
+                        .setTitle(title)
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                        .build();
+                    if (lockCancel != null) lockCancel.cancel();
+                    lockCancel = new CancellationSignal();
+                    p.authenticate(lockCancel, a.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) { lockDone(call, true, null); }
+
+                        @Override
+                        public void onAuthenticationError(int code, CharSequence msg) { lockDone(call, false, "cancel"); }
+                    });
+                } catch (RuntimeException e) {
+                    lockDone(call, false, "cancel");
+                }
+            });
+        } else {
+            // Android 6 à 10 : écran de confirmation du système (code, schéma, parfois l'empreinte).
+            Intent i = km.createConfirmDeviceCredentialIntent(title, null);
+            if (i == null) { lockDone(call, false, "none"); return; }
+            startActivityForResult(call, i, "authenticateResult");
+        }
+    }
+
+    @ActivityCallback
+    private void authenticateResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        lockDone(call, result.getResultCode() == Activity.RESULT_OK, "cancel");
+    }
+
+    private static void lockDone(PluginCall call, boolean ok, String reason) {
+        JSObject r = new JSObject();
+        r.put("ok", ok);
+        if (!ok && reason != null) r.put("reason", reason);
+        call.resolve(r);
+    }
+
+    // Cacher (ou non) le contenu de l'appli dans les applis récentes. N'empêche pas les captures d'écran dans l'appli.
+    @PluginMethod
+    public void setPrivacy(PluginCall call) {
+        hideRecents = call.getBoolean("hide", false);
+        getActivity().runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) getActivity().setRecentsScreenshotEnabled(!hideRecents);
+        });
+        call.resolve();
+    }
+
+    // Avant Android 13 : écran protégé seulement pendant que l'appli est en arrière-plan (aperçu des applis récentes).
+    @Override
+    protected void handleOnPause() {
+        if (hideRecents && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+    }
+
+    @Override
+    protected void handleOnResume() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
     }
 }

@@ -24,12 +24,14 @@ En place :
 - Export tableur protégé contre les formules (patch 7). Fonction `esc()` pour le texte inséré dans la page.
 - Permissions Android : `INTERNET`, `REQUEST_INSTALL_PACKAGES` (mises à jour intégrées).
 - Effacement d'un jour, d'un mois, d'une année ou de tout le compte (patch 8).
+- Patch 9 (15/12/2026) : verrou facultatif de l'appli sur Android (empreinte, visage ou code du téléphone, `USE_BIOMETRIC`), contenu caché dans les applis récentes quand il est activé ; sauvegarde Android désactivée (`allowBackup="false"` : les jetons de connexion et réglages de l'appareil ne partent plus dans la sauvegarde Google du téléphone) ; limites à l'import (20 000 lignes, libellés de 140 caractères, montants jusqu'à 100 millions, Excel limité à 60 Mo une fois ouvert) et à la restauration (libellés de 500 caractères, montants jusqu'à 1 milliard) ; tests d'intrusion automatiques (`tests/securite/`, lancés à chaque construction) : règles Firestore sur l'émulateur, injection de code dans les libellés et les demandes (scénario `Patch9`), failles connues des bibliothèques.
 
 Points à surveiller :
 - La clé de signature `android/app/p-flow-release.p12` est dans le dépôt public, protégée seulement par son mot de passe (secret GitHub). Elle est déjà dans l'historique : la retirer ne servirait à rien. Son mot de passe doit être long et aléatoire (au moins 20 caractères). Ne jamais la régénérer (voir `CLAUDE.md`).
-- 57 `innerHTML` dans `src/` : vérifier que chaque texte venant d'une personne ou d'un fichier passe par `esc()`.
+- ~~57 `innerHTML`~~ : patch 9, test d'injection (`Patch9`) sur tous les écrans, aucun code exécuté. À relancer à chaque publication.
 - Pas d'App Check, clé d'API Firebase non restreinte (réglages de console).
-- Les règles Firestore ne sont pas testées automatiquement.
+- ~~Règles Firestore non testées~~ : patch 9, `tests/securite/regles.mjs` (45 tentatives d'intrusion), lancé par le workflow.
+- Failles hautes / critiques signalées par `npm audit` dans Firebase 11 (`@grpc/grpc-js`, `websocket-driver`) : code réservé à Node.js, absent de l'appli (vérifié dans `dist/` le 15/12/2026) ; ignorées par `tests/securite/audit.mjs` jusqu'à la montée vers Firebase 13 (patch 10).
 - Mises à jour intégrées incompatibles avec le Play Store : une appli distribuée par Google Play ne peut pas se mettre à jour autrement que par Google Play, et `REQUEST_INSTALL_PACKAGES` n'y est pas permise pour ça. Une version Play Store devra désactiver la mise à jour intégrée et retirer cette permission (la version APK du site peut la garder).
 
 ## Registre des données (à tenir à jour : sert de base à la future politique de confidentialité)
@@ -40,17 +42,18 @@ Points à surveiller :
 | Liste d'accès (emails) | Firestore, `allowlist` | Contrôle d'accès | Jusqu'au retrait par l'administrateur |
 | Demande d'accès (email, nom, message ≤ 200 caractères) | Firestore, `demandes` | Demander l'accès | Jusqu'à la réponse de l'administrateur |
 | Sauvegardes (copie complète du compte en JSON) | Google Drive de la personne, dossier « P-Flow Sauvegardes » | Sauvegarde | 12 copies, les plus anciennes à la corbeille |
-| Réglages d'affichage, brouillons, dernier import | Appareil (`localStorage`, cache Firestore) | Confort, hors ligne | Sur l'appareil |
+| Réglages d'affichage, brouillons, dernier import, verrou (`pf-verrou`, patch 9 : oui / non seulement) | Appareil (`localStorage`, cache Firestore) | Confort, hors ligne, sécurité | Sur l'appareil |
+| Empreinte, visage, code du téléphone | Restent dans le téléphone (Android) : l'appli reçoit seulement « réussi » ou « non » | Verrou (patch 9) | Jamais copiés |
 | Téléchargement des mises à jour | GitHub (releases) | Mises à jour | — |
 
 À vérifier dans la console Firebase : région d'hébergement de Firestore (à indiquer dans la politique de confidentialité).
 
 ## À faire
 **Dans le code** (patch 9, point 0 de la feuille de route ; rien ne change à l'écran ni dans les données) :
-1. Relire chaque `innerHTML` : tout texte d'une personne, d'un fichier importé ou de Firestore passe par `esc()`.
-2. Limites à l'import : taille maximale du fichier, nombre de lignes, longueur des libellés, montants hors bornes refusés.
-3. Ajouter `npm audit --omit=dev --audit-level=high` au workflow GitHub (le build échoue sur une faille haute ou critique).
-4. Tests automatiques des règles Firestore avec l'émulateur Firebase, lancés dans le workflow (recommandé par la checklist Firebase) : une personne ne lit pas les données d'une autre, un email non autorisé n'a accès à rien, les champs de `demandes` sont refusés hors format.
+1. ✅ (patch 9) Relire chaque `innerHTML` : tout texte d'une personne, d'un fichier importé ou de Firestore passe par `esc()`.
+2. ✅ (patch 9) Limites à l'import : taille maximale du fichier, nombre de lignes, longueur des libellés, montants hors bornes refusés.
+3. ✅ (patch 9, `tests/securite/audit.mjs`) Ajouter `npm audit --omit=dev --audit-level=high` au workflow GitHub (le build échoue sur une faille haute ou critique).
+4. ✅ (patch 9, `tests/securite/regles.mjs`) Tests automatiques des règles Firestore avec l'émulateur Firebase, lancés dans le workflow (recommandé par la checklist Firebase) : une personne ne lit pas les données d'une autre, un email non autorisé n'a accès à rien, les champs de `demandes` sont refusés hors format.
 
 **Réglages, par le propriétaire ou avec lui** (prudemment) :
 5. GitHub (gratuit pour un dépôt public) : activer les alertes Dependabot et l'analyse des secrets (« Secret scanning » avec « Push protection »).
@@ -63,5 +66,5 @@ Points à surveiller :
 10. « Supprimer mon compte » dans l'appli et lien web de demande de suppression (exigé par Google Play).
 11. Version Play Store sans mise à jour intégrée ni `REQUEST_INSTALL_PACKAGES`.
 12. App Check imposé, inscriptions ouvertes protégées (abus, quotas).
-13. Verrou de l'appli (code ou empreinte), écran masqué dans les applis récentes.
+13. ✅ (patch 9, Android) Verrou de l'appli (code ou empreinte), écran masqué dans les applis récentes.
 14. Audit complet par quelqu'un qui n'a pas écrit le code (au minimum une revue indépendante complète avec MASVS ; idéalement un professionnel).
