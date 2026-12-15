@@ -2,7 +2,7 @@
 // - Page de l'appli : réseau d'abord, copie de secours en cache.
 // - Fichiers versionnés (assets/*) : cache d'abord.
 // - Page de téléchargement, version.json et APK : jamais mis en cache (toujours la dernière version).
-const CACHE = 'pflow-v4'; // favicon web : nouvelle icône (v3 : patch 6)
+const CACHE = 'pflow-v5'; // favicon web : icône monochrome (v5, 15/12/2026 ; v4 : nouvelle icône ; v3 : patch 6)
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './apple-touch-icon.png'];
 const NEVER = ['telecharger.html', 'version.json', '.apk'];
 

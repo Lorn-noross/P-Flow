@@ -29,13 +29,14 @@
     if (ac && /^[a-z]{3,12}$/.test(ac) && ac !== 'bleu') d.setAttribute('data-accent', ac);
     var fx = g('pf-effets');
     if (fx === 'reduits' || (!fx && navigator.deviceMemory && navigator.deviceMemory <= 2)) d.setAttribute('data-effets', 'reduits');
+    var fo = g('pf-fond'); if (fo === 'aurore' || fo === 'fixe') d.setAttribute('data-fond', fo); // patch 11 : fond
     if (g('pf-verrou') === '1') d.classList.add('locked'); // patch 9 : verrou (Android), écran caché dès le départ
   } catch (e) { /* apparence par défaut */ }
 })();
 </script>
 </head>
 <body>
-<div class="glow" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i></div>
+<div class="glow" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mois" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
   <symbol id="i-fixes" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3"/><path d="M4 11.5V10a4 4 0 0 1 4-4h12"/><path d="M7 21l-3-3 3-3"/><path d="M20 12.5V14a4 4 0 0 1-4 4H4"/></symbol>
@@ -387,6 +388,16 @@
             <button type="button" data-act="theme" data-t="sombre">Sombre</button>
           </div>
           <label class="check"><span>Noir absolu<small>En mode sombre, fond noir avec de légers reflets de couleur : idéal pour les écrans OLED.</small></span><input type="checkbox" id="noir-toggle"></label>
+          <p class="hint">Réglé pour cet appareil seulement.</p>
+        </article>
+        <!-- Patch 11 (aperçu) : fond animé, réglage de l'appareil pf-fond -->
+        <article class="card stack">
+          <h3>Fond</h3>
+          <div class="seg seg3" id="fond-seg">
+            <button type="button" data-act="fond" data-t="reflets">Reflets</button>
+            <button type="button" data-act="fond" data-t="aurore">Aurore</button>
+            <button type="button" data-act="fond" data-t="fixe">Fixe</button>
+          </div>
           <p class="hint">Réglé pour cet appareil seulement.</p>
         </article>
         <article class="card stack">

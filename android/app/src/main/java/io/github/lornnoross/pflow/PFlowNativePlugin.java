@@ -6,6 +6,10 @@ import android.content.Context;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.webkit.WebView;
 import android.view.WindowManager;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -361,12 +365,26 @@ public class PFlowNativePlugin extends Plugin {
         call.resolve();
     }
 
+    // Au bout de LOCK_HIDE_MS en arrière-plan, la page est cachée en natif (rien à recalculer côté page) : au retour,
+    // on voit seulement le fond de la fenêtre, puis l'écran du verrou, jamais les montants. Retour plus rapide :
+    // rien ne bouge (pas d'écran du verrou qui clignote). La page redemande le déverrouillage après 60 s (main.js).
+    private static final long LOCK_HIDE_MS = 59000;
+    private final Handler lockHandler = new Handler(Looper.getMainLooper());
+    private boolean pageHidden = false;
+    private final Runnable hidePage = () -> {
+        WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+        if (wv != null && hideRecents) { wv.setVisibility(View.INVISIBLE); pageHidden = true; }
+    };
+
     // Avant Android 13 : écran protégé seulement pendant que l'appli est en arrière-plan (aperçu des applis récentes).
     @Override
     protected void handleOnPause() {
-        if (hideRecents && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        if (!hideRecents) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
+        lockHandler.removeCallbacks(hidePage);
+        lockHandler.postDelayed(hidePage, LOCK_HIDE_MS);
     }
 
     @Override
@@ -374,5 +392,12 @@ public class PFlowNativePlugin extends Plugin {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
+        lockHandler.removeCallbacks(hidePage);
+        if (!pageHidden) return;
+        pageHidden = false;
+        final WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+        if (wv == null) return;
+        // L'écran du verrou d'abord, puis la page réapparaît (une image plus tard, le temps de l'afficher).
+        wv.evaluateJavascript("document.documentElement.classList.add('locked');window.dispatchEvent(new Event('pf-locked'))", v -> wv.postDelayed(() -> wv.setVisibility(View.VISIBLE), 50));
     }
 }

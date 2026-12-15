@@ -152,6 +152,7 @@ const APP = {
   theme: ['clair', 'sombre'].includes(lsGet('pf-theme')) ? lsGet('pf-theme') : 'auto',
   noir: lsGet('pf-noir') === '1',
   texte: lsGet('pf-texte') === 'grand' ? 'grand' : 'normal',
+  fond: ['aurore', 'fixe'].includes(lsGet('pf-fond')) ? lsGet('pf-fond') : 'reflets', // patch 11
   // Sans choix de la personne : effets réduits d'office sur les téléphones à 2 Go de mémoire ou moins.
   effets: lsGet('pf-effets') === 'reduits' || (!lsGet('pf-effets') && navigator.deviceMemory && navigator.deviceMemory <= 2) ? 'reduits' : 'normal',
 };
@@ -168,6 +169,7 @@ function applyAppearance() {
   if (APP.noir) d.setAttribute('data-noir', ''); else d.removeAttribute('data-noir');
   if (APP.texte === 'grand') d.setAttribute('data-texte', 'grand'); else d.removeAttribute('data-texte');
   if (APP.effets === 'reduits') d.setAttribute('data-effets', 'reduits'); else d.removeAttribute('data-effets');
+  if (APP.fond !== 'reflets') d.setAttribute('data-fond', APP.fond); else d.removeAttribute('data-fond');
   const cs = getComputedStyle(d);
   const top = cs.getPropertyValue('--bg-top').trim() || (dark ? '#111A2B' : '#E2E9F8');
   const bottom = cs.getPropertyValue('--bg').trim() || (dark ? '#0A0E14' : '#EEF2F8');
@@ -194,6 +196,7 @@ function setAppearance(k, v) {
   else if (k === 'noir') lsSet('pf-noir', v ? '1' : '0');
   else if (k === 'texte') lsSet('pf-texte', v);
   else if (k === 'effets') lsSet('pf-effets', v);
+  else if (k === 'fond') { lsSet('pf-fond', v); liveBgReset(); }
   applyAppearance();
   if (S.ready) renderReglages();
 }
@@ -304,6 +307,22 @@ document.addEventListener('click', e => {
   const cs = getComputedStyle(on);
   segFrom = { seg, x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, bg: cs.backgroundColor, sh: cs.boxShadow };
 }, true);
+// Patch 11 (aperçu) : glissement « goutte d'eau », le même pour tous les surlignages qui glissent (choix .seg,
+// onglet de la barre du bas, menu de gauche). Le surlignage s'étire dans le sens du mouvement en s'amincissant,
+// s'écrase un peu à l'arrivée en dépassant à peine, puis se reforme. Transform seulement.
+// tr(x, y) : translation à l'instant ; axis 'x' ou 'y' ; s0 : étirement de départ (largeur d'origine / finale).
+function liquidFrames(tr, axis, s0) {
+  const sc = (a, b) => axis === 'x' ? 'scale(' + a + ',' + b + ')' : 'scale(' + b + ',' + a + ')';
+  const mid = ((s0 + 1) / 2 * 1.36).toFixed(3);
+  return [
+    { transform: tr(1) + ' ' + sc(s0, 1) },
+    { transform: tr(0.5) + ' ' + sc(mid, 0.84), offset: 0.38 },
+    { transform: tr(-0.035) + ' ' + sc(0.9, 1.1), offset: 0.7 },
+    { transform: tr(0.01) + ' ' + sc(1.035, 0.97), offset: 0.86 },
+    { transform: tr(0) + ' ' + sc(1, 1) },
+  ];
+}
+const LIQUID = { duration: 600, easing: 'cubic-bezier(.33,.75,.3,1)' };
 function segSlide(seg, f, on) {
   const old = $(':scope > .seg-ind', seg); if (old) old.remove();
   const x = on.offsetLeft, y = on.offsetTop, w = on.offsetWidth, h = on.offsetHeight;
@@ -313,11 +332,7 @@ function segSlide(seg, f, on) {
   ind.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;background:' + f.bg + ';box-shadow:' + f.sh;
   const dx = f.x + f.w / 2 - (x + w / 2), dy = f.y - y, sx = f.w / w;
   seg.prepend(ind); seg.classList.add('sliding');
-  const a = anim(ind, [
-    { transform: 'translate(' + dx + 'px,' + dy + 'px) scaleX(' + sx + ')' },
-    { transform: 'translate(' + dx / 2 + 'px,' + dy / 2 + 'px) scaleX(' + ((sx + 1) / 2 * 1.32).toFixed(3) + ')', offset: 0.45 },
-    { transform: 'none' },
-  ], { duration: 460, easing: 'cubic-bezier(.3,.8,.25,1)' });
+  const a = anim(ind, liquidFrames(p => 'translate(' + (dx * p).toFixed(2) + 'px,' + (dy * p).toFixed(2) + 'px)', 'x', sx), LIQUID);
   const end = () => {
     if (!ind.isConnected) return;
     // Le bouton reprend son fond sans fondu, au même moment où le fond qui glissait disparaît.
@@ -1311,14 +1326,23 @@ function liveBgRun() {
   const cur = LIVE.anims.filter(a => a.playState !== 'finished');
   if (cur.length) { if (!liveBgBusy()) cur.forEach(a => { if (a.playState === 'paused') a.play(); }); liveBgSchedule(4000); return; }
   if (liveBgBusy()) { liveBgSchedule(4000); return; }
-  const rnd = () => Math.random() * 2 - 1, dur = 7000 + Math.random() * 3000;
+  // Patch 11 : « Fixe » = aucun mouvement ; « Aurore » = trois reflets, dérive plus ample et plus fréquente.
+  if (APP.fond === 'fixe') { liveBgSchedule(20000); return; }
+  const au = APP.fond === 'aurore', k = au ? 3 : 1;
+  const rnd = () => Math.random() * 2 - 1, dur = (au ? 11000 : 7000) + Math.random() * 3000;
   const drift = (el, d, delay) => anim(el, [
     { transform: 'none', opacity: 1 },
-    { transform: 'translate(' + (rnd() * 4).toFixed(2) + '%,' + (rnd() * 3).toFixed(2) + '%) scale(' + (1.05 + Math.random() * 0.07).toFixed(3) + ')', opacity: 0.82, offset: 0.5 },
+    { transform: 'translate(' + (rnd() * 4 * k).toFixed(2) + '%,' + (rnd() * 3 * k).toFixed(2) + '%) scale(' + (1.05 + Math.random() * 0.07 * k).toFixed(3) + ')' + (au ? ' rotate(' + (rnd() * 8).toFixed(1) + 'deg)' : ''), opacity: au ? 0.7 : 0.82, offset: 0.5 },
     { transform: 'none', opacity: 1 },
   ], { duration: d, delay, easing: 'ease-in-out' });
-  LIVE.anims = [drift($('.glow .b1'), dur, 0), drift($('.glow .b2'), dur * 0.9, 500)].filter(Boolean);
-  liveBgSchedule(dur + 9000 + Math.random() * 9000);
+  LIVE.anims = [drift($('.glow .b1'), dur, 0), drift($('.glow .b2'), dur * 0.9, 500), au ? drift($('.glow .b3'), dur * 1.1, 1200) : null].filter(Boolean);
+  liveBgSchedule(dur + (au ? 2000 + Math.random() * 3000 : 9000 + Math.random() * 9000));
+}
+// Patch 11 : changement de fond : la dérive en cours s'arrête en douceur, la suivante part avec le nouveau fond.
+function liveBgReset() {
+  LIVE.anims.forEach(a => { try { a.cancel(); } catch (e) { /* déjà finie */ } });
+  LIVE.anims = [];
+  liveBgSchedule(1200);
 }
 function liveBgScroll() {
   LIVE.last = Date.now();
@@ -2587,6 +2611,7 @@ function renderReglages() {
   renderAccents();
   $$('#theme-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.theme)));
   $$('#texte-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.texte)));
+  $$('#fond-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.fond)));
   $('#noir-toggle').checked = APP.noir;
   $('#verrou-toggle').checked = LOCK.on;
   $('#effets-toggle').checked = APP.effets === 'reduits';
@@ -3652,11 +3677,8 @@ function positionIndicator(animate) {
   ind.style.width = w + 'px';
   ind.style.transform = 'translateX(' + x + 'px)';
   if (animate && indX != null && indX !== x) {
-    anim(ind, [
-      { transform: 'translateX(' + indX + 'px) scaleX(1)' },
-      { transform: 'translateX(' + ((indX + x) / 2) + 'px) scaleX(1.32)', offset: 0.45 },
-      { transform: 'translateX(' + x + 'px) scaleX(1)' },
-    ], { duration: 460, easing: 'cubic-bezier(.3,.8,.25,1)' });
+    const x0 = indX;
+    anim(ind, liquidFrames(p => 'translateX(' + (x + (x0 - x) * p).toFixed(2) + 'px)', 'x', 1), LIQUID);
   }
   indX = x;
 }
@@ -3670,11 +3692,8 @@ function positionNavIndicator(animate) {
   ind.style.height = h + 'px';
   ind.style.transform = 'translateY(' + y + 'px)';
   if (animate && navY != null && navY !== y) {
-    anim(ind, [
-      { transform: 'translateY(' + navY + 'px) scaleY(1)' },
-      { transform: 'translateY(' + ((navY + y) / 2) + 'px) scaleY(1.28)', offset: 0.45 },
-      { transform: 'translateY(' + y + 'px) scaleY(1)' },
-    ], { duration: 460, easing: 'cubic-bezier(.3,.8,.25,1)' });
+    const y0 = navY;
+    anim(ind, liquidFrames(p => 'translateY(' + (y + (y0 - y) * p).toFixed(2) + 'px)', 'y', 1), LIQUID);
   }
   navY = y;
 }
@@ -3877,6 +3896,7 @@ document.addEventListener('click', e => {
   else if (a === 'sub-back') setSub(null, -1);
   else if (a === 'sub-admin') { if (S.view !== 'reglages') setView('reglages'); setSub('admin', 1); }
   else if (a === 'theme') setAppearance('theme', t.dataset.t);
+  else if (a === 'fond') setAppearance('fond', t.dataset.t);
   else if (a === 'accent') {
     const ac = t.dataset.a;
     if (!isAccent(ac) || ac === S.settings.accent || blocked()) return;
@@ -4145,13 +4165,18 @@ if (LOCK.on) {
   PFlowNative.setPrivacy({ hide: true }).catch(() => {});
   lockAsk();
 }
+// Retour de l'APK de test 124 : plus d'écran du verrou qui clignote au retour rapide. L'aperçu des applis récentes
+// est caché en natif (setPrivacy) ; après ~1 min dehors, la page est cachée en natif et l'écran du verrou posé avant
+// qu'elle réapparaisse (PFlowNativePlugin.handleOnResume). Ici : seulement redemander le déverrouillage.
 if (isNative) CapApp.addListener('appStateChange', st => {
   if (!LOCK.on || LOCK.busy || !st) return;
-  if (!st.isActive) { if (!isLocked()) { LOCK.away = Date.now(); lockShow(); } return; }
+  if (!st.isActive) { if (!isLocked()) LOCK.away = Date.now(); return; }
   if (!LOCK.away) return;
   const t = Date.now() - LOCK.away; LOCK.away = 0;
-  if (t < LOCK_DELAY) lockHide(); else lockAsk();
+  if (t >= LOCK_DELAY) { lockShow(); lockAsk(); }
 });
+// Page cachée en natif pendant l'absence (voir ci-dessus) : redemander tout de suite.
+window.addEventListener('pf-locked', () => { if (LOCK.on) { LOCK.away = 0; lockAsk(); } });
 async function setVerrou(on) {
   const box = $('#verrou-toggle');
   if (!isNative) { box.checked = false; return; }

@@ -996,3 +996,23 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .lock-screen{display:none;position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto}
 .locked .lock-screen{display:grid}
 .locked body{overflow:hidden}
+
+/* ---------- Patch 11 (aperçu, idées du propriétaire du 15/12/2026) : verre liquide et fonds ---------- */
+/* Reflet du verre : une lumière douce en haut de chaque surface en verre et un liseré lumineux (haut et bas),
+   les mêmes partout (pilules, barre du bas, menu de gauche, fenêtres maison, bulles, messages). Rien d'animé. */
+:root{--sheen:linear-gradient(180deg,rgba(255,255,255,.60) 0%,rgba(255,255,255,.14) 40%,rgba(255,255,255,0) 62%);
+  --glass-rim:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.40),inset 0 0 0 1px rgba(255,255,255,.30);
+  --glow-3:rgba(14,160,170,.16)}
+:root[data-scheme="dark"]{--sheen:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.025) 42%,rgba(255,255,255,0) 62%);--glass-rim:inset 0 1px 0 rgba(255,255,255,.17),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 1px rgba(255,255,255,.04);--glow-3:rgba(40,190,200,.18)}
+@media (prefers-color-scheme:dark){:root:not([data-scheme]){--sheen:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.025) 42%,rgba(255,255,255,0) 62%);--glass-rim:inset 0 1px 0 rgba(255,255,255,.17),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 1px rgba(255,255,255,.04);--glow-3:rgba(40,190,200,.18)}}
+:root[data-scheme="dark"][data-noir]{--glow-3:rgba(40,190,200,.18)}
+.pill,.set-list button{background:var(--sheen),var(--glass);box-shadow:var(--shadow-pill),var(--glass-rim)}
+.tab-bg{background:var(--sheen),var(--glass);box-shadow:var(--shadow-bar),var(--glass-rim)}
+.toast:not(.err){background:var(--sheen),var(--glass)}
+.pop,.bubble,.tuto-bub{background:var(--sheen),var(--pop-glass)}
+/* Fonds : « Reflets » (par défaut, comme avant), « Aurore » (trois reflets plus grands et plus colorés qui
+   dérivent davantage), « Fixe » (aucun mouvement). Réglage de l'appareil pf-fond, attribut data-fond. */
+.glow .b3{display:none;width:130%;height:70%;left:-10%;top:40%;background:radial-gradient(closest-side,var(--glow-3) 0%,transparent 70%)}
+:root[data-fond="aurore"] .glow .b3{display:block}
+:root[data-fond="aurore"] .glow .b1{width:170%;height:95%;left:-70%;top:-38%}
+:root[data-fond="aurore"] .glow .b2{width:150%;height:85%;left:20%;top:-12%;background:radial-gradient(closest-side,var(--glow-2) 0%,transparent 70%);opacity:1}
