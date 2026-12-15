@@ -30,7 +30,7 @@ Points à surveiller :
 - La clé de signature `android/app/p-flow-release.p12` est dans le dépôt public, protégée seulement par son mot de passe (secret GitHub). Elle est déjà dans l'historique : la retirer ne servirait à rien. Son mot de passe doit être long et aléatoire (au moins 20 caractères). Ne jamais la régénérer (voir `CLAUDE.md`).
 - ~~57 `innerHTML`~~ : patch 9, test d'injection (`Patch9`) sur tous les écrans, aucun code exécuté. À relancer à chaque publication.
 - Pas d'App Check, clé d'API Firebase non restreinte (réglages de console).
-- ~~Règles Firestore non testées~~ : patch 9, `tests/securite/regles.mjs` (45 tentatives d'intrusion), lancé par le workflow.
+- ~~Règles Firestore non testées~~ : patch 9, `tests/securite/regles.mjs` (45 tentatives d'intrusion ; 1ʳᵉ exécution : 44 bloquées comme prévu, 1 erreur du test lui-même, corrigée), lancé par le workflow.
 - Failles hautes / critiques signalées par `npm audit` dans Firebase 11 (`@grpc/grpc-js`, `websocket-driver`) : code réservé à Node.js, absent de l'appli (vérifié dans `dist/` le 15/12/2026) ; ignorées par `tests/securite/audit.mjs` jusqu'à la montée vers Firebase 13 (patch 10).
 - Mises à jour intégrées incompatibles avec le Play Store : une appli distribuée par Google Play ne peut pas se mettre à jour autrement que par Google Play, et `REQUEST_INSTALL_PACKAGES` n'y est pas permise pour ça. Une version Play Store devra désactiver la mise à jour intégrée et retirer cette permission (la version APK du site peut la garder).
 

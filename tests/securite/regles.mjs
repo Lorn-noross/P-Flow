@@ -111,7 +111,7 @@ expect(await del(admin, 'demandes/' + eve.email), A, 'administrateur : retire la
 expect(await get(admin, 'users/bob/entries/e1'), D, 'administrateur : ne lit pas les données de bob');
 // 7. Chemins inconnus : tout est refusé par défaut
 expect(await set(alice, 'secrets/x', { a: 1 }), D, 'collection inconnue à la racine');
-expect(await get(alice, 'users/alice'), D, 'document parent users/{uid} (hors règle)');
+expect(await get(alice, 'users/bob'), D, 'document parent users/bob (règle {document=**} : couvre aussi users/{uid})');
 
 console.log(fails ? '✗ ' + fails + ' faille(s) sur ' + n + ' tentatives' : '✓ ' + n + ' tentatives, toutes bloquées ou permises comme prévu');
 process.exit(fails ? 1 : 0);
