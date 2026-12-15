@@ -865,7 +865,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .tabbar button[data-view] svg.i{transition:transform .42s var(--spring)}
 .tabbar button[data-view]:active svg.i{transform:scale(.84);transition-duration:.09s}
 .tabbar button[aria-current="page"] svg.i{animation:tab-pop .5s var(--ease)}
-@keyframes tab-pop{0%{transform:scale(.78)}55%{transform:scale(1.14)}100%{transform:none}}
+@keyframes tab-pop{0%{transform:scale(.86)}58%{transform:scale(1.05)}100%{transform:none}} /* patch 11 : plus fin (avant .78 → 1.14) */
 /* Interrupteurs : le rond s'étire pendant l'appui, comme une goutte. */
 .check input::after{transform-origin:left center}
 .check input:checked::after{transform-origin:right center}
@@ -997,22 +997,101 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .locked .lock-screen{display:grid}
 .locked body{overflow:hidden}
 
-/* ---------- Patch 11 (aperçu, idées du propriétaire du 15/12/2026) : verre liquide et fonds ---------- */
-/* Reflet du verre : une lumière douce en haut de chaque surface en verre et un liseré lumineux (haut et bas),
-   les mêmes partout (pilules, barre du bas, menu de gauche, fenêtres maison, bulles, messages). Rien d'animé. */
-:root{--sheen:linear-gradient(180deg,rgba(255,255,255,.60) 0%,rgba(255,255,255,.14) 40%,rgba(255,255,255,0) 62%);
-  --glass-rim:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.40),inset 0 0 0 1px rgba(255,255,255,.30);
-  --glow-3:rgba(14,160,170,.16)}
-:root[data-scheme="dark"]{--sheen:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.025) 42%,rgba(255,255,255,0) 62%);--glass-rim:inset 0 1px 0 rgba(255,255,255,.17),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 1px rgba(255,255,255,.04);--glow-3:rgba(40,190,200,.18)}
-@media (prefers-color-scheme:dark){:root:not([data-scheme]){--sheen:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.025) 42%,rgba(255,255,255,0) 62%);--glass-rim:inset 0 1px 0 rgba(255,255,255,.17),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 1px rgba(255,255,255,.04);--glow-3:rgba(40,190,200,.18)}}
-:root[data-scheme="dark"][data-noir]{--glow-3:rgba(40,190,200,.18)}
-.pill,.set-list button{background:var(--sheen),var(--glass);box-shadow:var(--shadow-pill),var(--glass-rim)}
+/* ---------- Patch 11 : verre liquide et fonds (idées du propriétaire, 15-16/12/2026) ---------- */
+/* Verre : moins saturé (saturate 1,2 au lieu de 1,6), un reflet très doux en haut et un liseré d'un demi-pixel, un
+   peu plus clair en haut à gauche, comme une lumière qui vient d'en haut. Le même partout : pilules, barre du bas,
+   colonne de gauche, fenêtres maison, feuille du bas, bulles, messages, tuile du démarrage. Rien d'animé.
+   --pop-rim (liseré d'un pixel, validé à l'APK 60) prend la même valeur : un seul liseré dans toute l'appli. */
+:root{
+  --sheen:linear-gradient(180deg,rgba(255,255,255,.40) 0%,rgba(255,255,255,0) 58%);
+  --glass-rim:inset 0 .6px 0 rgba(255,255,255,.85),inset 0 -.6px 0 rgba(15,23,34,.035);
+  --pop-rim:var(--glass-rim);
+  --glass-fx:blur(20px) saturate(1.2);
+  /* aperçus des fonds (couleurs du thème, sans la couleur unie choisie) */
+  --pv-top:#E2E9F8; --pv:#EEF2F8;
+  /* Aurore : vert d'eau, violet et bleu, doux */
+  --au-a:rgba(26,160,132,.18); --au-b:rgba(112,96,214,.14); --au-c:rgba(52,112,220,.13);
+  --bub-hl:rgba(255,255,255,.7);
+}
+:root[data-scheme="dark"]{
+  --sheen:linear-gradient(180deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 55%);
+  --glass-rim:inset .5px .6px 0 rgba(255,255,255,.11),inset -.5px -.6px 0 rgba(255,255,255,.03);
+  --pop-rim:var(--glass-rim);
+  --pv-top:#111A2B; --pv:#0A0E14;
+  --au-a:rgba(74,206,168,.30); --au-b:rgba(138,118,240,.22); --au-c:rgba(84,138,246,.19); --bub-hl:rgba(255,255,255,.45);
+}
+:root[data-scheme="dark"][data-noir]{--pv-top:#000;--pv:#000}
+.pill,.set-list button,.set-foot .btn{background:var(--sheen),var(--glass);box-shadow:var(--shadow-pill),var(--glass-rim)}
 .tab-bg{background:var(--sheen),var(--glass);box-shadow:var(--shadow-bar),var(--glass-rim)}
 .toast:not(.err){background:var(--sheen),var(--glass)}
-.pop,.bubble,.tuto-bub{background:var(--sheen),var(--pop-glass)}
-/* Fonds : « Reflets » (par défaut, comme avant), « Aurore » (trois reflets plus grands et plus colorés qui
-   dérivent davantage), « Fixe » (aucun mouvement). Réglage de l'appareil pf-fond, attribut data-fond. */
-.glow .b3{display:none;width:130%;height:70%;left:-10%;top:40%;background:radial-gradient(closest-side,var(--glow-3) 0%,transparent 70%)}
-:root[data-fond="aurore"] .glow .b3{display:block}
-:root[data-fond="aurore"] .glow .b1{width:170%;height:95%;left:-70%;top:-38%}
-:root[data-fond="aurore"] .glow .b2{width:150%;height:85%;left:20%;top:-12%;background:radial-gradient(closest-side,var(--glow-2) 0%,transparent 70%);opacity:1}
+.boot-logo{background:var(--sheen),var(--glass)}
+.bubble{background:var(--sheen),var(--pop-glass)}
+@supports (color:color-mix(in srgb,red,blue)){.pop,.tuto-bub{background:var(--sheen),linear-gradient(150deg,color-mix(in srgb,var(--accent) 7%,transparent) 0%,transparent 40%),var(--pop-glass)}}
+.pill,.tab-bg,.toast,.boot-logo{-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx)}
+@media (min-width:900px){.side .brand,.side .nav,.side .sync{background:var(--sheen),var(--glass);box-shadow:var(--shadow-pill),var(--glass-rim)}}
+
+/* ----- Fonds (réglage de l'appareil pf-fond ; attribut data-fond, absent = « Reflets », comme avant) ----- */
+/* .pan : tout le décor, qui suit doucement la navigation (main.js, bgPan / bgKick) ; .fx : le décor du fond choisi.
+   Tout bouge en transform seulement ; en pause pendant un défilement, une transition ou une fenêtre ouverte
+   (html.bg-hold), arrêté par « Effets réduits » et « réduire les animations ». */
+.glow .pan,.glow .fx{position:absolute;inset:0;pointer-events:none}
+.fx>*{position:absolute;pointer-events:none}
+:root[data-scheme][data-fond] .glow{background:linear-gradient(180deg,var(--bg-top) 0,var(--bg) 420px)}
+:root[data-fond] .glow .blob{display:none}
+:root.bg-hold .glow .fx *{animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){.glow .fx *{animation:none!important}}
+/* Aurore : trois voiles de lumière qui ondulent, s'inclinent et respirent (cycles de 26 à 41 s). */
+.au{left:-40%;width:180%;border-radius:50%;animation:au-a 26s ease-in-out infinite alternate}
+.au1{top:-16%;height:46%;background:radial-gradient(closest-side,var(--au-a),transparent);transform-origin:35% 70%}
+.au2{top:-3%;height:36%;background:radial-gradient(closest-side,var(--au-b),transparent);transform-origin:65% 40%;animation-name:au-b;animation-duration:33s;animation-delay:-12s}
+.au3{top:12%;height:30%;background:radial-gradient(closest-side,var(--au-c),transparent);animation-duration:41s;animation-delay:-23s}
+@keyframes au-a{0%{transform:translateX(-9%) rotate(-8deg) scale(1,.78)}50%{transform:translateX(2%) rotate(2deg) scale(1.06,1.14)}100%{transform:translateX(10%) rotate(9deg) scale(.96,.9)}}
+@keyframes au-b{0%{transform:translateX(8%) rotate(7deg) scale(1.04,.9)}50%{transform:translateX(-3%) rotate(-3deg) scale(.96,1.16)}100%{transform:translateX(-10%) rotate(-9deg) scale(1.02,.82)}}
+/* Vagues et Flux : bandes d'eau ou fils de courant qui glissent sans fin (boucle parfaite à -50 %) et ondulent. */
+.wv{inset:0;animation:wv-bob 9s ease-in-out infinite alternate}
+.wv2{animation-duration:7s;animation-delay:-3s}
+.wv3{animation-duration:11s;animation-delay:-6s}
+.wv svg{position:absolute;left:0;width:200%;overflow:visible;animation:wv-slide 38s linear infinite}
+.vagues .wv svg{top:calc(var(--sat) + 30px);height:42vh}
+.vagues .wv2 svg{animation-duration:27s;animation-direction:reverse}
+.vagues .wv3 svg{animation-duration:52s}
+.flux .wv svg{top:calc(var(--sat) + 6px);height:48vh;animation-duration:70s}
+.flux .wv2 svg{animation-duration:96s;animation-direction:reverse}
+.flux path{fill:none;stroke:var(--accent);stroke-width:1.15;vector-effect:non-scaling-stroke;stroke-linecap:round}
+@keyframes wv-slide{to{transform:translateX(-50%)}}
+@keyframes wv-bob{from{transform:translateY(-7px)}to{transform:translateY(9px)}}
+/* Bulles : des gouttes qui montent lentement en se balançant (couleur d'accentuation, reflet clair en haut à gauche). */
+.bub{bottom:-90px;border-radius:50%;animation:bub-rise linear infinite}
+.bub b{display:block;width:100%;height:100%;border-radius:50%;animation:bub-sway ease-in-out infinite alternate;--bub-rim:var(--glow);
+  background:radial-gradient(circle at 32% 28%,var(--bub-hl) 0,rgba(255,255,255,0) 20%),radial-gradient(circle,transparent 55%,var(--bub-rim) 69%,transparent 71%)}
+@supports (color:color-mix(in srgb,red,blue)){.bub b{--bub-rim:color-mix(in srgb,var(--accent) 34%,transparent);
+  background:radial-gradient(circle at 32% 28%,var(--bub-hl) 0,rgba(255,255,255,0) 20%),radial-gradient(circle,transparent 55%,var(--bub-rim) 69%,transparent 71%),radial-gradient(circle,color-mix(in srgb,var(--accent) 7%,transparent) 0,transparent 62%)}}
+@keyframes bub-rise{0%{transform:translateY(0);opacity:0}9%{opacity:1}86%{opacity:1}100%{transform:translateY(-120vh);opacity:0}}
+@keyframes bub-sway{from{transform:translateX(calc(var(--sw) * -1))}to{transform:translateX(var(--sw))}}
+/* Uni : une couleur, sans décor ni mouvement (pf-teinte, attribut data-teinte). Une version claire et une sombre
+   pour chaque couleur, peu saturées, pour que le texte reste bien lisible ; « Neutre » en sombre = noir pur. */
+:root[data-scheme][data-fond="uni"] .glow,:root[data-scheme][data-fond="uni"][data-noir] .glow{background:var(--bg)}
+:root[data-fond="uni"][data-teinte="neutre"]{--bg:#F5F6F8;--bg-top:#F5F6F8}:root[data-scheme="dark"][data-fond="uni"][data-teinte="neutre"]{--bg:#000000;--bg-top:#000000}
+:root[data-fond="uni"][data-teinte="ardoise"]{--bg:#EAEEF3;--bg-top:#EAEEF3}:root[data-scheme="dark"][data-fond="uni"][data-teinte="ardoise"]{--bg:#0E1319;--bg-top:#0E1319}
+:root[data-fond="uni"][data-teinte="nuit"]{--bg:#E8EEF8;--bg-top:#E8EEF8}:root[data-scheme="dark"][data-fond="uni"][data-teinte="nuit"]{--bg:#0A1020;--bg-top:#0A1020}
+:root[data-fond="uni"][data-teinte="sauge"]{--bg:#EAF1EC;--bg-top:#EAF1EC}:root[data-scheme="dark"][data-fond="uni"][data-teinte="sauge"]{--bg:#0B140F;--bg-top:#0B140F}
+:root[data-fond="uni"][data-teinte="sable"]{--bg:#F4EFE6;--bg-top:#F4EFE6}:root[data-scheme="dark"][data-fond="uni"][data-teinte="sable"]{--bg:#15120C;--bg-top:#15120C}
+:root[data-fond="uni"][data-teinte="lavande"]{--bg:#EFECF7;--bg-top:#EFECF7}:root[data-scheme="dark"][data-fond="uni"][data-teinte="lavande"]{--bg:#110E19;--bg-top:#110E19}
+:root[data-fond="uni"][data-teinte="rose"]{--bg:#F7EDEF;--bg-top:#F7EDEF}:root[data-scheme="dark"][data-fond="uni"][data-teinte="rose"]{--bg:#170D11;--bg-top:#170D11}
+/* Choix du fond (Réglages → Apparence) : tuiles avec un aperçu, même anneau de sélection que les pastilles de couleur. */
+.fonds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 12px}
+.fond-t{display:grid;gap:6px;text-align:center;font-size:calc(12.5*var(--u));font-weight:600;color:var(--muted);transition:color .2s var(--ease)}
+.fond-t[aria-pressed="true"]{color:var(--ink)}
+.fond-p{position:relative;display:block;aspect-ratio:4/3;border-radius:var(--r-s);overflow:hidden;background:linear-gradient(180deg,var(--pv-top),var(--pv));box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .2s var(--ease)}
+.fond-t[aria-pressed="true"] .fond-p{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
+.fond-p>*{position:absolute;pointer-events:none}
+.fond-p svg{left:0;top:0;width:100%;height:100%}
+.fp-reflets{background:radial-gradient(75% 60% at 16% 4%,var(--glow) 0,transparent 70%),radial-gradient(65% 55% at 90% 12%,var(--glow-2) 0,transparent 72%),linear-gradient(180deg,var(--pv-top),var(--pv))}
+.fp-aurore{background:radial-gradient(85% 28% at 30% 18%,var(--au-a),transparent),radial-gradient(75% 24% at 68% 34%,var(--au-b),transparent),radial-gradient(85% 22% at 44% 52%,var(--au-c),transparent),linear-gradient(180deg,var(--pv-top),var(--pv))}
+.fp-flux path{fill:none;stroke:var(--accent);stroke-width:1;vector-effect:non-scaling-stroke}
+.fp-bulles i{border-radius:50%;box-shadow:inset 0 0 0 1.2px var(--glow)}
+@supports (color:color-mix(in srgb,red,blue)){.fp-bulles i{box-shadow:inset 0 0 0 1.2px color-mix(in srgb,var(--accent) 40%,transparent)}}
+.teintes .dot{color:var(--ink)}
+.teintes .dot:not([aria-pressed="true"]){box-shadow:inset 0 0 0 1px var(--line)}
+/* Changement de fond : fondu enchaîné de toute la page (View Transitions), plus doux que celui par défaut. */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}

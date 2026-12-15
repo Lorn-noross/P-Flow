@@ -148,11 +148,18 @@ const LOCK = { on: isNative && lsGet('pf-verrou') === '1', busy: false, away: 0 
 // pf-theme : auto | clair | sombre ; pf-noir : 1 ; pf-texte : grand ; pf-effets : reduits.
 // Même logique que le petit script en tête de index.html (appliqué avant le premier affichage).
 // pf-accent (copie locale de la couleur d'accentuation du compte) : écrite par applyColors(), lue par ce script.
+// Patch 11 : fonds (pf-fond, absent = « Reflets ») et couleurs du fond uni (pf-teinte : [clé, nom, clair, sombre]).
+const FONDS = [['reflets', 'Reflets'], ['aurore', 'Aurore'], ['vagues', 'Vagues'], ['flux', 'Flux'], ['bulles', 'Bulles'], ['uni', 'Uni']];
+const FOND_KEYS = FONDS.map(f => f[0]);
+const TEINTES = [['neutre', 'Neutre', '#F5F6F8', '#000000'], ['ardoise', 'Ardoise', '#EAEEF3', '#0E1319'], ['nuit', 'Nuit', '#E8EEF8', '#0A1020'],
+  ['sauge', 'Sauge', '#EAF1EC', '#0B140F'], ['sable', 'Sable', '#F4EFE6', '#15120C'], ['lavande', 'Lavande', '#EFECF7', '#110E19'], ['rose', 'Rose', '#F7EDEF', '#170D11']];
+const TEINTE_KEYS = TEINTES.map(t => t[0]);
 const APP = {
   theme: ['clair', 'sombre'].includes(lsGet('pf-theme')) ? lsGet('pf-theme') : 'auto',
   noir: lsGet('pf-noir') === '1',
   texte: lsGet('pf-texte') === 'grand' ? 'grand' : 'normal',
-  fond: ['aurore', 'fixe'].includes(lsGet('pf-fond')) ? lsGet('pf-fond') : 'reflets', // patch 11
+  fond: FOND_KEYS.includes(lsGet('pf-fond')) ? lsGet('pf-fond') : 'reflets', // patch 11
+  teinte: TEINTE_KEYS.includes(lsGet('pf-teinte')) ? lsGet('pf-teinte') : 'neutre',
   // Sans choix de la personne : effets réduits d'office sur les téléphones à 2 Go de mémoire ou moins.
   effets: lsGet('pf-effets') === 'reduits' || (!lsGet('pf-effets') && navigator.deviceMemory && navigator.deviceMemory <= 2) ? 'reduits' : 'normal',
 };
@@ -170,6 +177,8 @@ function applyAppearance() {
   if (APP.texte === 'grand') d.setAttribute('data-texte', 'grand'); else d.removeAttribute('data-texte');
   if (APP.effets === 'reduits') d.setAttribute('data-effets', 'reduits'); else d.removeAttribute('data-effets');
   if (APP.fond !== 'reflets') d.setAttribute('data-fond', APP.fond); else d.removeAttribute('data-fond');
+  if (APP.fond === 'uni') d.setAttribute('data-teinte', APP.teinte); else d.removeAttribute('data-teinte');
+  renderFond();
   const cs = getComputedStyle(d);
   const top = cs.getPropertyValue('--bg-top').trim() || (dark ? '#111A2B' : '#E2E9F8');
   const bottom = cs.getPropertyValue('--bg').trim() || (dark ? '#0A0E14' : '#EEF2F8');
@@ -197,8 +206,13 @@ function setAppearance(k, v) {
   else if (k === 'texte') lsSet('pf-texte', v);
   else if (k === 'effets') lsSet('pf-effets', v);
   else if (k === 'fond') { lsSet('pf-fond', v); liveBgReset(); }
-  applyAppearance();
-  if (S.ready) renderReglages();
+  else if (k === 'teinte') lsSet('pf-teinte', v);
+  const go = () => { applyAppearance(); if (S.ready) renderReglages(); };
+  // Patch 11 : nouveau fond ou nouvelle couleur : fondu enchaîné de toute la page (jamais un changement sec).
+  if ((k === 'fond' || k === 'teinte') && document.startViewTransition && motionOK()) {
+    try { document.startViewTransition(go); return; } catch (e) { /* navigateur sans fondu : tout de suite */ }
+  }
+  go();
 }
 onMq(mqDark, () => applyAppearance());
 
@@ -307,32 +321,46 @@ document.addEventListener('click', e => {
   const cs = getComputedStyle(on);
   segFrom = { seg, x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, bg: cs.backgroundColor, sh: cs.boxShadow };
 }, true);
-// Patch 11 (aperçu) : glissement « goutte d'eau », le même pour tous les surlignages qui glissent (choix .seg,
-// onglet de la barre du bas, menu de gauche). Le surlignage s'étire dans le sens du mouvement en s'amincissant,
-// s'écrase un peu à l'arrivée en dépassant à peine, puis se reforme. Transform seulement.
-// tr(x, y) : translation à l'instant ; axis 'x' ou 'y' ; s0 : étirement de départ (largeur d'origine / finale).
-function liquidFrames(tr, axis, s0) {
-  const sc = (a, b) => axis === 'x' ? 'scale(' + a + ',' + b + ')' : 'scale(' + b + ',' + a + ')';
-  const mid = ((s0 + 1) / 2 * 1.36).toFixed(3);
-  return [
-    { transform: tr(1) + ' ' + sc(s0, 1) },
-    { transform: tr(0.5) + ' ' + sc(mid, 0.84), offset: 0.38 },
-    { transform: tr(-0.035) + ' ' + sc(0.9, 1.1), offset: 0.7 },
-    { transform: tr(0.01) + ' ' + sc(1.035, 0.97), offset: 0.86 },
-    { transform: tr(0) + ' ' + sc(1, 1) },
-  ];
+/* ----- patch 11 : ressorts ----- */
+// Les glissements suivent un vrai ressort (masse 1, raideur k, amortissement c), calculé une seule fois : x va de 1
+// (départ) à 0 (arrivée), v = sa vitesse par seconde. Les images-clés suivent la courbe du ressort (60 par seconde,
+// easing linéaire entre elles), toujours en transform ; coupées par « Effets réduits » (anim()).
+function springPts(k, c, x0, v0) {
+  const h = 1 / 240, out = [{ t: 0, x: x0, v: v0 }];
+  let x = x0, v = v0, t = 0, n = 0, m = Math.abs(x0);
+  while (t < 2.5) {
+    const a = -k * x - c * v; v += a * h; x += v * h; t += h; m = Math.max(m, Math.abs(x));
+    if (++n % 4 === 0) { out.push({ t, x, v }); if (t > 0.12 && Math.abs(x) < 0.002 * m && Math.abs(v) < 0.04 * m) break; }
+  }
+  if (!x0) out.forEach(p => { p.x /= m; p.v /= m; }); // élan (départ immobile, avec une vitesse) : amplitude ramenée à 1
+  const last = out[out.length - 1]; last.x = 0; last.v = 0;
+  return out;
 }
-const LIQUID = { duration: 600, easing: 'cubic-bezier(.33,.75,.3,1)' };
+const SPR = {
+  glisse: springPts(250, 23, 1, 0), // surlignages, pilules : ~0,5 s, dépasse à peine (~3 %)
+  rebond: springPts(320, 16, 1, 0), // petit rebond d'un choix (bouton, tuile)
+  fond: springPts(110, 19, 1, 0),   // le fond suit la navigation, plus lentement que le contenu (profondeur)
+  elan: springPts(110, 15, 0, 1),   // élan qui part et revient (changement de mois)
+};
+function springAnim(el, pts, fn) {
+  const T = pts[pts.length - 1].t;
+  return anim(el, pts.map(p => ({ transform: fn(p.x, p.v), offset: p.t / T })), { duration: Math.round(T * 1000), easing: 'linear' });
+}
+// Goutte d'eau : s'allonge dans le sens du mouvement selon sa vitesse réelle (px/s) et s'amincit d'autant (la
+// traîne s'étire derrière, l'avant reste rond : transform-origin du côté où elle va). Renvoie [long, large].
+function drop(vpx) { const s = 1 + 0.42 * (1 - Math.exp(-Math.abs(vpx) / 1200)); return [s, 1 / Math.sqrt(s)]; }
+const pressBounce = el => springAnim(el, SPR.rebond, p => 'scale(' + (1 - 0.08 * p).toFixed(4) + ')');
 function segSlide(seg, f, on) {
   const old = $(':scope > .seg-ind', seg); if (old) old.remove();
   const x = on.offsetLeft, y = on.offsetTop, w = on.offsetWidth, h = on.offsetHeight;
   if (!w || !f.w || (Math.abs(f.x - x) < 1 && Math.abs(f.y - y) < 1)) return;
   const ind = document.createElement('i');
   ind.className = 'seg-ind'; ind.setAttribute('aria-hidden', 'true');
-  ind.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;background:' + f.bg + ';box-shadow:' + f.sh;
-  const dx = f.x + f.w / 2 - (x + w / 2), dy = f.y - y, sx = f.w / w;
+  const right = f.x + f.w / 2 < x + w / 2; // sens du mouvement : l'avant de la goutte reste rond
+  ind.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;background:' + f.bg + ';box-shadow:' + f.sh + ';transform-origin:' + (right ? '100%' : '0%') + ' 50%';
+  const dx = right ? f.x + f.w - (x + w) : f.x - x, dy = f.y - y, s0 = f.w / w, D = Math.abs(f.x + f.w / 2 - (x + w / 2)) || 1;
   seg.prepend(ind); seg.classList.add('sliding');
-  const a = anim(ind, liquidFrames(p => 'translate(' + (dx * p).toFixed(2) + 'px,' + (dy * p).toFixed(2) + 'px)', 'x', sx), LIQUID);
+  const a = springAnim(ind, SPR.glisse, (p, v) => { const [l, q] = drop(v * D); return 'translate(' + (dx * p).toFixed(2) + 'px,' + (dy * p).toFixed(2) + 'px) scale(' + ((1 + (s0 - 1) * p) * l).toFixed(4) + ',' + q.toFixed(4) + ')'; });
   const end = () => {
     if (!ind.isConnected) return;
     // Le bouton reprend son fond sans fondu, au même moment où le fond qui glissait disparaît.
@@ -347,7 +375,7 @@ document.addEventListener('click', e => {
   const f = segFrom; segFrom = null;
   requestAnimationFrame(() => {
     const seg = b.closest('.seg'), on = seg && seg.querySelector(':scope > button[aria-pressed="true"]');
-    if (on) anim(on, [{ transform: 'scale(.9)' }, { transform: 'scale(1.04)', offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: EASE });
+    if (on) pressBounce(on); // patch 11 : même ressort partout (avant : images-clés .9 → 1.04)
     if (f && on && f.seg === seg && seg.isConnected && motionOK()) segSlide(seg, f, on);
   });
 });
@@ -1326,17 +1354,15 @@ function liveBgRun() {
   const cur = LIVE.anims.filter(a => a.playState !== 'finished');
   if (cur.length) { if (!liveBgBusy()) cur.forEach(a => { if (a.playState === 'paused') a.play(); }); liveBgSchedule(4000); return; }
   if (liveBgBusy()) { liveBgSchedule(4000); return; }
-  // Patch 11 : « Fixe » = aucun mouvement ; « Aurore » = trois reflets, dérive plus ample et plus fréquente.
-  if (APP.fond === 'fixe') { liveBgSchedule(20000); return; }
-  const au = APP.fond === 'aurore', k = au ? 3 : 1;
-  const rnd = () => Math.random() * 2 - 1, dur = (au ? 11000 : 7000) + Math.random() * 3000;
+  if (APP.fond !== 'reflets') { liveBgSchedule(20000); return; } // patch 11 : les autres fonds ont leur propre mouvement
+  const rnd = () => Math.random() * 2 - 1, dur = 7000 + Math.random() * 3000;
   const drift = (el, d, delay) => anim(el, [
     { transform: 'none', opacity: 1 },
-    { transform: 'translate(' + (rnd() * 4 * k).toFixed(2) + '%,' + (rnd() * 3 * k).toFixed(2) + '%) scale(' + (1.05 + Math.random() * 0.07 * k).toFixed(3) + ')' + (au ? ' rotate(' + (rnd() * 8).toFixed(1) + 'deg)' : ''), opacity: au ? 0.7 : 0.82, offset: 0.5 },
+    { transform: 'translate(' + (rnd() * 4).toFixed(2) + '%,' + (rnd() * 3).toFixed(2) + '%) scale(' + (1.05 + Math.random() * 0.07).toFixed(3) + ')', opacity: 0.82, offset: 0.5 },
     { transform: 'none', opacity: 1 },
   ], { duration: d, delay, easing: 'ease-in-out' });
-  LIVE.anims = [drift($('.glow .b1'), dur, 0), drift($('.glow .b2'), dur * 0.9, 500), au ? drift($('.glow .b3'), dur * 1.1, 1200) : null].filter(Boolean);
-  liveBgSchedule(dur + (au ? 2000 + Math.random() * 3000 : 9000 + Math.random() * 9000));
+  LIVE.anims = [drift($('.glow .b1'), dur, 0), drift($('.glow .b2'), dur * 0.9, 500)].filter(Boolean);
+  liveBgSchedule(dur + 9000 + Math.random() * 9000);
 }
 // Patch 11 : changement de fond : la dérive en cours s'arrête en douceur, la suivante part avec le nouveau fond.
 function liveBgReset() {
@@ -1346,14 +1372,101 @@ function liveBgReset() {
 }
 function liveBgScroll() {
   LIVE.last = Date.now();
+  bgHold(true); // patch 11 : fonds animés en pause aussi (repris par bgHoldCheck)
   if (!LIVE.anims.length) return;
   LIVE.anims.forEach(a => { if (a.playState === 'running') a.pause(); });
   clearTimeout(LIVE.r);
   LIVE.r = setTimeout(() => { if (!liveBgBusy()) LIVE.anims.forEach(a => { if (a.playState === 'paused') a.play(); }); else liveBgScroll(); }, 1600);
 }
+// Patch 11 : les fonds animés (Aurore, Vagues, Flux, Bulles) tournent seulement au repos, comme le fond vivant :
+// en pause (html.bg-hold) pendant un défilement, une transition, une fenêtre ouverte, la visite ou en arrière-plan.
+function bgHold(on) { document.documentElement.classList.toggle('bg-hold', !!on); }
+setInterval(() => { if (APP.fond !== 'reflets' && APP.fond !== 'uni') bgHold(liveBgBusy()); }, 1000);
+// Le décor suit la navigation, plus lentement que le contenu (effet de profondeur) : chaque onglet le décale un
+// peu, comme un fond d'écran de téléphone ; changer de mois lui donne un petit élan qui revient.
+let bgX = null;
+function bgPan(v) {
+  const el = $('.glow .pan'), i = VIEWS.indexOf(v);
+  if (!el || i < 0) return;
+  const to = -16 * i, from = bgX == null ? to : bgX;
+  bgX = to;
+  el.style.transform = to ? 'translateX(' + to + 'px)' : '';
+  if (from !== to) springAnim(el, SPR.fond, p => 'translateX(' + (to + (from - to) * p).toFixed(2) + 'px)');
+}
+function bgKick(dir) {
+  const el = $('.glow .pan'), x = bgX || 0;
+  if (el) springAnim(el, SPR.elan, p => 'translateX(' + (x - dir * 22 * p).toFixed(2) + 'px)');
+}
 document.addEventListener('visibilitychange', () => {
   LIVE.anims.forEach(a => { if (document.hidden && a.playState === 'running') a.pause(); else if (!document.hidden && a.playState === 'paused' && Date.now() - LIVE.last > 1500) a.play(); });
 });
+
+/* ----- patch 11 : décor des fonds et tuiles de choix ----- */
+// Courbe périodique (somme de deux sinus, nombres de périodes pairs) sur la largeur W : la même à -50 %, donc la
+// boucle du glissement est parfaite. close : fermer vers ce y (bande pleine) ; sinon un simple fil.
+function wavePath(W, y0, a1, p1, f1, a2, p2, f2, close) {
+  const N = Math.max(p1, p2) * 24;
+  let d = '';
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, y = y0 + a1 * Math.sin(2 * Math.PI * p1 * u + f1) + a2 * Math.sin(2 * Math.PI * p2 * u + f2);
+    d += (i ? 'L' : 'M') + (W * u).toFixed(1) + ' ' + y.toFixed(1);
+  }
+  return close == null ? d : d + 'L' + W + ' ' + close + 'L0 ' + close + 'Z';
+}
+function fondFx(m) {
+  const svg = (vb, inner) => '<svg viewBox="' + vb + '" preserveAspectRatio="none">' + inner + '</svg>';
+  if (m === 'aurore') return '<i class="au au1"></i><i class="au au2"></i><i class="au au3"></i>';
+  if (m === 'vagues') {
+    // trois bandes d'eau, de plus en plus basses et légères, qui glissent à des vitesses (et sens) différents
+    const L = [[110, 20, 4, 0.4, 6, 2, 1.9, 0.15], [165, 16, 6, 2.1, 5, 2, 0.6, 0.11], [215, 11, 8, 4.0, 4, 4, 2.7, 0.08]];
+    return L.map((l, i) => '<i class="wv wv' + (i + 1) + '">' + svg('0 0 2400 320', '<defs><linearGradient id="vg' + i + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:' + l[7] + '"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs><path fill="url(#vg' + i + ')" d="' + wavePath(2400, l[0], l[1], l[2], l[3], l[4], l[5], l[6], 320) + '"/>') + '</i>').join('');
+  }
+  if (m === 'flux') {
+    // fils de courant fins, en deux nappes qui glissent en sens contraire (couleur d'accentuation, très légers)
+    const L = [[60, 18, 2, 0.3, 7, 4, 1.1, 0.2], [105, 24, 2, 1.7, 6, 6, 2.3, 0.15], [150, 16, 4, 0.9, 9, 2, 0.2, 0.22], [195, 28, 2, 2.6, 5, 4, 1.4, 0.13], [240, 20, 4, 1.2, 8, 6, 0.7, 0.18], [285, 26, 2, 3.0, 6, 4, 2.0, 0.12], [330, 18, 4, 0.5, 7, 2, 1.8, 0.16]];
+    const g = k => svg('0 0 2400 380', L.filter((l, i) => i % 2 === k).map(l => '<path style="stroke-opacity:' + l[7] + '" d="' + wavePath(2400, l[0], l[1], l[2], l[3], l[4], l[5], l[6]) + '"/>').join(''));
+    return '<i class="wv wv1">' + g(0) + '</i><i class="wv wv2">' + g(1) + '</i>';
+  }
+  if (m === 'bulles') {
+    // [gauche %, taille px, montée s, décalage s, balancement px, balancement s]
+    const B = [[6, 26, 24, -3, 12, 5], [17, 58, 34, -20, 16, 7], [29, 18, 21, -11, 9, 4], [41, 40, 29, -26, 14, 6], [52, 14, 19, -6, 8, 4.5], [61, 70, 41, -14, 18, 8], [72, 22, 23, -18, 10, 5], [81, 44, 31, -2, 15, 6.5], [90, 16, 20, -9, 8, 4], [36, 30, 27, -33, 12, 5.5]];
+    return B.map(b => '<i class="bub" style="left:' + b[0] + '%;width:' + b[1] + 'px;height:' + b[1] + 'px;animation-duration:' + b[2] + 's;animation-delay:' + b[3] + 's"><b style="--sw:' + b[4] + 'px;animation-duration:' + b[5] + 's"></b></i>').join('');
+  }
+  return '';
+}
+// Décor du fond choisi (une seule fois par changement ; « Reflets » garde les deux reflets du fond vivant).
+function renderFond() {
+  const fx = $('.glow .fx');
+  if (!fx || fx.dataset.m === APP.fond) return;
+  fx.dataset.m = APP.fond; fx.className = 'fx ' + APP.fond; fx.innerHTML = fondFx(APP.fond);
+}
+// Aperçu en miniature de chaque fond (tuile de Réglages → Apparence).
+function fondPreview(k) {
+  const svg = inner => '<svg viewBox="0 0 120 90" preserveAspectRatio="none">' + inner + '</svg>';
+  if (k === 'vagues') return svg([[30, 5, 2, 0.4, 0.26], [44, 4, 4, 2.1, 0.2], [58, 3, 4, 4, 0.15]].map((l, i) => '<defs><linearGradient id="pvg' + i + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:' + l[4] + '"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs><path fill="url(#pvg' + i + ')" d="' + wavePath(120, l[0], l[1], l[2], l[3], 0, 2, 0, 90) + '"/>').join(''));
+  if (k === 'flux') return svg([[16, 4, 2, 0.3, 0.45], [28, 5, 2, 1.7, 0.32], [40, 4, 4, 0.9, 0.42], [52, 6, 2, 2.6, 0.28], [64, 4, 4, 1.2, 0.36]].map(l => '<path style="stroke-opacity:' + l[4] + '" d="' + wavePath(120, l[0], l[1], l[2], l[3], 0, 2, 0) + '"/>').join(''));
+  if (k === 'bulles') return [[14, 58, 16], [38, 22, 22], [62, 46, 11], [78, 14, 15], [86, 62, 9]].map(b => '<i style="left:' + b[0] + '%;top:' + b[1] + '%;width:' + b[2] + 'px;height:' + b[2] + 'px"></i>').join('');
+  return '';
+}
+const teinteOf = k => TEINTES.find(t => t[0] === k) || TEINTES[0];
+const teinteName = t => (t[0] === 'neutre' ? (isDark() ? 'Noir' : 'Blanc') : t[1]);
+function renderFonds() {
+  const box = $('#fonds'), te = $('#teintes');
+  if (!box || !te) return;
+  const dk = isDark() ? 'd' : 'l', cur = teinteOf(APP.teinte), uniBg = dk === 'd' ? cur[3] : cur[2];
+  if (box.dataset.dk !== dk || !box.firstChild) {
+    box.dataset.dk = dk;
+    box.innerHTML = FONDS.map(([k, n]) => '<button type="button" class="fond-t" data-act="fond" data-t="' + k + '" aria-pressed="' + (APP.fond === k) + '"><span class="fond-p fp-' + k + '" aria-hidden="true">' + fondPreview(k) + '</span><span>' + n + '</span></button>').join('');
+  } else $$('[data-t]', box).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.fond)));
+  const up = $('.fp-uni', box); if (up) up.style.background = uniBg;
+  // Couleurs du fond uni : mêmes pastilles que les couleurs d'accentuation ; elles apparaissent quand on choisit « Uni ».
+  if (te.dataset.dk !== dk || !te.firstChild) {
+    te.dataset.dk = dk;
+    te.innerHTML = TEINTES.map(t => '<button type="button" class="dot" data-act="teinte" data-te="' + t[0] + '" style="background:' + (dk === 'd' ? t[3] : t[2]) + '" aria-label="' + teinteName(t) + '" aria-pressed="' + (APP.teinte === t[0]) + '">' + ico('check') + '</button>').join('');
+  } else $$('[data-te]', te).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.te === APP.teinte)));
+  const show = APP.fond === 'uni';
+  if (te.hidden === show) { te.hidden = !show; if (show) riseIn(te); }
+}
 
 const ico = (id, cls) => '<svg class="i' + (cls ? ' ' + cls : '') + '"><use href="#i-' + id + '"/></svg>';
 // Patch 8 : « ⋯ » dans la pilule du haut des écrans Mois et Année (effacer la période affichée).
@@ -2611,7 +2724,7 @@ function renderReglages() {
   renderAccents();
   $$('#theme-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.theme)));
   $$('#texte-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.texte)));
-  $$('#fond-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.fond)));
+  renderFonds();
   $('#noir-toggle').checked = APP.noir;
   $('#verrou-toggle').checked = LOCK.on;
   $('#effets-toggle').checked = APP.effets === 'reduits';
@@ -3677,8 +3790,10 @@ function positionIndicator(animate) {
   ind.style.width = w + 'px';
   ind.style.transform = 'translateX(' + x + 'px)';
   if (animate && indX != null && indX !== x) {
-    const x0 = indX;
-    anim(ind, liquidFrames(p => 'translateX(' + (x + (x0 - x) * p).toFixed(2) + 'px)', 'x', 1), LIQUID);
+    const x0 = indX, D = Math.abs(x - x0);
+    ind.style.transformOrigin = (x > x0 ? '100%' : '0%') + ' 50%';
+    const a = springAnim(ind, SPR.glisse, (p, v) => { const [l, q] = drop(v * D); return 'translateX(' + (x + (x0 - x) * p).toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
+    if (a) a.finished.then(() => { if (indX === x) ind.style.transformOrigin = ''; }, () => {});
   }
   indX = x;
 }
@@ -3692,8 +3807,10 @@ function positionNavIndicator(animate) {
   ind.style.height = h + 'px';
   ind.style.transform = 'translateY(' + y + 'px)';
   if (animate && navY != null && navY !== y) {
-    const y0 = navY;
-    anim(ind, liquidFrames(p => 'translateY(' + (y + (y0 - y) * p).toFixed(2) + 'px)', 'y', 1), LIQUID);
+    const y0 = navY, D = Math.abs(y - y0);
+    ind.style.transformOrigin = '50% ' + (y > y0 ? '100%' : '0%');
+    const a = springAnim(ind, SPR.glisse, (p, v) => { const [l, q] = drop(v * D); return 'translateY(' + (y + (y0 - y) * p).toFixed(2) + 'px) scale(' + q.toFixed(4) + ',' + l.toFixed(4) + ')'; });
+    if (a) a.finished.then(() => { if (navY === y) ind.style.transformOrigin = ''; }, () => {});
   }
   navY = y;
 }
@@ -3708,11 +3825,11 @@ function morphTabbar(apply) {
   apply();
   const r1 = bg.getBoundingClientRect();
   if (Math.abs(r1.width - r0.width) < 1) return 0;
-  const sx = r0.width / r1.width, over = 1 + (1 - sx) * 0.1;
-  anim(bg, [{ transform: 'scaleX(' + sx + ')' }, { transform: 'scaleX(' + over + ')', offset: 0.68 }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.3,.85,.3,1)' });
+  const sx = r0.width / r1.width;
+  springAnim(bg, SPR.glisse, p => 'scaleX(' + (1 + (sx - 1) * p).toFixed(4) + ')'); // patch 11 : même ressort que les surlignages
   tabs.forEach((t, i) => {
     const dx = t0[i] - t.getBoundingClientRect().left;
-    if (Math.abs(dx) > 0.5) anim(t, [{ transform: 'translateX(' + dx + 'px)' }, { transform: 'none' }], { duration: 560, easing: SPRING });
+    if (Math.abs(dx) > 0.5) springAnim(t, SPR.glisse, p => 'translateX(' + (dx * p).toFixed(2) + 'px)');
   });
   return r0.left - r1.left;
 }
@@ -3721,6 +3838,7 @@ function setView(v) {
   if (S.view === v && !(v === 'reglages' && S.sub)) { window.scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' }); return; }
   liveBgScroll(); // fond vivant : même pause que pendant un défilement, le temps de la transition
   S.view = v; S.sub = null; S.deferYear = v === 'annee';
+  bgPan(v);
   closeInfo(true);
   try { history.replaceState(null, '', '#' + v); } catch (e) { /* ignoré */ }
   hideBubble();
@@ -3746,7 +3864,7 @@ function setSub(name, dir) {
   cascadeIn(name ? $$('#sub-' + name + ' .card, #sub-' + name + ' .set-foot') : $$('#set-home .set-list button'), { dy: 10, step: 28 });
 }
 function setMonth(m, dir) {
-  if (dir) liveBgScroll(); // fond vivant en pause pendant le glissement
+  if (dir) { liveBgScroll(); bgKick(dir); } // fond vivant en pause pendant le glissement ; patch 11 : petit élan du fond
   closeInfo(true);
   S.month = m; S.year = pYM(m).y; ensureYearSub(); render();
   if (dir) {
@@ -3896,7 +4014,8 @@ document.addEventListener('click', e => {
   else if (a === 'sub-back') setSub(null, -1);
   else if (a === 'sub-admin') { if (S.view !== 'reglages') setView('reglages'); setSub('admin', 1); }
   else if (a === 'theme') setAppearance('theme', t.dataset.t);
-  else if (a === 'fond') setAppearance('fond', t.dataset.t);
+  else if (a === 'fond') { const f = t.dataset.t; if (FOND_KEYS.includes(f) && f !== APP.fond) { pressBounce($('.fond-p', t)); setAppearance('fond', f); } }
+  else if (a === 'teinte') { const f = t.dataset.te; if (TEINTE_KEYS.includes(f) && f !== APP.teinte) setAppearance('teinte', f); }
   else if (a === 'accent') {
     const ac = t.dataset.a;
     if (!isAccent(ac) || ac === S.settings.accent || blocked()) return;

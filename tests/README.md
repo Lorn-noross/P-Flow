@@ -23,6 +23,8 @@ Pour chaque jeu de données de `fixtures/` (format d'une ancienne version, donn�
 - patch 5, étape 2 (scénarios `Patch5Annee` et `Patch5Ecrans`, plus la configuration « grand écran sombre » 1920 × 1080 réservée aux scénarios du patch 5) : écran Année « Sur mon compte / Reste de l'année » (solde à la fin de chaque mois, même valeur que l'écran Mois, évolution, bulle, colonne « Compte », même choix que l'écran Mois, pas d'interrupteur sans solde), mêmes mots qu'en Mois, seuils en une ligne avec ⓘ, mise en page selon la place (Mois en 1, 2 ou 3 colonnes ; Fixes et Réglages côte à côte sur grand écran) ;
 - patch 7 (scénario `Patch7`, jeu le plus récent ; jeux `v0.1.5-beta` et `v0.1.6-beta` ajoutés, triés par numéro de version) : Mois en 2 colonnes (gros chiffre, URSSAF, fin du mois, épargne | cascade, listes ; rien de collé), fondu du haut sur toute la largeur dès 900 px, graphique de l'Année qui rétrécit avec la fenêtre, bulle fermée seule après 5 s (gardée sous la souris) et au défilement, export tableur (libellé « =… » gardé en texte, URSSAF payée réelle), rappel de sauvegarde, appli rechargée quand le jour change (pas avec une fenêtre ouverte) ;
 - patch 8 (scénario `Patch8`, jeu le plus récent) : versement libératoire (1,7 % ajouté au taux dans la cascade, retiré, autres réglages intacts), effacer un mois avec « ⋯ » (récapitulatif, copie en fichier, rien d'autre ne bouge, « Annuler » = compte identique), hors ligne rien n'est effacé, effacer une année (fixes, catégories et réglages intacts), un jour au calendrier maison avec copie sur Google Drive simulé, tout remettre à zéro (SUPPRIMER, premier démarrage, liste d'accès et réglages de l'appareil gardés) puis « Remettre une copie » = données identiques ;
+- patch 9 (scénario `Patch9`) : code piégé dans les libellés et les demandes d'accès, rien ne s'exécute (voir aussi `tests/securite/`) ;
+- patch 11 (scénario `Patch11`) : six fonds (décor propre à chacun), couleur unie claire ou sombre selon le thème, réglage de l'appareil seulement (rien dans le compte), retrouvé après rechargement, décor qui suit les onglets ;
 - aucune erreur dans la console.
 
 L'appli est construite avec un faux Firebase en mémoire (`fakes/`, `vite.config.js`) et Internet est simulé (version publiée, bibliothèque Google, Google Drive) : aucun accès au vrai projet, aucune donnée réelle. Ces fichiers ne sont jamais inclus dans l'appli publiée.
@@ -46,7 +48,7 @@ Une partie seulement : `FX=0.1.2` (jeu de données), `CFG=PC` (appareil), `ONLY=
 ## Fluidité
 
 ```bash
-node tests/perf.mjs            # processeur ralenti ×6 (vieux téléphone) ; --rate=4 pour ×4
+node tests/perf.mjs            # processeur ralenti ×6 (vieux téléphone) ; --rate=4 pour ×4 ; FOND=aurore (vagues, flux, bulles) pour un fond animé
 ```
 
 Mesure chaque image pendant les transitions (onglets, mois, glisser, fenêtre d'ajout, sous-pages, carte URSSAF ; patch 3 : calendrier du mois, bulle d'un jour, calendrier de la date, explication ⓘ ; patch 4 : pilule qui se resserre en Réglages, objectif de fin de mois, « URSSAF payée », fond vivant au repos et pendant un défilement), avec le jeu de données le plus récent, et pendant le défilement du contenu sous les pilules floutées. « Affichage » = calcul du nouvel écran avant le départ de l'animation ; « animation » = les images de l'animation elle-même, qui ne doivent pas dépasser 50 ms au ralenti ×6 (plus de 2 par animation = saccade).

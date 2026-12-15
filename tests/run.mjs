@@ -2080,6 +2080,48 @@ async function scenarioPatch9(cfg, fx, tag) {
   await ctx.close();
 }
 
+// Patch 11 : fonds (Réglages → Apparence). Six tuiles, décor propre à chaque fond, couleur unie (claire ou sombre selon
+// le thème), réglage de l'appareil seulement (rien dans le compte), retrouvé après rechargement, fond qui suit les onglets.
+async function scenarioPatch11(cfg, fx, tag) {
+  const { ctx, page, errors } = await open(cfg, fx.docs, { date: fx.expect._date });
+  await waitApp(page);
+  const attr = n => page.evaluate(n => document.documentElement.getAttribute(n), n);
+  const count = sel => page.evaluate(s => document.querySelectorAll(s).length, sel);
+  const bgc = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await reglages(page, 'apparence');
+  check(await count('#fonds .fond-t') === 6 && await page.getAttribute('#fonds [data-t="reflets"]', 'aria-pressed') === 'true', 'fonds : 6 tuiles, « Reflets » par défaut');
+  const pick = async (k, sel, n, label) => {
+    await page.click('#fonds [data-t="' + k + '"]');
+    await until(page, ([k, sel, n]) => document.documentElement.getAttribute('data-fond') === k && document.querySelectorAll(sel).length === n, [k, sel, n], label);
+  };
+  await pick('aurore', '.glow .fx .au', 3, 'Aurore : trois voiles de lumière');
+  await pick('vagues', '.glow .fx.vagues .wv svg', 3, 'Vagues : trois bandes d\'eau');
+  await pick('flux', '.glow .fx.flux path', 7, 'Flux : sept fils de courant');
+  await pick('bulles', '.glow .fx .bub', 10, 'Bulles : dix gouttes');
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('.glow .b1')).display) === 'none', 'les reflets de « Reflets » sont cachés avec un autre fond');
+  await pick('uni', '.glow .fx > *', 0, 'Uni : aucun décor');
+  check(!(await page.locator('#teintes').isHidden()) && await attr('data-teinte') === 'neutre', 'Uni : les couleurs apparaissent, « Neutre » par défaut');
+  const dark = await attr('data-scheme') === 'dark';
+  check(await bgc() === (dark ? 'rgb(0, 0, 0)' : 'rgb(245, 246, 248)'), 'Uni neutre : ' + (dark ? 'noir pur' : 'blanc cassé') + ' (' + await bgc() + ')');
+  await page.click('#teintes [data-te="sauge"]');
+  await until(page, () => document.documentElement.getAttribute('data-teinte') === 'sauge', null, 'couleur « Sauge » choisie');
+  check(await bgc() === (dark ? 'rgb(11, 20, 15)' : 'rgb(234, 241, 236)'), 'fond sauge, version ' + (dark ? 'sombre' : 'claire') + ' (' + await bgc() + ')');
+  check(await page.evaluate(() => [localStorage.getItem('pf-fond'), localStorage.getItem('pf-teinte')].join()) === 'uni,sauge', 'fond gardé sur cet appareil');
+  check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'fond : rien n\'est écrit dans le compte');
+  await page.reload();
+  await waitApp(page);
+  check(await attr('data-fond') === 'uni' && await attr('data-teinte') === 'sauge', 'fond retrouvé après rechargement');
+  // Le décor suit la navigation (16 px par onglet), retour à « Reflets »
+  await page.locator('[data-act="view"][data-view="annee"]:visible').click();
+  await until(page, () => (document.querySelector('.glow .pan').style.transform || '').includes('-32px'), null, 'le fond suit les onglets (Année : −32 px)');
+  await reglages(page, 'apparence');
+  await page.click('#fonds [data-t="reflets"]');
+  await until(page, () => !document.documentElement.hasAttribute('data-fond') && !document.documentElement.hasAttribute('data-teinte') && getComputedStyle(document.querySelector('.glow .b1')).display !== 'none', null, 'retour à « Reflets » : reflets de nouveau visibles');
+  check(await page.isHidden('#teintes'), 'couleurs du fond uni cachées hors « Uni »');
+  noErr(errors, 'fonds');
+  await ctx.close();
+}
+
 // --rapide (APK de test) : seulement le jeu de données le plus récent, sur téléphone clair et PC sombre, et un nouveau
 // compte sur téléphone ; le test complet (tous les jeux, tous les écrans) reste obligatoire avant chaque publication.
 const RAPIDE = process.argv.includes('--rapide');
@@ -2127,6 +2169,7 @@ for (const file of fixtures) {
       await go('Patch7', () => scenarioPatch7(cfg, fx, tag));
       if (cfg.name !== 'tablette clair') await go('Patch8', () => scenarioPatch8(cfg, fx, tag));
       await go('Patch9', () => scenarioPatch9(cfg, fx, tag));
+      await go('Patch11', () => scenarioPatch11(cfg, fx, tag));
     }
     console.log(failures === before ? '   ✓ ok' : '   ✗ ' + (failures - before) + ' échec(s)');
   }

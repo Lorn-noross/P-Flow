@@ -34,7 +34,8 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, is
 const page = await ctx.newPage();
 await page.route(u => !u.href.startsWith(URL_APP), r => r.fulfill({ status: 200, body: '' }));
 await page.clock.setFixedTime(new Date('2026-03-15T12:00:00+01:00'));
-await page.addInitScript(([s, n]) => { window.__PFLOW_SEED__ = s; localStorage.setItem('pf-nouveautes', n); }, [Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, fx.docs), notes]);
+// Patch 11 : FOND=aurore (vagues, flux, bulles, uni) pour mesurer un fond animé (par défaut : « Reflets »).
+await page.addInitScript(([s, n, f]) => { window.__PFLOW_SEED__ = s; localStorage.setItem('pf-nouveautes', n); if (f) localStorage.setItem('pf-fond', f); }, [Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, fx.docs), notes, process.env.FOND || '']);
 await page.goto(URL_APP);
 await page.waitForFunction(() => document.getElementById('hero-amount').textContent !== '…');
 await page.waitForTimeout(500);
@@ -61,7 +62,7 @@ async function measure(label, action, ms = 700) {
 // Le « toucher » est envoyé depuis la page elle-même : on mesure l'appli, pas l'outil de test.
 const tap = sel => () => page.evaluate(s => document.querySelector(s).click(), sel);
 const tab = v => tap('.tabbar [data-view="' + v + '"]');
-console.log('Processeur ralenti ×' + RATE + ' (téléphone 390 × 844, thème sombre)\n');
+console.log('Processeur ralenti ×' + RATE + ' (téléphone 390 × 844, thème sombre, fond ' + (process.env.FOND || 'reflets') + ')\n');
 const R = [];
 await measure('Repos, sans rien toucher (référence)', async () => {});
 R.push(await measure('Onglet Mois → Fixes', tab('fixes')));
