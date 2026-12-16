@@ -2080,7 +2080,7 @@ async function scenarioPatch9(cfg, fx, tag) {
   await ctx.close();
 }
 
-// Patch 11 : fonds (Réglages → Apparence). Six tuiles, décor propre à chaque fond, couleur unie (claire ou sombre selon
+// Patch 11 : fonds (Réglages → Apparence). Sept tuiles, décor propre à chaque fond, couleur unie (claire ou sombre selon
 // le thème), réglage de l'appareil seulement (rien dans le compte), retrouvé après rechargement, fond qui suit les onglets.
 async function scenarioPatch11(cfg, fx, tag) {
   const { ctx, page, errors } = await open(cfg, fx.docs, { date: fx.expect._date });
@@ -2089,15 +2089,18 @@ async function scenarioPatch11(cfg, fx, tag) {
   const count = sel => page.evaluate(s => document.querySelectorAll(s).length, sel);
   const bgc = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await reglages(page, 'apparence');
-  check(await count('#fonds .fond-t') === 6 && await page.getAttribute('#fonds [data-t="reflets"]', 'aria-pressed') === 'true', 'fonds : 6 tuiles, « Reflets » par défaut');
+  check(await count('#fonds .fond-t') === 7 && await page.getAttribute('#fonds [data-t="reflets"]', 'aria-pressed') === 'true', 'fonds : 7 tuiles, « Reflets » par défaut');
   const pick = async (k, sel, n, label) => {
     await page.click('#fonds [data-t="' + k + '"]');
     await until(page, ([k, sel, n]) => document.documentElement.getAttribute('data-fond') === k && document.querySelectorAll(sel).length === n, [k, sel, n], label);
   };
   await pick('aurore', '.glow .fx .au', 3, 'Aurore : trois voiles de lumière');
-  await pick('vagues', '.glow .fx.vagues .wv svg', 3, 'Vagues : trois bandes d\'eau');
-  await pick('flux', '.glow .fx.flux path', 7, 'Flux : sept fils de courant');
-  await pick('bulles', '.glow .fx .bub', 10, 'Bulles : dix gouttes');
+  await pick('halo', '.glow .fx.halo i', 3, 'Halo : anneau de lumière (trois couches)');
+  await pick('lumiere', '.glow .fx.lumiere .rays i', 5, 'Lumière : cinq rayons');
+  await pick('crepuscule', '.glow .fx.crepuscule .sun', 1, 'Crépuscule : ciel et soleil');
+  check(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg-top').trim()) === await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cr-1').trim()), 'Crépuscule : le haut du ciel colore aussi le haut de l\'écran');
+  await pick('soie', '.glow .fx.soie canvas', 1, 'Soie : plis dessinés');
+  check(await page.evaluate(() => { const c = document.querySelector('.glow .fx.soie canvas'); return c.offsetLeft < -40 && c.offsetTop < -40 && c.offsetLeft + c.offsetWidth > innerWidth + 40 && c.offsetTop + c.offsetHeight > innerHeight + 40; }), 'Soie : dessin plus grand que l\'écran (il ondule sans montrer de bord)');
   check(await page.evaluate(() => getComputedStyle(document.querySelector('.glow .b1')).display) === 'none', 'les reflets de « Reflets » sont cachés avec un autre fond');
   await pick('uni', '.glow .fx > *', 0, 'Uni : aucun décor');
   check(!(await page.locator('#teintes').isHidden()) && await attr('data-teinte') === 'neutre', 'Uni : les couleurs apparaissent, « Neutre » par défaut');

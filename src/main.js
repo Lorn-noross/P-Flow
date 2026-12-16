@@ -149,7 +149,9 @@ const LOCK = { on: isNative && lsGet('pf-verrou') === '1', busy: false, away: 0 
 // Même logique que le petit script en tête de index.html (appliqué avant le premier affichage).
 // pf-accent (copie locale de la couleur d'accentuation du compte) : écrite par applyColors(), lue par ce script.
 // Patch 11 : fonds (pf-fond, absent = « Reflets ») et couleurs du fond uni (pf-teinte : [clé, nom, clair, sombre]).
-const FONDS = [['reflets', 'Reflets'], ['aurore', 'Aurore'], ['vagues', 'Vagues'], ['flux', 'Flux'], ['bulles', 'Bulles'], ['uni', 'Uni']];
+// Halo, Lumière, Crépuscule et Soie : choisis par le propriétaire sur images (16/12/2026), à la place de Vagues, Flux et
+// Bulles (jamais publiés ; une ancienne valeur de pf-fond inconnue revient à « Reflets »).
+const FONDS = [['reflets', 'Reflets'], ['aurore', 'Aurore'], ['halo', 'Halo'], ['lumiere', 'Lumière'], ['crepuscule', 'Crépuscule'], ['soie', 'Soie'], ['uni', 'Uni']];
 const FOND_KEYS = FONDS.map(f => f[0]);
 const TEINTES = [['neutre', 'Neutre', '#F5F6F8', '#000000'], ['ardoise', 'Ardoise', '#EAEEF3', '#0E1319'], ['nuit', 'Nuit', '#E8EEF8', '#0A1020'],
   ['sauge', 'Sauge', '#EAF1EC', '#0B140F'], ['sable', 'Sable', '#F4EFE6', '#15120C'], ['lavande', 'Lavande', '#EFECF7', '#110E19'], ['rose', 'Rose', '#F7EDEF', '#170D11']];
@@ -1479,51 +1481,101 @@ function lgFilter(w, h, r) {
 }
 
 /* ----- patch 11 : décor des fonds et tuiles de choix ----- */
-// Courbe périodique (somme de deux sinus, nombres de périodes pairs) sur la largeur W : la même à -50 %, donc la
-// boucle du glissement est parfaite. close : fermer vers ce y (bande pleine) ; sinon un simple fil.
-function wavePath(W, y0, a1, p1, f1, a2, p2, f2, close) {
-  const N = Math.max(p1, p2) * 24;
-  let d = '';
-  for (let i = 0; i <= N; i++) {
-    const u = i / N, y = y0 + a1 * Math.sin(2 * Math.PI * p1 * u + f1) + a2 * Math.sin(2 * Math.PI * p2 * u + f2);
-    d += (i ? 'L' : 'M') + (W * u).toFixed(1) + ' ' + y.toFixed(1);
-  }
-  return close == null ? d : d + 'L' + W + ' ' + close + 'L0 ' + close + 'Z';
+// Soie : plis de soie flous, dessinés une fois (et à chaque changement de thème ou de largeur) dans un canevas plus
+// grand que l'écran (marges : décalage des onglets, élan du changement de mois, ondulation), qui ondule ensuite en
+// transform seulement. Même dessin que les images validées (16/12/2026), calculé sur la taille de l'écran.
+function silkPaint(c, vw, vh, dark, bg, edge) {
+  const mx = edge ? Math.max(90, vw * 0.22) : 0, my = edge ? Math.max(70, vh * 0.1) : 0;
+  const cw = vw + 2 * mx, ch = vh + 2 * my, q = Math.min(0.5, 600 / Math.max(cw, ch)); // tout est flou : demi-résolution suffit
+  const W = c.width = Math.max(1, Math.round(cw * q)), H = c.height = Math.max(1, Math.round(ch * q));
+  if (edge) c.style.cssText = 'left:' + (-mx) + 'px;top:' + (-my) + 'px;width:' + cw + 'px;height:' + ch + 'px';
+  const g = c.getContext('2d');
+  if (!g) return;
+  const X = x => (x * vw + mx) * q, Y = y => (y * vh + my) * q, k = Math.min(vw, vh) / 390 * q;
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const hx = String(g.fillStyle); // le canevas l'écrit en #rrggbb : sert au fondu (transparent de la même couleur, sans gris)
+  const clear = /^#[0-9a-f]{6}$/i.test(hx) ? 'rgba(' + [1, 3, 5].map(n => parseInt(hx.slice(n, n + 2), 16)) + ',0)' : 'rgba(0,0,0,0)';
+  const native = 'filter' in g;
+  const rib = (pts, w, cols, blur, a) => {
+    const line = t => {
+      const gr = t.createLinearGradient(X(0), Y(0), X(1), Y(0.6)); cols.forEach((col, n) => gr.addColorStop(n / (cols.length - 1), col));
+      t.strokeStyle = gr; t.lineWidth = w * vw * q; t.lineCap = 'round';
+      t.beginPath(); t.moveTo(X(pts[0]), Y(pts[1])); t.bezierCurveTo(X(pts[2]), Y(pts[3]), X(pts[4]), Y(pts[5]), X(pts[6]), Y(pts[7])); t.stroke();
+    };
+    g.save(); g.globalAlpha = a;
+    if (native) { g.filter = 'blur(' + Math.max(0.5, blur * k).toFixed(1) + 'px)'; line(g); }
+    else { const [t, pad] = softly(line, W, H, blur * k); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t, -pad, -pad, W + 2 * pad, H + 2 * pad); }
+    g.restore();
+  };
+  const P = dark ? ['#2B3F9E', '#5B3FA8', '#1F6E8C'] : ['#B9C8FF', '#D9C2FF', '#BFE6EA'];
+  rib([-0.3, 0.05, 0.3, -0.1, 0.55, 0.45, 1.3, 0.12], 0.55, P, 34, dark ? 0.55 : 0.7);
+  rib([-0.2, 0.42, 0.25, 0.2, 0.7, 0.6, 1.25, 0.34], 0.42, [P[1], P[2], P[0]], 30, dark ? 0.42 : 0.6);
+  rib([-0.25, -0.05, 0.4, 0.22, 0.6, -0.1, 1.2, 0.3], 0.16, [dark ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.95)', 'rgba(255,255,255,0)'], 10, dark ? 0.35 : 0.8);
+  rib([-0.2, 0.36, 0.3, 0.16, 0.66, 0.5, 1.2, 0.3], 0.08, [dark ? 'rgba(255,255,255,.25)' : 'rgba(255,255,255,.9)', 'rgba(255,255,255,0)'], 8, dark ? 0.3 : 0.7);
+  const fade = g.createLinearGradient(0, Y(0.45), 0, Y(0.85)); // fondu vers la couleur du fond, en bas
+  fade.addColorStop(0, clear); fade.addColorStop(1, bg);
+  g.fillStyle = fade; g.fillRect(0, 0, W, H);
 }
+// Safari n'a pas ctx.filter : le pli est dessiné dans une copie réduite, flouté à la main (flou « boîte » passé trois
+// fois, très proche d'un flou gaussien), puis agrandi. Une seule fois par dessin du fond.
+function softly(draw, W, H, sigma) {
+  const f = Math.min(1, 3 / Math.max(1, sigma)), pad = Math.ceil(3 * sigma);
+  const w = Math.max(1, Math.round((W + 2 * pad) * f)), h = Math.max(1, Math.round((H + 2 * pad) * f));
+  const t = document.createElement('canvas'); t.width = w; t.height = h;
+  const tg = t.getContext('2d'), sx = w / (W + 2 * pad), sy = h / (H + 2 * pad);
+  tg.setTransform(sx, 0, 0, sy, pad * sx, pad * sy); draw(tg);
+  const img = tg.getImageData(0, 0, w, h), sg = sigma * f, r = Math.max(1, Math.round((Math.sqrt(1 + 4 * sg * sg) - 1) / 2));
+  blur3(img.data, w, h, r); tg.putImageData(img, 0, 0);
+  return [t, pad];
+}
+function blur3(d, w, h, r) { // couleurs prémultipliées : pas de liseré sombre au bord des plis
+  const n = w * h * 4, a = new Float32Array(n), b = new Float32Array(n);
+  for (let i = 0; i < n; i += 4) { const al = d[i + 3] / 255; a[i] = d[i] * al; a[i + 1] = d[i + 1] * al; a[i + 2] = d[i + 2] * al; a[i + 3] = d[i + 3]; }
+  for (let p = 0; p < 3; p++) { boxPass(a, b, w, h, r, 4, w * 4); boxPass(b, a, h, w, r, w * 4, 4); }
+  for (let i = 0; i < n; i += 4) { const al = a[i + 3], m = al > 0 ? 255 / al : 0; d[i] = a[i] * m; d[i + 1] = a[i + 1] * m; d[i + 2] = a[i + 2] * m; d[i + 3] = al; }
+}
+function boxPass(src, dst, len, lines, r, st, ls) { // moyenne glissante sur chaque ligne (st : pas d'un pixel, ls : d'une ligne)
+  const iw = 1 / (2 * r + 1);
+  for (let l = 0; l < lines; l++) for (let c = 0; c < 4; c++) {
+    const o = l * ls + c;
+    let acc = 0;
+    for (let i = 0; i <= r && i < len; i++) acc += src[o + i * st];
+    for (let i = 0; i < len; i++) {
+      dst[o + i * st] = acc * iw;
+      if (i + r + 1 < len) acc += src[o + (i + r + 1) * st];
+      if (i - r >= 0) acc -= src[o + (i - r) * st];
+    }
+  }
+}
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function fondFx(m) {
-  const svg = (vb, inner) => '<svg viewBox="' + vb + '" preserveAspectRatio="none">' + inner + '</svg>';
   if (m === 'aurore') return '<i class="au au1"></i><i class="au au2"></i><i class="au au3"></i>';
-  if (m === 'vagues') {
-    // trois bandes d'eau, de plus en plus basses et légères, qui glissent à des vitesses (et sens) différents
-    const L = [[110, 20, 4, 0.4, 6, 2, 1.9, 0.15], [165, 16, 6, 2.1, 5, 2, 0.6, 0.11], [215, 11, 8, 4.0, 4, 4, 2.7, 0.08]];
-    return L.map((l, i) => '<i class="wv wv' + (i + 1) + '">' + svg('0 0 2400 320', '<defs><linearGradient id="vg' + i + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:' + l[7] + '"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs><path fill="url(#vg' + i + ')" d="' + wavePath(2400, l[0], l[1], l[2], l[3], l[4], l[5], l[6], 320) + '"/>') + '</i>').join('');
-  }
-  if (m === 'flux') {
-    // fils de courant fins, en deux nappes qui glissent en sens contraire (couleur d'accentuation, très légers)
-    const L = [[60, 18, 2, 0.3, 7, 4, 1.1, 0.2], [105, 24, 2, 1.7, 6, 6, 2.3, 0.15], [150, 16, 4, 0.9, 9, 2, 0.2, 0.22], [195, 28, 2, 2.6, 5, 4, 1.4, 0.13], [240, 20, 4, 1.2, 8, 6, 0.7, 0.18], [285, 26, 2, 3.0, 6, 4, 2.0, 0.12], [330, 18, 4, 0.5, 7, 2, 1.8, 0.16]];
-    const g = k => svg('0 0 2400 380', L.filter((l, i) => i % 2 === k).map(l => '<path style="stroke-opacity:' + l[7] + '" d="' + wavePath(2400, l[0], l[1], l[2], l[3], l[4], l[5], l[6]) + '"/>').join(''));
-    return '<i class="wv wv1">' + g(0) + '</i><i class="wv wv2">' + g(1) + '</i>';
-  }
-  if (m === 'bulles') {
-    // [gauche %, taille px, montée s, décalage s, balancement px, balancement s]
-    const B = [[6, 26, 24, -3, 12, 5], [17, 58, 34, -20, 16, 7], [29, 18, 21, -11, 9, 4], [41, 40, 29, -26, 14, 6], [52, 14, 19, -6, 8, 4.5], [61, 70, 41, -14, 18, 8], [72, 22, 23, -18, 10, 5], [81, 44, 31, -2, 15, 6.5], [90, 16, 20, -9, 8, 4], [36, 30, 27, -33, 12, 5.5]];
-    return B.map(b => '<i class="bub" style="left:' + b[0] + '%;width:' + b[1] + 'px;height:' + b[1] + 'px;animation-duration:' + b[2] + 's;animation-delay:' + b[3] + 's"><b style="--sw:' + b[4] + 'px;animation-duration:' + b[5] + 's"></b></i>').join('');
-  }
+  if (m === 'halo') return '<i class="ha2"></i><i class="ha1"></i><i class="ha0"></i>';
+  if (m === 'lumiere') return '<i class="src"></i><div class="rays"><i class="lu1"></i><i class="lu2"></i><i class="lu3"></i><i class="lu4"></i><i class="lu5"></i></div>';
+  if (m === 'crepuscule') return '<i class="sky"></i><i class="sun"></i>';
+  if (m === 'soie') return '<canvas aria-hidden="true"></canvas>';
   return '';
 }
 // Décor du fond choisi (une seule fois par changement ; « Reflets » garde les deux reflets du fond vivant).
 function renderFond() {
   const fx = $('.glow .fx');
-  if (!fx || fx.dataset.m === APP.fond) return;
-  fx.dataset.m = APP.fond; fx.className = 'fx ' + APP.fond; fx.innerHTML = fondFx(APP.fond);
+  if (!fx) return;
+  // Soie dépend du thème (couleurs) et de la largeur de l'écran : redessinée quand l'un des deux change, ou quand l'écran
+  // devient plus haut que le dessin (pas quand il rapetisse, par exemple à l'ouverture du clavier).
+  const key = APP.fond === 'soie' ? 'soie|' + (isDark() ? 'd' : 'l') + '|' + cssVar('--bg') + '|' + innerWidth : APP.fond;
+  if (fx.dataset.m === key && !(APP.fond === 'soie' && innerHeight > +(fx.dataset.h || 0))) return;
+  if (APP.fond !== 'soie' || !fx.querySelector('canvas')) { fx.className = 'fx ' + APP.fond; fx.innerHTML = fondFx(APP.fond); }
+  fx.dataset.m = key;
+  if (APP.fond === 'soie') {
+    silkPaint($('canvas', fx), innerWidth, innerHeight, isDark(), cssVar('--bg') || (isDark() ? '#0A0E14' : '#EEF2F8'), true);
+    fx.dataset.h = String(Math.round(innerHeight * 1.08));
+  }
 }
+let fondResizeT = 0;
+window.addEventListener('resize', () => { if (APP.fond !== 'soie') return; clearTimeout(fondResizeT); fondResizeT = setTimeout(renderFond, 300); });
 // Aperçu en miniature de chaque fond (tuile de Réglages → Apparence).
 function fondPreview(k) {
-  const svg = inner => '<svg viewBox="0 0 120 90" preserveAspectRatio="none">' + inner + '</svg>';
-  if (k === 'vagues') return svg([[30, 5, 2, 0.4, 0.26], [44, 4, 4, 2.1, 0.2], [58, 3, 4, 4, 0.15]].map((l, i) => '<defs><linearGradient id="pvg' + i + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:' + l[4] + '"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs><path fill="url(#pvg' + i + ')" d="' + wavePath(120, l[0], l[1], l[2], l[3], 0, 2, 0, 90) + '"/>').join(''));
-  if (k === 'flux') return svg([[16, 4, 2, 0.3, 0.45], [28, 5, 2, 1.7, 0.32], [40, 4, 4, 0.9, 0.42], [52, 6, 2, 2.6, 0.28], [64, 4, 4, 1.2, 0.36]].map(l => '<path style="stroke-opacity:' + l[4] + '" d="' + wavePath(120, l[0], l[1], l[2], l[3], 0, 2, 0) + '"/>').join(''));
-  if (k === 'bulles') return [[14, 58, 16], [38, 22, 22], [62, 46, 11], [78, 14, 15], [86, 62, 9]].map(b => '<i style="left:' + b[0] + '%;top:' + b[1] + '%;width:' + b[2] + 'px;height:' + b[2] + 'px"></i>').join('');
-  return '';
+  return k === 'soie' ? '<canvas></canvas>' : ''; // les autres aperçus sont en CSS (.fp-…)
 }
 const teinteOf = k => TEINTES.find(t => t[0] === k) || TEINTES[0];
 const teinteName = t => (t[0] === 'neutre' ? (isDark() ? 'Noir' : 'Blanc') : t[1]);
@@ -1536,6 +1588,8 @@ function renderFonds() {
     box.innerHTML = FONDS.map(([k, n]) => '<button type="button" class="fond-t" data-act="fond" data-t="' + k + '" aria-pressed="' + (APP.fond === k) + '"><span class="fond-p fp-' + k + '" aria-hidden="true">' + fondPreview(k) + '</span><span>' + n + '</span></button>').join('');
   } else $$('[data-t]', box).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.fond)));
   const up = $('.fp-uni', box); if (up) up.style.background = uniBg;
+  const sc = $('.fp-soie canvas', box);
+  if (sc && sc.dataset.dk !== dk) { sc.dataset.dk = dk; silkPaint(sc, 120, 90, dk === 'd', dk === 'd' ? '#0A0E14' : '#EEF2F8', false); }
   // Couleurs du fond uni : mêmes pastilles que les couleurs d'accentuation ; elles apparaissent quand on choisit « Uni ».
   if (te.dataset.dk !== dk || !te.firstChild) {
     te.dataset.dk = dk;

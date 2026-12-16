@@ -1047,27 +1047,42 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .au3{top:12%;height:30%;background:radial-gradient(closest-side,var(--au-c),transparent);animation-duration:41s;animation-delay:-23s}
 @keyframes au-a{0%{transform:translateX(-9%) rotate(-8deg) scale(1,.78)}50%{transform:translateX(2%) rotate(2deg) scale(1.06,1.14)}100%{transform:translateX(10%) rotate(9deg) scale(.96,.9)}}
 @keyframes au-b{0%{transform:translateX(8%) rotate(7deg) scale(1.04,.9)}50%{transform:translateX(-3%) rotate(-3deg) scale(.96,1.16)}100%{transform:translateX(-10%) rotate(-9deg) scale(1.02,.82)}}
-/* Vagues et Flux : bandes d'eau ou fils de courant qui glissent sans fin (boucle parfaite à -50 %) et ondulent. */
-.wv{inset:0;animation:wv-bob 9s ease-in-out infinite alternate}
-.wv2{animation-duration:7s;animation-delay:-3s}
-.wv3{animation-duration:11s;animation-delay:-6s}
-.wv svg{position:absolute;left:0;width:200%;overflow:visible;animation:wv-slide 38s linear infinite}
-.vagues .wv svg{top:calc(var(--sat) + 30px);height:42vh}
-.vagues .wv2 svg{animation-duration:27s;animation-direction:reverse}
-.vagues .wv3 svg{animation-duration:52s}
-.flux .wv svg{top:calc(var(--sat) + 6px);height:48vh;animation-duration:70s}
-.flux .wv2 svg{animation-duration:96s;animation-direction:reverse}
-.flux path{fill:none;stroke:var(--accent);stroke-width:1.15;vector-effect:non-scaling-stroke;stroke-linecap:round}
-@keyframes wv-slide{to{transform:translateX(-50%)}}
-@keyframes wv-bob{from{transform:translateY(-7px)}to{transform:translateY(9px)}}
-/* Bulles : des gouttes qui montent lentement en se balançant (couleur d'accentuation, reflet clair en haut à gauche). */
-.bub{bottom:-90px;border-radius:50%;animation:bub-rise linear infinite}
-.bub b{display:block;width:100%;height:100%;border-radius:50%;animation:bub-sway ease-in-out infinite alternate;--bub-rim:var(--glow);
-  background:radial-gradient(circle at 32% 28%,var(--bub-hl) 0,rgba(255,255,255,0) 20%),radial-gradient(circle,transparent 55%,var(--bub-rim) 69%,transparent 71%)}
-@supports (color:color-mix(in srgb,red,blue)){.bub b{--bub-rim:color-mix(in srgb,var(--accent) 34%,transparent);
-  background:radial-gradient(circle at 32% 28%,var(--bub-hl) 0,rgba(255,255,255,0) 20%),radial-gradient(circle,transparent 55%,var(--bub-rim) 69%,transparent 71%),radial-gradient(circle,color-mix(in srgb,var(--accent) 7%,transparent) 0,transparent 62%)}}
-@keyframes bub-rise{0%{transform:translateY(0);opacity:0}9%{opacity:1}86%{opacity:1}100%{transform:translateY(-120vh);opacity:0}}
-@keyframes bub-sway{from{transform:translateX(calc(var(--sw) * -1))}to{transform:translateX(var(--sw))}}
+/* Halo, Lumière, Crépuscule, Soie : choisis par le propriétaire sur images le 16/12/2026 (à la place de Vagues, Flux et
+   Bulles). Mêmes règles : transform / opacity seulement, pause html.bg-hold, coupés par « Effets réduits ». */
+/* Halo : un anneau de lumière doux autour du solde, qui respire (couleur d'accentuation, plus pâle en clair). */
+:root{--ha-core:rgba(110,140,255,.24);--ha-ring:rgba(120,150,255,.30);--ha-ring2:rgba(120,150,255,.09);--ha-out:rgba(170,140,255,.12)}
+:root[data-scheme="dark"]{--ha-core:rgba(96,132,255,.26);--ha-ring:rgba(132,160,255,.20);--ha-ring2:rgba(132,160,255,.06);--ha-out:rgba(160,120,255,.07)}
+@supports (color:color-mix(in srgb,red,blue)){
+  :root{--ha-c:color-mix(in srgb,var(--accent) 60%,#fff);--ha-core:color-mix(in srgb,var(--ha-c) 24%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 30%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 9%,transparent)}
+  :root[data-scheme="dark"]{--ha-c:var(--accent);--ha-core:color-mix(in srgb,var(--ha-c) 26%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 20%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 6%,transparent)}}
+.fx.halo i{left:50%;top:calc(var(--sat) + 190px);border-radius:50%}
+.ha0{width:min(96vw,460px);height:min(96vw,460px);margin:calc(min(96vw,460px) / -2) 0 0 calc(min(96vw,460px) / -2);background:radial-gradient(closest-side,var(--ha-core),transparent 72%);animation:ha-b 9s ease-in-out infinite alternate}
+.ha1{width:min(132vw,620px);height:min(132vw,620px);margin:calc(min(132vw,620px) / -2) 0 0 calc(min(132vw,620px) / -2);background:radial-gradient(closest-side,transparent 44%,var(--ha-ring) 60%,var(--ha-ring2) 70%,transparent 80%);animation:ha-r 7s ease-in-out infinite alternate}
+.ha2{width:min(180vw,860px);height:min(180vw,860px);margin:calc(min(180vw,860px) / -2) 0 0 calc(min(180vw,860px) / -2);background:radial-gradient(closest-side,transparent 55%,var(--ha-out) 72%,transparent 90%);animation:ha-r 11s ease-in-out -4s infinite alternate-reverse}
+@keyframes ha-r{from{transform:scale(.96);opacity:.75}to{transform:scale(1.05);opacity:1}}
+@keyframes ha-b{from{transform:scale(.92);opacity:.85}to{transform:scale(1.06);opacity:1}}
+/* Lumière : des rayons en diagonale depuis le haut à gauche, qui balayent lentement (dorés en clair, bleutés en sombre). */
+:root{--lu-ray:rgba(255,214,150,.42);--lu-src:rgba(255,210,150,.55)}
+:root[data-scheme="dark"]{--lu-ray:rgba(176,196,255,.16);--lu-src:rgba(150,176,255,.32)}
+.fx.lumiere .rays{left:-36vw;top:-26vh;width:170vw;height:130vh;transform-origin:0 0;transform:rotate(-24deg);animation:lu-sway 22s ease-in-out infinite alternate;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 24%,transparent 78%);mask-image:linear-gradient(180deg,#000 0%,#000 24%,transparent 78%)}
+.fx.lumiere .rays i{position:absolute;top:0;height:100%;background:linear-gradient(90deg,transparent,var(--lu-ray) 50%,transparent);animation:lu-glint 8s ease-in-out infinite alternate}
+.lu1{left:24%;width:8%}.lu2{left:35%;width:4%;animation-delay:-3s!important}.lu3{left:43%;width:11%;animation-duration:10s!important;animation-delay:-5s!important}
+.lu4{left:58%;width:5%;animation-duration:7s!important;animation-delay:-2s!important}.lu5{left:67%;width:9%;animation-duration:9s!important;animation-delay:-6s!important}
+.fx.lumiere .src{left:-30vw;top:-34vw;width:100vw;height:100vw;border-radius:50%;background:radial-gradient(closest-side,var(--lu-src),transparent);animation:ha-b 12s ease-in-out infinite alternate}
+@keyframes lu-sway{from{transform:rotate(-27deg) translateX(-2vw)}to{transform:rotate(-21deg) translateX(3vw)}}
+@keyframes lu-glint{from{opacity:.55}to{opacity:1}}
+/* Crépuscule : un ciel du soir (sombre) ou d'aube (clair), avec une lueur de soleil qui monte et descend à peine.
+   Le haut du ciel devient aussi --bg-top (barre du système, fondu du haut de l'écran). */
+:root{--cr-1:#DCE5FF;--cr-2:#E9DEF6;--cr-3:#F7E2E9;--cr-4:#FBEDE3;--cr-sun:rgba(255,186,146,.50)}
+:root[data-scheme="dark"]{--cr-1:#0C1230;--cr-2:#1B1B48;--cr-3:#36244E;--cr-4:#2A1B30;--cr-sun:rgba(255,138,112,.22)}
+:root[data-fond="crepuscule"]{--bg-top:var(--cr-1)}
+.fx.crepuscule .sky{top:0;bottom:0;left:-70px;right:-70px;background:linear-gradient(180deg,var(--cr-1) 0%,var(--cr-2) 26%,var(--cr-3) 44%,var(--cr-4) 60%,var(--bg) 82%)}
+.fx.crepuscule .sun{left:-15vw;top:24vh;width:130vw;height:64vw;border-radius:50%;background:radial-gradient(closest-side,var(--cr-sun),transparent);animation:cr-sun 24s ease-in-out infinite alternate}
+@keyframes cr-sun{from{transform:translateY(2.5vh) scale(.96);opacity:.85}to{transform:translateY(-2.5vh) scale(1.04);opacity:1}}
+/* Soie : des plis de soie flous qui ondulent lentement (dessinés une fois par silkPaint, un peu plus grands que l'écran). */
+.fx.soie canvas{animation:so-wave 26s ease-in-out infinite alternate} /* place et taille posées par silkPaint (marges en px) */
+@keyframes so-wave{from{transform:translate(-2.5%,-1%) rotate(-1.2deg) scale(1.02)}to{transform:translate(2.5%,1.5%) rotate(1.2deg) scale(1.07)}}
 /* Uni : une couleur, sans décor ni mouvement (pf-teinte, attribut data-teinte). Une version claire et une sombre
    pour chaque couleur, peu saturées, pour que le texte reste bien lisible ; « Neutre » en sombre = noir pur. */
 :root[data-scheme][data-fond="uni"] .glow,:root[data-scheme][data-fond="uni"][data-noir] .glow{background:var(--bg)}
@@ -1088,9 +1103,10 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .fond-p svg{left:0;top:0;width:100%;height:100%}
 .fp-reflets{background:radial-gradient(75% 60% at 16% 4%,var(--glow) 0,transparent 70%),radial-gradient(65% 55% at 90% 12%,var(--glow-2) 0,transparent 72%),linear-gradient(180deg,var(--pv-top),var(--pv))}
 .fp-aurore{background:radial-gradient(85% 28% at 30% 18%,var(--au-a),transparent),radial-gradient(75% 24% at 68% 34%,var(--au-b),transparent),radial-gradient(85% 22% at 44% 52%,var(--au-c),transparent),linear-gradient(180deg,var(--pv-top),var(--pv))}
-.fp-flux path{fill:none;stroke:var(--accent);stroke-width:1;vector-effect:non-scaling-stroke}
-.fp-bulles i{border-radius:50%;box-shadow:inset 0 0 0 1.2px var(--glow)}
-@supports (color:color-mix(in srgb,red,blue)){.fp-bulles i{box-shadow:inset 0 0 0 1.2px color-mix(in srgb,var(--accent) 40%,transparent)}}
+.fp-halo{background:radial-gradient(circle at 50% 46%,var(--ha-core) 0,transparent 34%),radial-gradient(circle at 50% 46%,transparent 26%,var(--ha-ring) 38%,var(--ha-ring2) 46%,transparent 54%),linear-gradient(180deg,var(--pv-top),var(--pv))}
+.fp-lumiere{background:radial-gradient(70% 70% at 0 0,var(--lu-src),transparent 70%),linear-gradient(120deg,transparent 16%,var(--lu-ray) 23%,transparent 30%,transparent 35%,var(--lu-ray) 39%,transparent 43%,transparent 49%,var(--lu-ray) 57%,transparent 65%),linear-gradient(180deg,var(--pv-top),var(--pv))}
+.fp-crepuscule{background:radial-gradient(75% 30% at 50% 64%,var(--cr-sun),transparent 72%),linear-gradient(180deg,var(--cr-1) 0%,var(--cr-2) 30%,var(--cr-3) 52%,var(--cr-4) 72%,var(--pv) 100%)}
+.fond-p canvas{left:0;top:0;width:100%;height:100%}
 .teintes .dot{color:var(--ink)}
 .teintes .dot:not([aria-pressed="true"]){box-shadow:inset 0 0 0 1px var(--line)}
 /* Changement de fond : fondu enchaîné de toute la page (View Transitions), plus doux que celui par défaut. */
