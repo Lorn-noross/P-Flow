@@ -96,6 +96,24 @@ jobs:
           path: ${{ env.APK_NAME }}
           retention-days: 14
 
+      # Accord du propriétaire (16/12/2026) : l'APK de test est aussi déposée sur la page « APK de test » (pré-version
+      # GitHub, étiquette apk-test, remplacée à chaque test), téléchargeable sur le téléphone sans compte GitHub :
+      # https://github.com/Lorn-noross/P-Flow/releases/download/apk-test/P-Flow-test.apk
+      # L'appli ne la propose jamais en mise à jour (elle ne lit que version.json, publié avec les vraies versions).
+      - name: APK de test sur la page « APK de test »
+        if: env.HAS_KEY == 'true' && env.MODE == 'test'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp "$APK_NAME" P-Flow-test.apk
+          NOTES="APK de test n° ${{ github.run_number }} ($APP_VERSION) : pas une version publiée, l'appli ne la propose jamais en mise à jour."
+          if gh release view apk-test >/dev/null 2>&1; then
+            gh release edit apk-test --prerelease --latest=false --title "APK de test" --notes "$NOTES"
+          else
+            gh release create apk-test --prerelease --latest=false --target "$GITHUB_SHA" --title "APK de test" --notes "$NOTES"
+          fi
+          gh release upload apk-test P-Flow-test.apk --clobber
+
       # Notes de version obligatoires (souhait du propriétaire) : notes-de-version/<version>.md.
       # Sans ce fichier, rien n'est publié.
       - name: Préparer les notes de version
