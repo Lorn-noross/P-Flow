@@ -1401,6 +1401,83 @@ document.addEventListener('visibilitychange', () => {
   LIVE.anims.forEach(a => { if (document.hidden && a.playState === 'running') a.pause(); else if (!document.hidden && a.playState === 'paused' && Date.now() - LIVE.last > 1500) a.play(); });
 });
 
+/* ----- patch 11 : réfraction « goutte d'eau » ----- */
+// Comme une goutte d'eau, le verre des pilules et de la barre du bas déforme ce qui passe derrière, surtout près des
+// bords (là où la goutte est bombée), le centre reste presque droit. Filtre SVG (feDisplacementMap) dans
+// backdrop-filter : seulement Chromium (appli Android, Chrome ou Edge sur PC) ; ailleurs (iPhone, Firefox), le verre
+// reste flouté comme avant. Une carte de déplacement par taille d'élément (forme exacte, bords arrondis compris),
+// calculée une fois ; rien ne bouge en continu. Coupé par « Effets réduits » (règles CSS html.lg).
+const LG = { ok: false, ids: new Map(), n: 0, defs: null, ro: null, raf: 0 };
+function lgInit() {
+  try {
+    const chromium = isNative || !!(navigator.userAgentData && (navigator.userAgentData.brands || []).some(b => /Chrom/i.test(b.brand)));
+    if (!chromium || !window.ResizeObserver || !CSS.supports('backdrop-filter', 'url(#a) blur(1px)')) return;
+  } catch (e) { return; }
+  LG.ok = true;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  document.body.appendChild(svg);
+  LG.defs = svg;
+  LG.ro = new ResizeObserver(es => es.forEach(e => lgApply(e.target)));
+  new MutationObserver(() => { if (!LG.raf) LG.raf = requestAnimationFrame(lgScan); }).observe(document.body, { childList: true, subtree: true });
+  document.documentElement.classList.add('lg');
+  lgScan();
+}
+function lgScan() {
+  LG.raf = 0;
+  $$('.pill:not([data-lg]),.tab-bg:not([data-lg])').forEach(el => { el.dataset.lg = '1'; LG.ro.observe(el); });
+}
+function lgApply(el) {
+  const w = el.offsetWidth, h = el.offsetHeight;
+  if (!w || !h || !el.isConnected) return;
+  const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2);
+  const id = lgFilter(w, h, r);
+  if (id) el.style.setProperty('--lg', 'url(#' + id + ')');
+}
+// Carte de déplacement : rouge = décalage horizontal, vert = vertical (128 = rien), bleu = bord bombé (255 au bord,
+// 0 au centre). Dans le bord (un bon tiers de la hauteur), le fond est pris un peu plus vers l'intérieur, de plus en
+// plus près du bord : il s'étire comme à travers une goutte. color-interpolation-filters sRGB : sinon 128 ne vaut
+// plus « rien ».
+function lgMap(w, h, r) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); if (!g) return null;
+  const img = g.createImageData(w, h), D = img.data;
+  const cx = w / 2, cy = h / 2, ax = cx - r, ay = cy - r, b = Math.max(5, Math.min(w, h) * 0.36);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const px = x + 0.5 - cx, py = y + 0.5 - cy, qx = Math.abs(px) - ax, qy = Math.abs(py) - ay;
+      let d, nx = 0, ny = 0;
+      if (qx > 0 && qy > 0) { const L = Math.hypot(qx, qy) || 1; d = L - r; nx = Math.sign(px) * qx / L; ny = Math.sign(py) * qy / L; }
+      else if (qx > qy) { d = qx - r; nx = Math.sign(px); } else { d = qy - r; ny = Math.sign(py); }
+      const s = Math.min(1, Math.max(0, -d) / b), m = s >= 1 ? 0 : Math.pow(1 - s, 2.4), k = s >= 1 ? 0 : Math.pow(1 - s, 1.3);
+      const i = (y * w + x) * 4;
+      D[i] = 128 - nx * m * 127; D[i + 1] = 128 - ny * m * 127; D[i + 2] = 255 * k; D[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  try { return c.toDataURL('image/png'); } catch (e) { return null; }
+}
+function lgFilter(w, h, r) {
+  const key = w + 'x' + h + 'x' + Math.round(r);
+  if (LG.ids.has(key)) return LG.ids.get(key);
+  if (LG.ids.size >= 40) return null; // assez de tailles différentes : les suivantes gardent le verre simple
+  const map = lgMap(w, h, r); if (!map) return null;
+  const id = 'lg' + (++LG.n), sc = Math.round(Math.min(w, h) * 0.4);
+  // Deux zones, comme une vraie goutte : au centre le verre reste bien dépoli (lisible) ; sur le bord bombé, le fond
+  // est déformé et presque net, donc on voit la courbure. Le bleu de la carte dit où l'on passe de l'un à l'autre.
+  LG.defs.insertAdjacentHTML('beforeend', '<filter id="' + id + '" x="0" y="0" width="' + w + '" height="' + h + '" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">' +
+    '<feImage href="' + map + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="m"/>' +
+    '<feDisplacementMap in="SourceGraphic" in2="m" scale="' + sc + '" xChannelSelector="R" yChannelSelector="G" result="d"/>' +
+    '<feGaussianBlur in="d" stdDeviation="1.2" edgeMode="duplicate" result="rim"/>' +
+    '<feGaussianBlur in="SourceGraphic" stdDeviation="12" edgeMode="duplicate" result="frost"/>' +
+    '<feColorMatrix in="m" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0" result="k"/>' +
+    '<feComposite in="rim" in2="k" operator="in" result="a"/><feComposite in="frost" in2="k" operator="out" result="b"/>' +
+    '<feComposite in="a" in2="b" operator="arithmetic" k2="1" k3="1"/></filter>');
+  LG.ids.set(key, id);
+  return id;
+}
+
 /* ----- patch 11 : décor des fonds et tuiles de choix ----- */
 // Courbe périodique (somme de deux sinus, nombres de périodes pairs) sur la largeur W : la même à -50 %, donc la
 // boucle du glissement est parfaite. close : fermer vers ce y (bande pleine) ; sinon un simple fil.
@@ -5202,4 +5279,5 @@ if (!isNative && 'serviceWorker' in navigator && location.protocol === 'https:')
 }
 
 applyAppearance();
+lgInit(); // patch 11 : réfraction « goutte d'eau » (Chromium seulement)
 setLoginMode('login');

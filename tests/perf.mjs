@@ -38,6 +38,8 @@ await page.clock.setFixedTime(new Date('2026-03-15T12:00:00+01:00'));
 await page.addInitScript(([s, n, f]) => { window.__PFLOW_SEED__ = s; localStorage.setItem('pf-nouveautes', n); if (f) localStorage.setItem('pf-fond', f); }, [Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, fx.docs), notes, process.env.FOND || '']);
 await page.goto(URL_APP);
 await page.waitForFunction(() => document.getElementById('hero-amount').textContent !== '…');
+// Patch 11 : LG=0 pour mesurer sans la réfraction « goutte d'eau » (Chromium : html.lg).
+if (process.env.LG === '0') await page.evaluate(() => document.documentElement.classList.remove('lg'));
 await page.waitForTimeout(500);
 const cdp = await ctx.newCDPSession(page);
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });

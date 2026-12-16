@@ -48,7 +48,7 @@ Une partie seulement : `FX=0.1.2` (jeu de données), `CFG=PC` (appareil), `ONLY=
 ## Fluidité
 
 ```bash
-node tests/perf.mjs            # processeur ralenti ×6 (vieux téléphone) ; --rate=4 pour ×4 ; FOND=aurore (vagues, flux, bulles) pour un fond animé
+node tests/perf.mjs            # processeur ralenti ×6 (vieux téléphone) ; --rate=4 pour ×4 ; FOND=aurore (vagues, flux, bulles) pour un fond animé ; LG=0 sans la réfraction « goutte d'eau » (Chromium)
 ```
 
 Mesure chaque image pendant les transitions (onglets, mois, glisser, fenêtre d'ajout, sous-pages, carte URSSAF ; patch 3 : calendrier du mois, bulle d'un jour, calendrier de la date, explication ⓘ ; patch 4 : pilule qui se resserre en Réglages, objectif de fin de mois, « URSSAF payée », fond vivant au repos et pendant un défilement), avec le jeu de données le plus récent, et pendant le défilement du contenu sous les pilules floutées. « Affichage » = calcul du nouvel écran avant le départ de l'animation ; « animation » = les images de l'animation elle-même, qui ne doivent pas dépasser 50 ms au ralenti ×6 (plus de 2 par animation = saccade).

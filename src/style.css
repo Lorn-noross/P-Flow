@@ -1095,3 +1095,12 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .teintes .dot:not([aria-pressed="true"]){box-shadow:inset 0 0 0 1px var(--line)}
 /* Changement de fond : fondu enchaîné de toute la page (View Transitions), plus doux que celui par défaut. */
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+/* Réfraction « goutte d'eau » (patch 11, Chromium seulement : html.lg posé par lgInit) : le fond est déformé près
+   des bords (--lg = filtre SVG propre à la taille de l'élément : centre dépoli, bord bombé presque net et
+   déformé), verre un peu plus clair pour qu'on le voie. Sans filtre prêt : flou simple. Coupé par « Effets réduits ». */
+:root.lg:not([data-effets="reduits"]) .pill,:root.lg:not([data-effets="reduits"]) .tab-bg{
+  -webkit-backdrop-filter:var(--lg,blur(18px)) saturate(1.2);backdrop-filter:var(--lg,blur(18px)) saturate(1.2);
+  background:var(--sheen),var(--glass-lg)}
+:root{--glass-lg:rgba(255,255,255,.68)}
+:root[data-scheme="dark"]{--glass-lg:rgba(22,29,39,.66)}
+:root[data-scheme="dark"][data-noir]{--glass-lg:rgba(12,14,18,.66)}
