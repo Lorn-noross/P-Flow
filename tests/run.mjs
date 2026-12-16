@@ -2095,11 +2095,12 @@ async function scenarioPatch11(cfg, fx, tag) {
     await until(page, ([k, sel, n]) => document.documentElement.getAttribute('data-fond') === k && document.querySelectorAll(sel).length === n, [k, sel, n], label);
   };
   await pick('aurore', '.glow .fx .au', 3, 'Aurore : trois voiles de lumière');
-  await pick('halo', '.glow .fx.halo i', 3, 'Halo : anneau de lumière (trois couches)');
+  await pick('halo', '.glow .fx.halo .hr', 2, 'Halo : anneau de lumière et ses ondes');
+  check(await count('.glow .fx.halo .ha0, .glow .fx.halo .ha1, .glow .fx.halo .ha2') === 3, 'Halo : trois couches de lumière');
   await pick('lumiere', '.glow .fx.lumiere .rays i', 5, 'Lumière : cinq rayons');
   await pick('crepuscule', '.glow .fx.crepuscule .sun', 1, 'Crépuscule : ciel et soleil');
   check(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg-top').trim()) === await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cr-1').trim()), 'Crépuscule : le haut du ciel colore aussi le haut de l\'écran');
-  await pick('soie', '.glow .fx.soie canvas', 1, 'Soie : plis dessinés');
+  await pick('soie', '.glow .fx.soie canvas', 4, 'Soie : un canevas par pli');
   check(await page.evaluate(() => { const c = document.querySelector('.glow .fx.soie canvas'); return c.offsetLeft < -40 && c.offsetTop < -40 && c.offsetLeft + c.offsetWidth > innerWidth + 40 && c.offsetTop + c.offsetHeight > innerHeight + 40; }), 'Soie : dessin plus grand que l\'écran (il ondule sans montrer de bord)');
   check(await page.evaluate(() => getComputedStyle(document.querySelector('.glow .b1')).display) === 'none', 'les reflets de « Reflets » sont cachés avec un autre fond');
   await pick('uni', '.glow .fx > *', 0, 'Uni : aucun décor');
@@ -2114,12 +2115,16 @@ async function scenarioPatch11(cfg, fx, tag) {
   await page.reload();
   await waitApp(page);
   check(await attr('data-fond') === 'uni' && await attr('data-teinte') === 'sauge', 'fond retrouvé après rechargement');
-  // Le décor suit la navigation (16 px par onglet), retour à « Reflets »
+  // Seul « Reflets » suit la navigation (16 px par onglet) ; les autres fonds restent en place
   await page.locator('[data-act="view"][data-view="annee"]:visible').click();
-  await until(page, () => (document.querySelector('.glow .pan').style.transform || '').includes('-32px'), null, 'le fond suit les onglets (Année : −32 px)');
+  await page.waitForTimeout(900);
+  check(await page.evaluate(() => document.querySelector('.glow .pan').style.transform) === '', 'Uni : le fond reste en place en changeant d\'onglet');
   await reglages(page, 'apparence');
   await page.click('#fonds [data-t="reflets"]');
-  await until(page, () => !document.documentElement.hasAttribute('data-fond') && !document.documentElement.hasAttribute('data-teinte') && getComputedStyle(document.querySelector('.glow .b1')).display !== 'none', null, 'retour à « Reflets » : reflets de nouveau visibles');
+  await until(page, () => !document.documentElement.hasAttribute('data-fond') && !document.documentElement.hasAttribute('data-teinte') && getComputedStyle(document.querySelector('.glow .b1')).display !== 'none', null, 'retour à « Reflets »');
+  check((await page.evaluate(() => document.querySelector('.glow .pan').style.transform)).includes('-48px'), 'Reflets : décalé selon l\'onglet (Réglages : −48 px)');
+  await page.locator('[data-act="view"][data-view="annee"]:visible').click();
+  await until(page, () => (document.querySelector('.glow .pan').style.transform || '').includes('-32px'), null, 'Reflets suit les onglets (Année : −32 px)');
   check(await page.isHidden('#teintes'), 'couleurs du fond uni cachées hors « Uni »');
   noErr(errors, 'fonds');
   await ctx.close();
