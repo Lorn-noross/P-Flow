@@ -99,7 +99,7 @@ L'appli garde les données financières de vraies personnes. La sécurité et le
 ## Feuille de route (tenue à jour à chaque idée du propriétaire)
 Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude choisit lui-même de la mettre au patch 3 ou au patch 4 (ou suivant) selon la charge de travail et la cohérence, et le lui dit. Organisation décidée le 23/10/2026 (à sa demande) : patch 3 = l'essentiel (calculs, nouvelles fonctions, plus de fenêtre native) ; patch 4 = visuel et finitions ; patch 5 = import. Changé le 25/10/2026 (à sa demande) : patch 5 = check-up complet de la 0.1.4 (simplifier et corriger ce qui n'est pas logique) ; l'import passe au patch 6 (« Import et petits plus »). Une nouvelle idée va dans le patch de sa catégorie. Chaque patch garde les exigences ci-dessus (règle n°1, tests, fluidité, APK de test validée avant publication).
 
-**Regroupement du 17/12/2026 (demande du propriétaire : moins de patchs, plus gros et cohérents)** : il reste 3 patchs : 10 (code à jour, sécurité, dettes), 12 (comprendre son argent), 13 (foyer). Toute nouvelle idée va dans l'un d'eux selon sa catégorie ; un nouveau patch seulement si elle ne rentre nulle part.
+**Regroupement du 17/12/2026 (demande du propriétaire : moins de patchs, plus gros et cohérents)** : il reste 3 patchs : 10 (code à jour, sécurité, dettes), 12 (comprendre son argent), 13 (foyer et communauté). Toute nouvelle idée va dans l'un d'eux selon sa catégorie ; un nouveau patch seulement si elle ne rentre nulle part.
 
 ### Patch 7 (0.1.7 bêta) : publié le 01/11/2026 (détail : `docs/historique-patchs.md`)
 
@@ -136,7 +136,7 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
     - Nouveaux : comparaison avec l'an dernier (même mois), calendrier des dépenses du mois (jours colorés selon ce qui sort), évolution d'un libellé ou d'une catégorie sur 12 mois (en touchant une ligne de « Où part l'argent »), jauge de l'objectif de fin de mois.
   - Foyer (patch 13) : part de chacun avec ces mêmes graphiques.
 
-### Patch 13 (0.1.12 bêta) : le foyer (à plusieurs, puis chacun sur son téléphone ; idées du propriétaire, 17/12/2026)
+### Patch 13 (0.1.12 bêta) : le foyer et la communauté (foyer à plusieurs puis chacun sur son téléphone, idées et votes ; idées du propriétaire, 17/12/2026)
 - **Foyer à plusieurs (niveau 1, un seul compte)** :
   - Réglages → Foyer : nombre de personnes (prénom ou surnom, couleur). Chaque revenu (et, au choix, chaque dépense) dit « qui » : une personne ou « Commun ». Mois et Année : total du foyer comme aujourd'hui + part de chacun (revenus, dépenses, reste) ; partage des dépenses communes (50/50 ou au prorata des revenus) à voir avec lui. URSSAF : statut et taux par personne (un auto-entrepreneur et un salarié dans le même foyer).
   - Deux niveaux : (1) d'abord un seul compte où l'on saisit pour tout le foyer ; (2) plus tard, si besoin, chacun avec sa connexion sur le même foyer (espace partagé hors `users/{uid}`, invitations, règles Firestore écrites d'abord, tests d'intrusion). **Décidé le 17/12/2026 : niveau 1 ici** (un seul compte), le partage (niveau 2) vient juste après, dans le même patch (le propriétaire veut ensuite que chacun puisse modifier depuis son téléphone).
@@ -144,6 +144,11 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
 - **Foyer partagé (niveau 2)** : « il faudra bien prévoir que chacun puisse modifier, chacun sur son téléphone » :
   - Chaque membre du foyer se connecte avec son propre compte et voit et modifie le même foyer. Sans déplacer les données : elles restent dans `users/{uid du propriétaire}` ; une liste de partage écrite par le propriétaire seul donne l'accès (invitation par email, acceptée par l'autre, qui doit être dans `allowlist`) ; l'appli de l'invité ouvre le foyer partagé (choix « Mon compte / Foyer » si besoin).
   - Règle n°2 d'abord : nouvelle règle d'accès écrite avant le code, refus par défaut (l'invité ne peut jamais modifier la liste de partage ni se donner l'accès), tests d'intrusion sur l'émulateur (`tests/securite/`), registre de `docs/securite-conformite.md`, retrait de l'accès possible à tout moment. Règle n°1 : rien de converti ; les anciennes versions de l'invité ne voient que son propre compte.
+- **Idées et votes de la communauté** (même travail que le partage : chemins hors `users/{uid}`, règles d'abord, tests d'intrusion) :
+  - Réglages → « Tes idées » : écrire une idée (texte court, ~300 caractères) ; voir les nouveautés prévues et voter (une voix par personne et par idée, retirable). Textes courts, `.card` / `.seg` existants, images d'abord.
+  - Données : `suggestions/{id}` (`uid`, `texte`, `at` ; création par une personne autorisée seulement, son propre `uid`, taille contrôlée, nombre par jour limité par l'identifiant du document ; lecture : l'auteur et l'administrateur) ; `idees/{id}` (écrites par l'administrateur seul : `titre`, `texte`, `statut` prévu / en cours / fait) ; `idees/{id}/votes/{uid}` (un document par personne : double vote impossible) ; total par requête `count()`. Pas d'email ni de nom stockés avec l'idée.
+  - Administrateur (Réglages, comme les demandes d'accès, pastille quand il y a du nouveau) : idées reçues regroupées par mots proches (calcul sur l'appareil, sans service tiers), fusionner, publier au vote ; les plus votées vont dans le patch suivant (décision du propriétaire). Export possible pour les trier avec Claude.
+  - RGPD : phrase courte « Ton idée est envoyée au développeur » ; registre de `docs/securite-conformite.md` ; idées et votes effacés avec le compte ; tentatives d'intrusion : voter deux fois ou pour un autre, lire les idées des autres, inonder, texte trop long, publier une idée sans être administrateur.
 
 ### Plus tard / à décider
 - **Soutenir le développeur** : en attente de réflexion du propriétaire, détail dans `docs/en-reflexion.md` (ne pas coder avant sa décision).
