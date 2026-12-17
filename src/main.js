@@ -1384,32 +1384,56 @@ function liveBgScroll() {
 // en pause (html.bg-hold) pendant un défilement, une transition, une fenêtre ouverte, la visite ou en arrière-plan.
 function bgHold(on) { document.documentElement.classList.toggle('bg-hold', !!on); }
 setInterval(() => { if (APP.fond !== 'reflets' && APP.fond !== 'uni') bgHold(liveBgBusy()); }, 1000);
-// Le décor suit la navigation, plus lentement que le contenu (effet de profondeur) : chaque onglet le décale un
-// peu, comme un fond d'écran de téléphone ; changer de mois lui donne un petit élan qui revient.
+// Chaque fond bouge à sa façon (proposé en vidéo au propriétaire le 17/12/2026). Seul Reflets suit la navigation,
+// plus lentement que le contenu (effet de profondeur, comme un fond d'écran de téléphone) et prend un petit élan au
+// changement de mois ; les autres restent en place et réagissent au changement de mois à leur manière (bgKick).
 let bgX = null;
 function bgPan(v) {
   const el = $('.glow .pan'), i = VIEWS.indexOf(v);
   if (!el || i < 0) return;
-  const to = -16 * i, from = bgX == null ? to : bgX;
+  const to = APP.fond === 'reflets' ? -16 * i : 0, from = bgX == null ? to : bgX;
   bgX = to;
   el.style.transform = to ? 'translateX(' + to + 'px)' : '';
   if (from !== to) springAnim(el, SPR.fond, p => 'translateX(' + (to + (from - to) * p).toFixed(2) + 'px)');
 }
+// Aller-retour lent et doux (2,4 s) pour les fonds qui restent en place.
+const bgBump = (el, fn, o) => anim(el, [{ transform: fn(0), easing: 'cubic-bezier(.4,0,.2,1)' }, { transform: fn(1), offset: 0.38, easing: 'cubic-bezier(.45,0,.3,1)' }, { transform: fn(0) }],
+  Object.assign({ duration: 2400, easing: 'linear' }, o));
 function bgKick(dir) {
-  const el = $('.glow .pan'), x = bgX || 0;
-  if (el) springAnim(el, SPR.elan, p => 'translateX(' + (x - dir * 22 * p).toFixed(2) + 'px)');
+  const f = APP.fond, fx = $('.glow .fx');
+  if (f === 'reflets') {
+    const el = $('.glow .pan'), x = bgX || 0;
+    if (el) springAnim(el, SPR.elan, p => 'translateX(' + (x - dir * 22 * p).toFixed(2) + 'px)');
+    return;
+  }
+  if (!fx || !motionOK()) return;
+  if (f === 'halo') { // une onde part de l'anneau, comme une goutte qui tombe
+    const w = document.createElement('i'); w.className = 'hk'; fx.appendChild(w);
+    const a = anim(w, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(.8)', opacity: 1, offset: 0.18 }, { transform: 'scale(1.45)', opacity: 0 }], { duration: 2800, easing: 'cubic-bezier(.25,.1,.35,1)' });
+    if (a) a.finished.then(() => w.remove(), () => w.remove()); else w.remove();
+  } else if (f === 'crepuscule') bgBump($('.skw', fx), k => 'translateY(' + (-dir * 2.4 * k).toFixed(3) + '%)'); // le ciel monte (mois suivant) ou descend
+  else if (f === 'lumiere') bgBump($('.lw', fx), k => 'rotate(' + (dir * 3 * k).toFixed(3) + 'deg)'); // les rayons tournent autour du soleil
+  else if (f === 'aurore') { // les voiles ondulent et s'illuminent un instant
+    bgBump($('.aw', fx), k => 'translateX(' + (-dir * 12 * k).toFixed(2) + 'px) skewX(' + (dir * 3 * k).toFixed(3) + 'deg)');
+    anim($('.au-p', fx), [{ opacity: 0 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }], { duration: 2400, easing: 'ease-in-out' });
+  } else if (f === 'soie') $$('.sw', fx).forEach((el, i) => bgBump(el, k => 'translateX(' + (-dir * 10 * k).toFixed(2) + 'px) rotate(' + (dir * 0.6 * k).toFixed(3) + 'deg)', { duration: 1900, delay: i * 110 })); // une vague passe d'un pli à l'autre
 }
 document.addEventListener('visibilitychange', () => {
   LIVE.anims.forEach(a => { if (document.hidden && a.playState === 'running') a.pause(); else if (!document.hidden && a.playState === 'paused' && Date.now() - LIVE.last > 1500) a.play(); });
 });
 
 /* ----- patch 11 : réfraction « goutte d'eau » ----- */
-// Comme une goutte d'eau, le verre des pilules et de la barre du bas déforme ce qui passe derrière, surtout près des
-// bords (là où la goutte est bombée), le centre reste presque droit. Filtre SVG (feDisplacementMap) dans
+// Comme une goutte d'eau, le verre déforme ce qui passe derrière, surtout près des bords (là où la goutte est bombée),
+// le centre reste presque droit : pilules du haut, barre du bas, menus et listes de choix (.pop-choice), bulles
+// (.bubble, .tuto-bub), messages (.toast) et, sur le fond, les boutons ronds de l'écran Mois et les sélecteurs « Sur
+// mon compte / Reste » (proposé en images le 17/12/2026). Pas sur les calendriers ni les fenêtres du bas : grandes
+// surfaces de travail, où le bord déformé gênerait plus qu'il n'apporte. Petits éléments : bord bombé large ; grands
+// (longue liste) : bord fin, centre aussi dépoli qu'avant. Filtre SVG (feDisplacementMap) dans
 // backdrop-filter : seulement Chromium (appli Android, Chrome ou Edge sur PC) ; ailleurs (iPhone, Firefox), le verre
 // reste flouté comme avant. Une carte de déplacement par taille d'élément (forme exacte, bords arrondis compris),
 // calculée une fois ; rien ne bouge en continu. Coupé par « Effets réduits » (règles CSS html.lg).
 const LG = { ok: false, ids: new Map(), n: 0, defs: null, ro: null, raf: 0 };
+const LG_SEL = '.pill,.tab-bg,.pop-choice,.bubble,.tuto-bub,.toast:not(.err),.quick .qi,#hero-mode,#y-mode';
 function lgInit() {
   try {
     const chromium = isNative || !!(navigator.userAgentData && (navigator.userAgentData.brands || []).some(b => /Chrom/i.test(b.brand)));
@@ -1428,24 +1452,26 @@ function lgInit() {
 }
 function lgScan() {
   LG.raf = 0;
-  $$('.pill:not([data-lg]),.tab-bg:not([data-lg])').forEach(el => { el.dataset.lg = '1'; LG.ro.observe(el); });
+  $$(LG_SEL).forEach(el => { if (el.dataset.lg) return; el.dataset.lg = '1'; LG.ro.observe(el); });
 }
 function lgApply(el) {
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h || !el.isConnected) return;
   const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2);
-  const id = lgFilter(w, h, r);
+  const id = lgFilter(w, h, r, Math.min(w, h) > 140); // grand : calendriers, fenêtres du bas
   if (id) el.style.setProperty('--lg', 'url(#' + id + ')');
 }
 // Carte de déplacement : rouge = décalage horizontal, vert = vertical (128 = rien), bleu = bord bombé (255 au bord,
 // 0 au centre). Dans le bord (un bon tiers de la hauteur), le fond est pris un peu plus vers l'intérieur, de plus en
 // plus près du bord : il s'étire comme à travers une goutte. color-interpolation-filters sRGB : sinon 128 ne vaut
 // plus « rien ».
-function lgMap(w, h, r) {
+function lgMap(w0, h0, r0, big) {
+  // Grand élément : carte calculée en plus petit (256 px au plus, étirée par le filtre) et bord bombé fin (16 px).
+  const f = Math.min(1, 256 / Math.max(w0, h0)), w = Math.max(2, Math.round(w0 * f)), h = Math.max(2, Math.round(h0 * f)), r = r0 * f;
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); if (!g) return null;
   const img = g.createImageData(w, h), D = img.data;
-  const cx = w / 2, cy = h / 2, ax = cx - r, ay = cy - r, b = Math.max(5, Math.min(w, h) * 0.36);
+  const cx = w / 2, cy = h / 2, ax = cx - r, ay = cy - r, b = big ? Math.max(2, 16 * f) : Math.max(5, Math.min(w, h) * 0.36);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const px = x + 0.5 - cx, py = y + 0.5 - cy, qx = Math.abs(px) - ax, qy = Math.abs(py) - ay;
@@ -1460,61 +1486,91 @@ function lgMap(w, h, r) {
   g.putImageData(img, 0, 0);
   try { return c.toDataURL('image/png'); } catch (e) { return null; }
 }
-function lgFilter(w, h, r) {
+function lgFilter(w, h, r, big) {
   const key = w + 'x' + h + 'x' + Math.round(r);
   if (LG.ids.has(key)) return LG.ids.get(key);
-  if (LG.ids.size >= 40) return null; // assez de tailles différentes : les suivantes gardent le verre simple
-  const map = lgMap(w, h, r); if (!map) return null;
-  const id = 'lg' + (++LG.n), sc = Math.round(Math.min(w, h) * 0.4);
+  if (LG.ids.size >= 48) lgEvict(); // menus et fenêtres changent de taille : on retire un filtre qui ne sert plus
+  if (LG.ids.size >= 48) return null; // tous servent encore : cet élément garde le verre simple
+  const map = lgMap(w, h, r, big); if (!map) return null;
+  const id = 'lg' + (++LG.n), sc = Math.round(big ? Math.min(32, Math.min(w, h) * 0.4) : Math.min(w, h) * 0.4), frost = big ? 20 : 12;
   // Deux zones, comme une vraie goutte : au centre le verre reste bien dépoli (lisible) ; sur le bord bombé, le fond
   // est déformé et presque net, donc on voit la courbure. Le bleu de la carte dit où l'on passe de l'un à l'autre.
   LG.defs.insertAdjacentHTML('beforeend', '<filter id="' + id + '" x="0" y="0" width="' + w + '" height="' + h + '" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">' +
     '<feImage href="' + map + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="m"/>' +
     '<feDisplacementMap in="SourceGraphic" in2="m" scale="' + sc + '" xChannelSelector="R" yChannelSelector="G" result="d"/>' +
     '<feGaussianBlur in="d" stdDeviation="1.2" edgeMode="duplicate" result="rim"/>' +
-    '<feGaussianBlur in="SourceGraphic" stdDeviation="12" edgeMode="duplicate" result="frost"/>' +
+    '<feGaussianBlur in="SourceGraphic" stdDeviation="' + frost + '" edgeMode="duplicate" result="frost"/>' +
     '<feColorMatrix in="m" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0" result="k"/>' +
     '<feComposite in="rim" in2="k" operator="in" result="a"/><feComposite in="frost" in2="k" operator="out" result="b"/>' +
     '<feComposite in="a" in2="b" operator="arithmetic" k2="1" k3="1"/></filter>');
   LG.ids.set(key, id);
   return id;
 }
+function lgEvict() { // le plus ancien filtre qu'aucun élément affiché n'utilise
+  const used = new Set($$('[data-lg]').map(e => e.style.getPropertyValue('--lg')));
+  for (const [key, id] of LG.ids) {
+    if (used.has('url(#' + id + ')')) continue;
+    LG.ids.delete(key); const f = document.getElementById(id); if (f) f.remove();
+    return;
+  }
+}
 
 /* ----- patch 11 : décor des fonds et tuiles de choix ----- */
-// Soie : plis de soie flous, dessinés une fois (et à chaque changement de thème ou de largeur) dans un canevas plus
-// grand que l'écran (marges : décalage des onglets, élan du changement de mois, ondulation), qui ondule ensuite en
-// transform seulement. Même dessin que les images validées (16/12/2026), calculé sur la taille de l'écran.
-function silkPaint(c, vw, vh, dark, bg, edge) {
+// Soie : plis de soie flous (dessin des images validées le 16/12/2026, calculé sur la taille de l'écran). En plein
+// écran, chaque pli est dessiné une fois dans son propre canevas (silkLayers), plus grand que l'écran (marges en px),
+// et ondule ensuite à son rythme en transform seulement ; redessiné au changement de thème, de largeur, ou si l'écran
+// grandit. L'aperçu de la tuile garde un seul canevas (silkPaint : fond, plis et fondu).
+// [points de la courbe, largeur (part de l'écran), couleurs (palette ou blanc), flou, opacité en sombre, en clair]
+const SILK = [
+  [[-0.3, 0.05, 0.3, -0.1, 0.55, 0.45, 1.3, 0.12], 0.55, [0, 1, 2], 34, 0.55, 0.7],
+  [[-0.2, 0.42, 0.25, 0.2, 0.7, 0.6, 1.25, 0.34], 0.42, [1, 2, 0], 30, 0.42, 0.6],
+  [[-0.25, -0.05, 0.4, 0.22, 0.6, -0.1, 1.2, 0.3], 0.16, [0.35, 0.95], 10, 0.35, 0.8],
+  [[-0.2, 0.36, 0.3, 0.16, 0.66, 0.5, 1.2, 0.3], 0.08, [0.25, 0.9], 8, 0.3, 0.7],
+];
+function silkGeom(vw, vh, edge) {
   const mx = edge ? Math.max(90, vw * 0.22) : 0, my = edge ? Math.max(70, vh * 0.1) : 0;
   const cw = vw + 2 * mx, ch = vh + 2 * my, q = Math.min(0.5, 600 / Math.max(cw, ch)); // tout est flou : demi-résolution suffit
-  const W = c.width = Math.max(1, Math.round(cw * q)), H = c.height = Math.max(1, Math.round(ch * q));
-  if (edge) c.style.cssText = 'left:' + (-mx) + 'px;top:' + (-my) + 'px;width:' + cw + 'px;height:' + ch + 'px';
+  return { vw, vh, mx, my, cw, ch, q, W: Math.max(1, Math.round(cw * q)), H: Math.max(1, Math.round(ch * q)), k: Math.min(vw, vh) / 390 * q,
+    X: x => (x * vw + mx) * q, Y: y => (y * vh + my) * q };
+}
+// Couleurs et intensité de la soie : dans style.css (--so-1 … --so-3, --so-k), comme celles des autres fonds.
+function silkPal(dark) {
+  const d = dark ? ['#3753C8', '#7050D2', '#2788B0'] : ['#A2B5FF', '#C6A6FF', '#9BD3DC'];
+  return { P: [1, 2, 3].map(n => cssVar('--so-' + n) || d[n - 1]), k: Math.min(2, Math.max(0.2, +cssVar('--so-k') || 1)) };
+}
+function silkFold(g, G, i, dark, S) {
+  const [pts, w, c, blur, ad, al] = SILK[i], k = S.k;
+  const cols = c.length === 3 ? c.map(n => S.P[n]) : ['rgba(255,255,255,' + Math.min(1, (dark ? c[0] : c[1]) * k).toFixed(3) + ')', 'rgba(255,255,255,0)'];
+  const line = t => {
+    const gr = t.createLinearGradient(G.X(0), G.Y(0), G.X(1), G.Y(0.6)); cols.forEach((col, n) => gr.addColorStop(n / (cols.length - 1), col));
+    t.strokeStyle = gr; t.lineWidth = w * G.vw * G.q; t.lineCap = 'round';
+    t.beginPath(); t.moveTo(G.X(pts[0]), G.Y(pts[1])); t.bezierCurveTo(G.X(pts[2]), G.Y(pts[3]), G.X(pts[4]), G.Y(pts[5]), G.X(pts[6]), G.Y(pts[7])); t.stroke();
+  };
+  g.save(); g.globalAlpha = Math.min(1, (dark ? ad : al) * k);
+  if ('filter' in g) { g.filter = 'blur(' + Math.max(0.5, blur * G.k).toFixed(1) + 'px)'; line(g); }
+  else { const [t, pad] = softly(line, G.W, G.H, blur * G.k); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t, -pad, -pad, G.W + 2 * pad, G.H + 2 * pad); }
+  g.restore();
+}
+function silkPaint(c, vw, vh, dark, bg) { // aperçu de la tuile
+  const G = silkGeom(vw, vh, false); c.width = G.W; c.height = G.H;
   const g = c.getContext('2d');
   if (!g) return;
-  const X = x => (x * vw + mx) * q, Y = y => (y * vh + my) * q, k = Math.min(vw, vh) / 390 * q;
-  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = bg; g.fillRect(0, 0, G.W, G.H);
   const hx = String(g.fillStyle); // le canevas l'écrit en #rrggbb : sert au fondu (transparent de la même couleur, sans gris)
   const clear = /^#[0-9a-f]{6}$/i.test(hx) ? 'rgba(' + [1, 3, 5].map(n => parseInt(hx.slice(n, n + 2), 16)) + ',0)' : 'rgba(0,0,0,0)';
-  const native = 'filter' in g;
-  const rib = (pts, w, cols, blur, a) => {
-    const line = t => {
-      const gr = t.createLinearGradient(X(0), Y(0), X(1), Y(0.6)); cols.forEach((col, n) => gr.addColorStop(n / (cols.length - 1), col));
-      t.strokeStyle = gr; t.lineWidth = w * vw * q; t.lineCap = 'round';
-      t.beginPath(); t.moveTo(X(pts[0]), Y(pts[1])); t.bezierCurveTo(X(pts[2]), Y(pts[3]), X(pts[4]), Y(pts[5]), X(pts[6]), Y(pts[7])); t.stroke();
-    };
-    g.save(); g.globalAlpha = a;
-    if (native) { g.filter = 'blur(' + Math.max(0.5, blur * k).toFixed(1) + 'px)'; line(g); }
-    else { const [t, pad] = softly(line, W, H, blur * k); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t, -pad, -pad, W + 2 * pad, H + 2 * pad); }
-    g.restore();
-  };
-  const P = dark ? ['#2B3F9E', '#5B3FA8', '#1F6E8C'] : ['#B9C8FF', '#D9C2FF', '#BFE6EA'];
-  rib([-0.3, 0.05, 0.3, -0.1, 0.55, 0.45, 1.3, 0.12], 0.55, P, 34, dark ? 0.55 : 0.7);
-  rib([-0.2, 0.42, 0.25, 0.2, 0.7, 0.6, 1.25, 0.34], 0.42, [P[1], P[2], P[0]], 30, dark ? 0.42 : 0.6);
-  rib([-0.25, -0.05, 0.4, 0.22, 0.6, -0.1, 1.2, 0.3], 0.16, [dark ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.95)', 'rgba(255,255,255,0)'], 10, dark ? 0.35 : 0.8);
-  rib([-0.2, 0.36, 0.3, 0.16, 0.66, 0.5, 1.2, 0.3], 0.08, [dark ? 'rgba(255,255,255,.25)' : 'rgba(255,255,255,.9)', 'rgba(255,255,255,0)'], 8, dark ? 0.3 : 0.7);
-  const fade = g.createLinearGradient(0, Y(0.45), 0, Y(0.85)); // fondu vers la couleur du fond, en bas
+  const S = silkPal(dark); SILK.forEach((f, i) => silkFold(g, G, i, dark, S));
+  const fade = g.createLinearGradient(0, G.Y(0.45), 0, G.Y(0.85));
   fade.addColorStop(0, clear); fade.addColorStop(1, bg);
-  g.fillStyle = fade; g.fillRect(0, 0, W, H);
+  g.fillStyle = fade; g.fillRect(0, 0, G.W, G.H);
+}
+function silkLayers(cs, vw, vh, dark) { // plein écran : un canevas transparent par pli
+  const G = silkGeom(vw, vh, true), S = silkPal(dark);
+  cs.forEach((c, i) => {
+    c.width = G.W; c.height = G.H;
+    c.style.cssText = 'left:' + (-G.mx) + 'px;top:' + (-G.my) + 'px;width:' + G.cw + 'px;height:' + G.ch + 'px';
+    const g = c.getContext('2d');
+    if (g && SILK[i]) silkFold(g, G, i, dark, S);
+  });
 }
 // Safari n'a pas ctx.filter : le pli est dessiné dans une copie réduite, flouté à la main (flou « boîte » passé trois
 // fois, très proche d'un flou gaussien), puis agrandi. Une seule fois par dessin du fond.
@@ -1548,28 +1604,29 @@ function boxPass(src, dst, len, lines, r, st, ls) { // moyenne glissante sur cha
   }
 }
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// Lumière : grains de poussière qui flottent dans les rayons [gauche %, haut %, taille px, durée s, décalage s].
+const MOTES = [[10, 16, 3, 24, -2], [22, 9, 2, 19, -11], [31, 24, 3, 27, -6], [18, 33, 2, 22, -15], [41, 15, 2.5, 25, -19],
+  [47, 31, 3, 29, -4], [28, 42, 2, 21, -8], [57, 22, 2.5, 26, -13], [36, 52, 2, 23, -17], [8, 38, 2.5, 28, -21]];
 function fondFx(m) {
-  if (m === 'aurore') return '<i class="au au1"></i><i class="au au2"></i><i class="au au3"></i>';
-  if (m === 'halo') return '<i class="ha2"></i><i class="ha1"></i><i class="ha0"></i>';
-  if (m === 'lumiere') return '<i class="src"></i><div class="rays"><i class="lu1"></i><i class="lu2"></i><i class="lu3"></i><i class="lu4"></i><i class="lu5"></i></div>';
-  if (m === 'crepuscule') return '<i class="sky"></i><i class="sun"></i>';
-  if (m === 'soie') return '<canvas aria-hidden="true"></canvas>';
+  if (m === 'aurore') return '<div class="aw"><i class="au au1"></i><i class="au au2"></i><i class="au au3"></i><i class="au-p"></i></div>';
+  if (m === 'halo') return '<i class="ha2"></i><i class="ha1"></i><i class="ha0"></i><i class="hr hr1"></i><i class="hr hr2"></i>';
+  if (m === 'lumiere') return '<div class="lw"><i class="src"></i><div class="rays"><i class="lu1"></i><i class="lu2"></i><i class="lu3"></i><i class="lu4"></i><i class="lu5"></i></div>'
+    + MOTES.map(o => '<i class="mo" style="left:' + o[0] + '%;top:' + o[1] + '%;width:' + o[2] + 'px;height:' + o[2] + 'px;animation-duration:' + o[3] + 's;animation-delay:' + o[4] + 's"></i>').join('') + '</div>';
+  if (m === 'crepuscule') return '<div class="skw"><i class="sky"><i class="sun"></i></i></div>';
+  if (m === 'soie') return SILK.map((f, i) => '<div class="sw sw' + (i + 1) + '"><canvas aria-hidden="true"></canvas></div>').join('') + '<i class="sf"></i>';
   return '';
 }
-// Décor du fond choisi (une seule fois par changement ; « Reflets » garde les deux reflets du fond vivant).
 function renderFond() {
   const fx = $('.glow .fx');
   if (!fx) return;
   // Soie dépend du thème (couleurs) et de la largeur de l'écran : redessinée quand l'un des deux change, ou quand l'écran
   // devient plus haut que le dessin (pas quand il rapetisse, par exemple à l'ouverture du clavier).
-  const key = APP.fond === 'soie' ? 'soie|' + (isDark() ? 'd' : 'l') + '|' + cssVar('--bg') + '|' + innerWidth : APP.fond;
+  const key = APP.fond === 'soie' ? ['soie', isDark() ? 'd' : 'l', innerWidth, cssVar('--so-1'), cssVar('--so-k')].join('|') : APP.fond;
   if (fx.dataset.m === key && !(APP.fond === 'soie' && innerHeight > +(fx.dataset.h || 0))) return;
-  if (APP.fond !== 'soie' || !fx.querySelector('canvas')) { fx.className = 'fx ' + APP.fond; fx.innerHTML = fondFx(APP.fond); }
+  const changed = (fx.dataset.m || '').split('|')[0] !== APP.fond;
+  if (changed) { fx.className = 'fx ' + APP.fond; fx.innerHTML = fondFx(APP.fond); bgX = null; bgPan(S.view); } // seul Reflets suit les onglets
   fx.dataset.m = key;
-  if (APP.fond === 'soie') {
-    silkPaint($('canvas', fx), innerWidth, innerHeight, isDark(), cssVar('--bg') || (isDark() ? '#0A0E14' : '#EEF2F8'), true);
-    fx.dataset.h = String(Math.round(innerHeight * 1.08));
-  }
+  if (APP.fond === 'soie') { silkLayers($$('canvas', fx), innerWidth, innerHeight, isDark()); fx.dataset.h = String(Math.round(innerHeight * 1.08)); }
 }
 let fondResizeT = 0;
 window.addEventListener('resize', () => { if (APP.fond !== 'soie') return; clearTimeout(fondResizeT); fondResizeT = setTimeout(renderFond, 300); });
@@ -1589,7 +1646,8 @@ function renderFonds() {
   } else $$('[data-t]', box).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.fond)));
   const up = $('.fp-uni', box); if (up) up.style.background = uniBg;
   const sc = $('.fp-soie canvas', box);
-  if (sc && sc.dataset.dk !== dk) { sc.dataset.dk = dk; silkPaint(sc, 120, 90, dk === 'd', dk === 'd' ? '#0A0E14' : '#EEF2F8', false); }
+  const sk = dk + cssVar('--so-1') + cssVar('--so-k');
+  if (sc && sc.dataset.dk !== sk) { sc.dataset.dk = sk; silkPaint(sc, 120, 90, dk === 'd', dk === 'd' ? '#0A0E14' : '#EEF2F8'); }
   // Couleurs du fond uni : mêmes pastilles que les couleurs d'accentuation ; elles apparaissent quand on choisit « Uni ».
   if (te.dataset.dk !== dk || !te.firstChild) {
     te.dataset.dk = dk;
