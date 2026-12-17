@@ -1,0 +1,8 @@
+{
+  "name": "pflow-emulateur-tests",
+  "private": true,
+  "description": "Émulateur Firebase des tests d'intrusion (tests/securite/regles.mjs), seulement dans le workflow et en local. Versions figées par package-lock.json.",
+  "dependencies": {
+    "firebase-tools": "15.39.0"
+  }
+}

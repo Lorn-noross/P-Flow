@@ -19,25 +19,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # Patch 9 (sécurité) : rien n'est construit ni publié si un de ces contrôles échoue.
+  # Job à part (revue du 17/12/2026) : sans secret, lecture seule, jeton non gardé. Une bibliothèque piégée
+  # des tests ne peut ni lire la clé de signature, ni modifier ce qui est construit, ni publier.
+  securite:
     runs-on: ubuntu-latest
-    outputs:
-      publish: ${{ steps.version.outputs.publish }}
-    env:
-      APP_BUILD: ${{ github.run_number }}
-      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
-      - name: Installer les dépendances
-        run: npm ci
-
-      # Patch 9 (sécurité) : rien n'est construit ni publié si un de ces contrôles échoue.
       - name: "Sécurité : failles connues des bibliothèques"
         run: node tests/securite/audit.mjs
 
@@ -46,8 +43,34 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # firebase-tools figé (version et empreintes) par tests/securite/emulateur/package-lock.json.
+      - name: Installer l'émulateur Firebase
+        working-directory: tests/securite/emulateur
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: "Sécurité : tentatives d'intrusion sur les règles Firestore (émulateur, aucune donnée réelle)"
-        run: npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-pflow "node tests/securite/regles.mjs"
+        run: tests/securite/emulateur/node_modules/.bin/firebase emulators:exec --only firestore --project demo-pflow "node tests/securite/regles.mjs"
+
+  build:
+    needs: securite
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+    env:
+      APP_BUILD: ${{ github.run_number }}
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
 
       - name: Déterminer la version
         id: version
