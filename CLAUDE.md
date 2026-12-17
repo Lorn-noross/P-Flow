@@ -132,6 +132,23 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
 - **Verrou, retour de l'APK de test 124** : l'écran du verrou clignotait au retour rapide. Corrigé : rien n'est affiché au retour avant 1 min ; après ~59 s dehors, la page est cachée en natif (`hidePage`, `handleOnResume` pose `html.locked` + événement `pf-locked` avant de la réafficher).
 - Règle gardée : toujours en `transform` / `opacity`, fluide au ralenti ×6, coupé par « Effets réduits », appliqué partout pareil (un même geste = une même animation ; on change l'animation commune, jamais un endroit seul).
 
+### Patch 12 : foyer à plusieurs (idée du propriétaire, 17/12/2026)
+- Réglages → Foyer : nombre de personnes (prénom ou surnom, couleur). Chaque revenu (et, au choix, chaque dépense) dit « qui » : une personne ou « Commun ». Mois et Année : total du foyer comme aujourd'hui + part de chacun (revenus, dépenses, reste) ; partage des dépenses communes (50/50 ou au prorata des revenus) à voir avec lui. URSSAF : statut et taux par personne (un auto-entrepreneur et un salarié dans le même foyer).
+- Deux niveaux : (1) d'abord un seul compte où l'on saisit pour tout le foyer ; (2) plus tard, si besoin, chacun avec sa connexion sur le même foyer (espace partagé hors `users/{uid}`, invitations, règles Firestore écrites d'abord, tests d'intrusion). **Question posée le 17/12/2026 : lequel il veut.**
+- Données (règle n°1) : membres dans un réglage facultatif `foyer` (`merge`) ; attribution rangée à part `users/{uid}/qui/{id de l'opération ou du fixe}` (`membre`, `createdAt`), jamais dans `entries` ni `recurring` ; sans attribution = première personne (revenus) ou « Commun » (dépenses) ; les anciennes versions ignorent tout et comptent comme avant. Sauvegarde, restauration, effacement, export et registre dans le même patch. Images d'abord (Réglages → Foyer, « Qui ? » dans la fenêtre d'ajout, part de chacun).
+
+### Patch 13 : repères pour gérer son argent (idée du propriétaire, 17/12/2026)
+- Repères calculés sur le téléphone avec les données déjà dans l'appli (rien d'envoyé, aucune donnée nouvelle) ; ton neutre et court (« Repère », jamais « Alerte ») ; un seul repère à la fois dans Mois (carte qu'on peut masquer), un bilan dans Année, interrupteur dans Réglages ; ⓘ avec la source et « repère général, pas un conseil personnalisé ». Jamais de produit, de banque ni de placement conseillé (AMF : le conseil en investissement = recommandations personnalisées sur des instruments financiers, réservé aux prestataires agréés et aux CIF ; aucun texte ne vise un simple repère comme « 35 % », rester général).
+- Repères 2027 (recherche du 17/12/2026 ; une table `REPERES` datée et sourcée, revérifiée chaque janvier) :
+  - Logement ≤ 1/3 des revenus (usage des bailleurs, pas une règle légale) ; INSEE (enquête Logement 2024) : taux d'effort net moyen des locataires 25,4 % (privé), 24,0 % (social), ~22 % des locataires du privé au-dessus de 40 % (insee.fr/fr/statistiques/9053584).
+  - Crédits ≤ 35 % des revenus nets avant impôt, assurance comprise, 25 ans au plus (norme HCSF D-HCSF-2021-7, maintenue en 2026, flexibilité 20 %) : a besoin des dettes du patch 10.
+  - Épargne de précaution : 2 à 6 mois de revenus (INC / Banque de France) ; pas de chiffre officiel pour les indépendants.
+  - 50/30/20 : pas une règle officielle (La Finance pour tous) : vue facultative « besoins / envies / épargne », jamais un avertissement.
+  - Découvert : frais d'incident plafonnés (commission d'intervention 8 € par opération, 80 € par mois ; 25 € par mois pour la clientèle fragile : Banque de France).
+  - Catégories face aux moyennes des ménages (INSEE 2022 : logement et énergie 26,7 %, transports 13,8 %, alimentation 13,5 % de la consommation ; taux d'épargne 17,4 %).
+  - Auto-entrepreneur : taux 2026 (vente 12,3 %, services BIC 21,2 %, BNC hors Cipav 25,6 %, Cipav 23,2 % ; versement libératoire 1 / 1,7 / 2,2 %), inchangés en 2027 selon des sources non officielles ; plafonds 203 100 / 83 600 € (2026-2028) ; franchise de TVA 85 000 / 37 500 € (loi de finances 2027 encore en discussion) : rappel en janvier de vérifier son taux.
+- Après les dettes (patch 10) et le foyer (patch 12) : repères pour le foyer et pour chacun.
+
 ### Plus tard / à décider
 - **Idées en attente de réflexion** (ne rien coder sans décision du propriétaire) : `docs/en-reflexion.md` : soutenir le développeur, crédits (noms), nouveau logo, **lancement public** (liste de l'indispensable) et **offre payante pour les auto-entrepreneurs**.
 - **Technique, plus tard** : charger à la demande la visite guidée, les sauvegardes Drive et le premier démarrage (comme `importer.js` ; JS principal 844 Ko, 226 Ko gzip) ; montée de Firebase et Capacitor : patch 10, point 0.
