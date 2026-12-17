@@ -1010,7 +1010,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
   /* aperçus des fonds (couleurs du thème, sans la couleur unie choisie) */
   --pv-top:#E2E9F8; --pv:#EEF2F8;
   /* Aurore : vert d'eau, violet et bleu, doux */
-  --au-a:rgba(26,160,132,.18); --au-b:rgba(112,96,214,.14); --au-c:rgba(52,112,220,.13);
+  --au-a:rgba(26,160,132,.36); --au-b:rgba(112,96,214,.28); --au-c:rgba(52,112,220,.25);
   --bub-hl:rgba(255,255,255,.7);
 }
 :root[data-scheme="dark"]{
@@ -1018,7 +1018,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
   --glass-rim:inset .5px .6px 0 rgba(255,255,255,.11),inset -.5px -.6px 0 rgba(255,255,255,.03);
   --pop-rim:var(--glass-rim);
   --pv-top:#111A2B; --pv:#0A0E14;
-  --au-a:rgba(74,206,168,.30); --au-b:rgba(138,118,240,.22); --au-c:rgba(84,138,246,.19); --bub-hl:rgba(255,255,255,.45);
+  --au-a:rgba(74,206,168,.62); --au-b:rgba(138,118,240,.46); --au-c:rgba(84,138,246,.40); --bub-hl:rgba(255,255,255,.45);
 }
 :root[data-scheme="dark"][data-noir]{--pv-top:#000;--pv:#000}
 .pill,.set-list button,.set-foot .btn{background:var(--sheen),var(--glass);box-shadow:var(--shadow-pill),var(--glass-rim)}
@@ -1040,7 +1040,8 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 :root[data-fond] .glow .blob{display:none}
 :root.bg-hold .glow .fx *{animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce){.glow .fx *{animation:none!important}}
-/* Chaque fond bouge à sa façon (proposé en vidéo le 17/12/2026) : seul Reflets suit les onglets (main.js, bgPan) ; les
+/* Intensité « Encore plus » choisie par le propriétaire sur images (17/12/2026) : couleurs plus visibles, texte
+   toujours lisible. Chaque fond bouge à sa façon (proposé en vidéo le 17/12/2026) : seul Reflets suit les onglets (main.js, bgPan) ; les
    autres restent en place et réagissent au changement de mois à leur manière (bgKick, aller-retour lent). */
 .fx .aw,.fx .lw,.fx .skw,.fx .sw,.fx .sf{inset:0}
 .fx .aw>*,.fx .lw>*,.fx .sw>*{position:absolute}
@@ -1059,11 +1060,11 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 /* Halo : anneau de lumière autour du solde, toujours centré en haut, couleur d'accentuation (plus pâle en clair). Il
    respire très lentement et laisse partir de très légères ondes, comme une goutte dans l'eau (une toutes les 9 s,
    .hr) ; changer de mois en fait partir une un peu plus visible (.hk). */
-:root{--ha-core:rgba(110,140,255,.24);--ha-ring:rgba(120,150,255,.30);--ha-ring2:rgba(120,150,255,.09);--ha-out:rgba(170,140,255,.12);--ha-wave:rgba(120,150,255,.20)}
-:root[data-scheme="dark"]{--ha-core:rgba(96,132,255,.26);--ha-ring:rgba(132,160,255,.20);--ha-ring2:rgba(132,160,255,.06);--ha-out:rgba(160,120,255,.07);--ha-wave:rgba(132,160,255,.12)}
+:root{--ha-core:rgba(110,140,255,.40);--ha-ring:rgba(120,150,255,.52);--ha-ring2:rgba(120,150,255,.16);--ha-out:rgba(170,140,255,.24);--ha-wave:rgba(120,150,255,.34)}
+:root[data-scheme="dark"]{--ha-core:rgba(96,132,255,.50);--ha-ring:rgba(132,160,255,.44);--ha-ring2:rgba(132,160,255,.14);--ha-out:rgba(160,120,255,.17);--ha-wave:rgba(132,160,255,.26)}
 @supports (color:color-mix(in srgb,red,blue)){
-  :root{--ha-c:color-mix(in srgb,var(--accent) 60%,#fff);--ha-core:color-mix(in srgb,var(--ha-c) 24%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 30%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 9%,transparent);--ha-wave:color-mix(in srgb,var(--ha-c) 20%,transparent)}
-  :root[data-scheme="dark"]{--ha-c:var(--accent);--ha-core:color-mix(in srgb,var(--ha-c) 26%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 20%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 6%,transparent);--ha-wave:color-mix(in srgb,var(--ha-c) 12%,transparent)}}
+  :root{--ha-c:color-mix(in srgb,var(--accent) 85%,#fff);--ha-core:color-mix(in srgb,var(--ha-c) 42%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 56%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 18%,transparent);--ha-wave:color-mix(in srgb,var(--ha-c) 38%,transparent)}
+  :root[data-scheme="dark"]{--ha-c:var(--accent);--ha-core:color-mix(in srgb,var(--ha-c) 54%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 48%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 15%,transparent);--ha-wave:color-mix(in srgb,var(--ha-c) 28%,transparent)}}
 .fx.halo i{left:50%;top:calc(var(--sat) + 190px);border-radius:50%}
 .ha0{width:min(96vw,460px);height:min(96vw,460px);margin:calc(min(96vw,460px) / -2) 0 0 calc(min(96vw,460px) / -2);background:radial-gradient(closest-side,var(--ha-core),transparent 72%);animation:ha-b 15s ease-in-out infinite alternate}
 .ha1{width:min(132vw,620px);height:min(132vw,620px);margin:calc(min(132vw,620px) / -2) 0 0 calc(min(132vw,620px) / -2);background:radial-gradient(closest-side,transparent 44%,var(--ha-ring) 60%,var(--ha-ring2) 70%,transparent 80%);animation:ha-r 12s ease-in-out infinite alternate}
@@ -1078,8 +1079,8 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 /* Lumière : rayons depuis le haut à gauche (dorés en clair, bleutés en sombre) qui balayent lentement ; la lumière
    varie comme quand un nuage passe (.lw) et quelques grains de poussière flottent dans les rayons (.mo) ; changer de
    mois fait tourner un peu les rayons autour du soleil, puis ils reviennent. */
-:root{--lu-ray:rgba(255,214,150,.42);--lu-src:rgba(255,210,150,.55);--lu-mote:rgba(255,232,190,.95)}
-:root[data-scheme="dark"]{--lu-ray:rgba(176,196,255,.16);--lu-src:rgba(150,176,255,.32);--lu-mote:rgba(205,218,255,.8)}
+:root{--lu-ray:rgba(255,214,150,.7);--lu-src:rgba(255,210,150,.85);--lu-mote:rgba(255,232,190,.95)}
+:root[data-scheme="dark"]{--lu-ray:rgba(176,196,255,.42);--lu-src:rgba(150,176,255,.64);--lu-mote:rgba(215,226,255,1)}
 .fx.lumiere .lw{transform-origin:20vw 16vw;animation:lu-cloud 34s ease-in-out infinite alternate}
 .fx.lumiere .rays{left:-36vw;top:-26vh;width:170vw;height:130vh;transform-origin:0 0;transform:rotate(-24deg);animation:lu-sway 22s ease-in-out infinite alternate;
   -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 24%,transparent 78%);mask-image:linear-gradient(180deg,#000 0%,#000 24%,transparent 78%)}
@@ -1095,8 +1096,8 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 /* Crépuscule : ciel du soir (sombre) ou d'aube (clair) ; le dégradé descend puis remonte très progressivement (64 s),
    la lueur du soleil respire ; changer de mois fait monter (mois suivant) ou descendre (mois d'avant) un peu le ciel.
    Le ciel est plus haut que l'écran (160 %) ; le haut reste --cr-1, qui devient aussi --bg-top (barre du système). */
-:root{--cr-1:#DCE5FF;--cr-2:#E9DEF6;--cr-3:#F7E2E9;--cr-4:#FBEDE3;--cr-sun:rgba(255,186,146,.50)}
-:root[data-scheme="dark"]{--cr-1:#0C1230;--cr-2:#1B1B48;--cr-3:#36244E;--cr-4:#2A1B30;--cr-sun:rgba(255,138,112,.22)}
+:root{--cr-1:#C8D6FF;--cr-2:#DCC6F5;--cr-3:#F2C6D6;--cr-4:#F8D6C0;--cr-sun:rgba(255,186,146,.74)}
+:root[data-scheme="dark"]{--cr-1:#10183F;--cr-2:#2A2A68;--cr-3:#553172;--cr-4:#432747;--cr-sun:rgba(255,138,112,.42)}
 :root[data-fond="crepuscule"]{--bg-top:var(--cr-1)}
 .fx.crepuscule .sky{position:absolute;left:-70px;right:-70px;top:-30%;height:160%;background:linear-gradient(180deg,var(--cr-1) 18.75%,var(--cr-2) 35%,var(--cr-3) 46.25%,var(--cr-4) 56.25%,var(--bg) 70%);animation:cr-sky 64s ease-in-out infinite alternate}
 .fx.crepuscule .sun{position:absolute;left:calc(70px - 15vw);top:33.75%;width:130vw;height:64vw;border-radius:50%;background:radial-gradient(closest-side,var(--cr-sun),transparent);animation:cr-sun 24s ease-in-out infinite alternate}
@@ -1105,12 +1106,14 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 /* Soie : chaque pli a son canevas (place et taille posées par silkLayers, marges en px) et ondule à son rythme ; les
    reflets glissent le long des plis, comme un tissu dans un léger courant d'air ; changer de mois fait passer une
    vague d'un pli à l'autre. Fond uni et fondu du bas en CSS (.sf, dégradé sans bande grise). */
+:root{--so-1:#A2B5FF;--so-2:#C6A6FF;--so-3:#9BD3DC;--so-k:1.3;--so-f0:55%;--so-f1:95%}
+:root[data-scheme="dark"]{--so-1:#3753C8;--so-2:#7050D2;--so-3:#2788B0;--so-k:1.5}
 .fx.soie{background:var(--bg)}
 .fx.soie .sw1 canvas{animation:so-a 31s ease-in-out infinite alternate}
 .fx.soie .sw2 canvas{animation:so-b 37s ease-in-out -11s infinite alternate}
 .fx.soie .sw3 canvas{animation:so-c 23s ease-in-out -6s infinite alternate}
 .fx.soie .sw4 canvas{animation:so-d 27s ease-in-out -15s infinite alternate}
-.fx.soie .sf{background:linear-gradient(180deg,transparent 45%,var(--bg) 85%)}
+.fx.soie .sf{background:linear-gradient(180deg,transparent var(--so-f0),var(--bg) var(--so-f1))}
 @keyframes so-a{from{transform:translate(-1.6%,-.8%) rotate(-1deg) scale(1.02)}to{transform:translate(1.6%,1%) rotate(1deg) scale(1.05)}}
 @keyframes so-b{from{transform:translate(1.4%,.8%) rotate(.9deg) scale(1.04)}to{transform:translate(-1.4%,-.6%) rotate(-1.1deg) scale(1.01)}}
 @keyframes so-c{from{transform:translate(-2.4%,.6%) rotate(-.6deg)}to{transform:translate(2.4%,-.8%) rotate(.8deg)}}
@@ -1149,6 +1152,16 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 :root.lg:not([data-effets="reduits"]) .pill,:root.lg:not([data-effets="reduits"]) .tab-bg{
   -webkit-backdrop-filter:var(--lg,blur(18px)) saturate(1.2);backdrop-filter:var(--lg,blur(18px)) saturate(1.2);
   background:var(--sheen),var(--glass-lg)}
+/* Même réfraction sur le petit verre posé sur le contenu (menus et listes de choix, bulles, messages : verre un peu
+   plus clair pour qu'on voie le bord) et, sur le fond, sur les boutons ronds de l'écran Mois et les sélecteurs « Sur
+   mon compte / Reste » (proposé en images le 17/12/2026). Calendriers et fenêtres du bas : verre simple, comme avant. */
+:root.lg:not([data-effets="reduits"]) .pop-choice,:root.lg:not([data-effets="reduits"]) .bubble,:root.lg:not([data-effets="reduits"]) .tuto-bub{
+  --pop-glass:var(--pop-glass-lg);-webkit-backdrop-filter:var(--lg,blur(20px)) saturate(1.25);backdrop-filter:var(--lg,blur(20px)) saturate(1.25)}
+:root.lg:not([data-effets="reduits"]) .toast:not(.err){background:var(--pop-glass-lg);-webkit-backdrop-filter:var(--lg,blur(20px)) saturate(1.2);backdrop-filter:var(--lg,blur(20px)) saturate(1.2)}
+:root{--pop-glass-lg:rgba(255,255,255,.66)} :root[data-scheme="dark"]{--pop-glass-lg:rgba(24,31,42,.66)} :root[data-scheme="dark"][data-noir]{--pop-glass-lg:rgba(14,16,21,.68)}
+:root.lg:not([data-effets="reduits"]) .quick .qi,:root.lg:not([data-effets="reduits"]) #hero-mode,:root.lg:not([data-effets="reduits"]) #y-mode{
+  -webkit-backdrop-filter:var(--lg,blur(14px)) saturate(1.2);backdrop-filter:var(--lg,blur(14px)) saturate(1.2);background:var(--sheen),var(--qi-glass)}
+:root{--qi-glass:rgba(255,255,255,.55)} :root[data-scheme="dark"]{--qi-glass:rgba(255,255,255,.09)} :root[data-scheme="dark"][data-noir]{--qi-glass:rgba(255,255,255,.07)}
 :root{--glass-lg:rgba(255,255,255,.68)}
 :root[data-scheme="dark"]{--glass-lg:rgba(22,29,39,.66)}
 :root[data-scheme="dark"][data-noir]{--glass-lg:rgba(12,14,18,.66)}
