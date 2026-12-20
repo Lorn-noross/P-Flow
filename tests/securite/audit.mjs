@@ -1,13 +1,10 @@
 // Patch 9 : failles connues des bibliothèques livrées dans l'appli (npm audit), lancé à chaque construction.
 // Échoue sur toute faille haute ou critique, sauf celles de la liste ci-dessous, vérifiées absentes de l'appli
 // (code réservé à Node.js, jamais inclus dans la version web ni dans l'APK : vérifié le 15/12/2026 par une
-// recherche dans dist/). À vider à la montée de Firebase 11 → 13 (patch 10), qui les corrige.
+// recherche dans dist/). Vide depuis la montée à Firebase 13 (patch 10), qui a corrigé les deux dernières.
 import { execFileSync } from 'node:child_process';
 
-const SERVEUR_SEULEMENT = {
-  '@grpc/grpc-js': 'transport gRPC de Firestore pour Node.js ; le navigateur utilise WebChannel',
-  'websocket-driver': 'WebSocket pour Node.js (Realtime Database, non utilisée par P-Flow)',
-};
+const SERVEUR_SEULEMENT = {}; // { 'paquet': 'pourquoi il n\'est jamais dans l\'appli' }
 let out;
 try { out = execFileSync('npm', ['audit', '--omit=dev', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); }
 catch (e) { out = e.stdout; } // npm audit renvoie un code d'erreur quand il trouve quelque chose

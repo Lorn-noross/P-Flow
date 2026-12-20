@@ -27,18 +27,24 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
+
+      - name: "Sécurité : partie Android (aucune installation par l'appli, manifeste, verrou)"
+        run: node tests/securite/natif.mjs
+
+      - name: "Dettes : échéancier (calcul seul, montants fictifs)"
+        run: node tests/dettes.mjs
 
       - name: "Sécurité : failles connues des bibliothèques"
         run: node tests/securite/audit.mjs
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -60,13 +66,13 @@ jobs:
       APP_BUILD: ${{ github.run_number }}
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Installer les dépendances
@@ -93,7 +99,7 @@ jobs:
       - name: Construire la version web
         run: npm run build
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         if: env.HAS_KEY == 'true' && env.MODE != 'check'
         with:
           distribution: temurin
@@ -111,9 +117,14 @@ jobs:
           ./gradlew assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "../${APK_NAME}"
 
+      # Patch 10 : l'APK est ouverte comme le ferait un pirate. Un échec arrête tout avant le dépôt ou la publication.
+      - name: "Sécurité : contenu et signature de l'APK"
+        if: env.HAS_KEY == 'true' && env.MODE != 'check'
+        run: node tests/securite/apk.mjs "${APK_NAME}"
+
       - name: APK de test (téléchargeable dans les Artifacts)
         if: env.HAS_KEY == 'true' && env.MODE == 'test'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.APK_NAME }}
           path: ${{ env.APK_NAME }}
@@ -148,7 +159,7 @@ jobs:
 
       - name: Publier la version
         if: env.HAS_KEY == 'true' && env.MODE == 'release'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.APP_VERSION }}
           name: P-Flow ${{ env.APP_VERSION }}
@@ -161,7 +172,7 @@ jobs:
         run: |
           echo "{\"version\":\"${APP_VERSION}\",\"build\":${APP_BUILD},\"apk\":\"https://github.com/${{ github.repository }}/releases/download/v${APP_VERSION}/${APK_NAME}\"}" > dist/version.json
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: env.MODE == 'release'
         with:
           path: dist
@@ -175,4 +186,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

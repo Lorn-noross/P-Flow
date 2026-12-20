@@ -26,7 +26,8 @@ public class MainActivity extends BridgeActivity {
     /*
      * Android 15+ (affichage bord à bord imposé) : la page passe sous la barre d'état, pour que le fond de l'appli
      * monte jusqu'en haut de l'écran. Les marges restent à gauche, à droite et en bas (barre de navigation), comme
-     * avec le réglage Capacitor « adjustMarginsForEdgeToEdge: auto », dont ce gestionnaire prend la place.
+     * avec l'ancien réglage Capacitor « adjustMarginsForEdgeToEdge: auto » (retiré par Capacitor 8). Le module SystemBars
+     * de Capacitor 9 est coupé (capacitor.config.json) : il mettrait ses propres marges et repeindrait le fond.
      * Le WebView ne donne pas toujours env(safe-area-inset-top) (bug des versions < 140) : la hauteur de la barre
      * d'état arrive donc dans la variable CSS --sat. Avant Android 15, rien ne change (barre d'état colorée).
      */
