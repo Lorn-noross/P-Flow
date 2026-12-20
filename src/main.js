@@ -308,22 +308,55 @@ function foldToggle(o) {
 const sectionRows = h => $$('.row', h.closest('section'));
 const childRows = h => { const out = []; let n = h.nextElementSibling; while (n && n.classList.contains('child')) { out.push(n); n = n.nextElementSibling; } return out; };
 const foldSel = (act, k) => '[data-act="' + act + '"]' + (k != null ? '[data-k="' + CSS.escape(k) + '"]' : '');
-// Boutons à choix (segments) : le choix fait un petit rebond « liquide ». C'est leur seul mouvement : pas d'effet
-// d'appui (:active) en plus (patch 5, retour sur l'APK 80 : « double palpitation » quand le rendu qui suit le
-// clic est long, l'effet d'appui et le rebond se suivaient au lieu de se fondre).
+// Boutons à choix (segments) : pas d'effet d'appui (:active), seul le fond bouge (patch 5, retour sur l'APK 80 :
+// « double palpitation »). Le texte n'est jamais agrandi ni rétréci (retour sur l'APK 153) : les lettres étaient
+// redessinées à la fin du rebond, leur netteté changeait d'un coup.
 // Patch 6 (retour sur l'APK 87 : « pas d'effet liquide ») : le fond du choix glisse en plus de l'ancien bouton au
 // nouveau en s'étirant, comme le surlignage de la barre du bas (mêmes durée, courbe et étirement), dans tous les
 // boutons à choix. Le départ est lu avant le geste (phase de capture), l'arrivée après le rendu.
-let segFrom = null;
-document.addEventListener('click', e => {
-  segFrom = null;
-  const b = e.target.closest('.seg button'), seg = b && b.closest('.seg');
-  if (!seg || b.disabled || !motionOK()) return;
-  const on = seg.querySelector(':scope > button[aria-pressed="true"]');
-  if (!on || on === b || !on.offsetWidth) return;
-  const cs = getComputedStyle(on);
-  segFrom = { seg, x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, bg: cs.backgroundColor, sh: cs.boxShadow };
-}, true);
+// Retour sur l'APK 153 (« micro clignotement » à l'arrivée) : le fond du choix est un seul élément, gardé pour toujours
+// (comme le surlignage de la barre du bas). Avant, un fond provisoire était remplacé par celui du bouton à la fin : un
+// saut d'un demi-pixel à chaque fois, et plus de fond du tout si on rebasculait avant la fin.
+// Posé au premier contact (ou dès l'affichage pour « Sur mon compte / Reste ») ; il suit ensuite le bouton choisi tout
+// seul, avant l'affichage : taille du cadre ou du texte (ResizeObserver), choix changé (MutationObserver : en glissant si
+// on vient de toucher ce cadre, sinon sans mouvement). Un rendu qui ne change pas le choix ne touche pas au trajet.
+const segOn = seg => seg.querySelector(':scope > button[aria-pressed="true"]');
+const segRO = window.ResizeObserver ? new ResizeObserver(es => new Set(es.map(e => e.target.closest('.seg'))).forEach(s => s && segPlace(s))) : null;
+const segMO = new MutationObserver(ms => new Set(ms.map(m => m.target.closest('.seg'))).forEach(seg => {
+  const ind = seg && $(':scope > .seg-ind', seg), on = ind && segOn(seg); if (!ind || on === ind._on) return;
+  const slide = on && ind._on && segTap.seg === seg && performance.now() - segTap.t < 1500 && seg.offsetWidth && motionOK();
+  const f = slide ? segBox(seg, ind, true) : null; // d'où on le voit, même en plein trajet
+  ind._on = on; ind.getAnimations().forEach(a => a.cancel());
+  const b = segPlace(seg); if (f && b) segSlide(seg, ind, f, b);
+}));
+let segTap = { seg: null, t: 0 };
+// Place d'un élément dans le cadre, en fractions de pixel (offsetLeft arrondit), fenêtre encore en train de s'ouvrir
+// comprise. Bouton : sa vraie taille. Fond (`vu`) : là où on le voit, même en plein trajet.
+function segBox(seg, el, vu) {
+  const S = seg.getBoundingClientRect(), r = el.getBoundingClientRect(), k = S.width / parseFloat(getComputedStyle(seg).width) || 1, cs = getComputedStyle(el);
+  const w = vu ? r.width / k : parseFloat(cs.width) || 0, h = parseFloat(cs.height) || 0;
+  return { x: ((r.left + r.right) / 2 - S.left) / k - seg.clientLeft - w / 2, y: ((r.top + r.bottom) / 2 - S.top) / k - seg.clientTop - h / 2, w, h };
+}
+function segPlace(seg) {
+  const ind = $(':scope > .seg-ind', seg), on = segOn(seg); if (!ind) return null;
+  ind.hidden = !on;
+  if (!on || !seg.offsetWidth) return null;
+  const b = segBox(seg, on), st = ind.style;
+  st.left = b.x.toFixed(3) + 'px'; st.top = b.y.toFixed(3) + 'px'; st.width = b.w.toFixed(3) + 'px'; st.height = b.h.toFixed(3) + 'px';
+  return b;
+}
+function segInit(seg) {
+  let ind = $(':scope > .seg-ind', seg);
+  if (ind || !segRO || !motionOK() || !seg.offsetWidth) return ind;
+  ind = document.createElement('i');
+  ind.className = 'seg-ind'; ind.setAttribute('aria-hidden', 'true');
+  seg.prepend(ind); seg.classList.add('has-ind'); ind._on = segOn(seg); segPlace(seg);
+  segRO.observe(seg); $$(':scope > button', seg).forEach(x => segRO.observe(x));
+  segMO.observe(seg, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
+  return ind;
+}
+document.addEventListener('pointerdown', e => { const s = e.target.closest('.seg'); if (s) segInit(s); }, { capture: true, passive: true });
+document.addEventListener('click', e => { const s = e.target.closest('.seg'); if (s) { segInit(s); segTap = { seg: s, t: performance.now() }; } }, true);
 /* ----- patch 11 : ressorts ----- */
 // Les glissements suivent un vrai ressort (masse 1, raideur k, amortissement c), calculé une seule fois : x va de 1
 // (départ) à 0 (arrivée), v = sa vitesse par seconde. Les images-clés suivent la courbe du ressort (60 par seconde,
@@ -368,34 +401,18 @@ function goutte(a, b, L) {
   };
 }
 const pressBounce = el => springAnim(el, SPR.rebond, p => 'scale(' + (1 - 0.08 * p).toFixed(4) + ')');
-function segSlide(seg, f, on) {
-  const old = $(':scope > .seg-ind', seg); if (old) old.remove();
-  const x = on.offsetLeft, y = on.offsetTop, w = on.offsetWidth, h = on.offsetHeight;
-  if (!w || !f.w || (Math.abs(f.x - x) < 1 && Math.abs(f.y - y) < 1)) return;
-  const ind = document.createElement('i');
-  ind.className = 'seg-ind'; ind.setAttribute('aria-hidden', 'true');
-  const right = f.x + f.w / 2 < x + w / 2; // sens du mouvement : l'avant de la goutte reste rond
-  ind.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;background:' + f.bg + ';box-shadow:' + f.sh + ';transform-origin:' + (right ? '100%' : '0%') + ' 50%';
-  const g = goutte([f.x, f.x + f.w], [x, x + w], seg.clientWidth), dy = f.y - y;
-  seg.prepend(ind); seg.classList.add('sliding');
-  const a = springAnim(ind, SPR.glisse, (p, v) => { const [d, l, q] = g(p, v); return 'translate(' + d.toFixed(2) + 'px,' + (dy * Math.max(0, p)).toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
-  const end = () => {
-    if (!ind.isConnected) return;
-    // Le bouton reprend son fond sans fondu, au même moment où le fond qui glissait disparaît.
-    seg.classList.add('settle'); seg.classList.remove('sliding'); ind.remove();
-    requestAnimationFrame(() => seg.classList.remove('settle'));
-  };
-  if (a) a.finished.then(end, end); else end();
+function segSlide(seg, ind, f, b) {
+  if (!f.w || (Math.abs(f.x - b.x) < 1 && Math.abs(f.y - b.y) < 1)) return;
+  const av = f.x + f.w / 2 < b.x + b.w / 2; // sens du mouvement : l'avant de la goutte reste rond
+  ind.style.transformOrigin = (av ? '100%' : '0%') + ' 50%';
+  const g = goutte([f.x, f.x + f.w], [b.x, b.x + b.w], seg.clientWidth), dy = f.y - b.y;
+  springAnim(ind, SPR.glisse, (p, v) => { const [d, l, q] = g(p, v); return 'translate(' + d.toFixed(2) + 'px,' + (dy * Math.max(0, p)).toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
 }
+// Choix déjà pris, retouché : seul le fond rebondit.
 document.addEventListener('click', e => {
-  const b = e.target.closest('.seg button');
-  if (!b || b.disabled) return;
-  const f = segFrom; segFrom = null;
-  requestAnimationFrame(() => {
-    const seg = b.closest('.seg'), on = seg && seg.querySelector(':scope > button[aria-pressed="true"]');
-    if (on) pressBounce(on); // patch 11 : même ressort partout (avant : images-clés .9 → 1.04)
-    if (f && on && f.seg === seg && seg.isConnected && motionOK()) segSlide(seg, f, on);
-  });
+  const b = e.target.closest('.seg button'), seg = b && b.closest('.seg'), ind = seg && $(':scope > .seg-ind', seg);
+  if (!ind || b.disabled || b !== ind._on) return;
+  requestAnimationFrame(() => { if (b === ind._on && segOn(seg) === b && !ind.getAnimations().length) { ind.style.transformOrigin = ''; pressBounce(ind); } });
 });
 
 /* ---------- écrans ---------- */
@@ -2014,7 +2031,7 @@ function renderMois() {
   const anyView = ok && m >= CUR ? soldeView(m) : null;
   const hm = $('#hero-mode');
   hm.hidden = !anyView;
-  if (anyView) $$('button', hm).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'compte') === useCompte)));
+  if (anyView) { $$('button', hm).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'compte') === useCompte))); segInit(hm); }
   const sv = useCompte && m === CUR ? anyView : null;
   // Patch 5 : mois à venir, le gros chiffre suit aussi l'interrupteur (« Prévu sur ton compte le 30 novembre »,
   // en gris) ; le reste du mois reste dans le calcul.
@@ -2774,7 +2791,7 @@ function renderAnnee() {
   const keep = !ok && !!seg;
   const was = yCpt;
   yCpt = (keep || !!(YC && YC.any)) && lsGet('pf-vue-compte') !== '0';
-  // Retour sur l'APK 79 : basculer doit être aussi doux que dans l'écran Mois (même rebond du bouton, montant qui
+  // Retour sur l'APK 79 : basculer doit être aussi doux que dans l'écran Mois (même fond qui glisse, montant qui
   // défile, barres qui repoussent, tableau en fondu), pas un écran qui change d'un coup. Patch 6 : seulement un vrai
   // geste sur l'interrupteur (même année déjà affichée), jamais l'arrivée des données d'une autre année.
   const switched = ok && yShown === y && was !== yCpt && YC && YC.any && S.view === 'annee' && !S.deferYear;
@@ -2789,14 +2806,14 @@ function renderAnnee() {
   const minis = '<div class="minis">' + (pro ? mini('s-brut', 'Revenus bruts', T.base) + mini('s-urssaf', 'URSSAF', T.urssaf) + (T.brut - T.base > 0.004 ? mini('s-autres', 'Autres revenus', r2(T.brut - T.base)) : '') + mini('s-net', 'Revenus nets', T.net) : mini('s-net', 'Revenus', T.brut)) +
     mini('s-dep', 'Dépenses', T.dep) + (on ? mini('s-ep', 'Épargne', epTot, epSub) : '') + '</div>';
   // L'interrupteur reste le même élément d'un rendu à l'autre (comme dans l'écran Mois) : seul son état change, ce
-  // qui garde la transition du bouton et son petit rebond. Le reste du haut de l'écran est redessiné après lui.
+  // qui garde le glissement de son fond. Le reste du haut de l'écran est redessiné après lui.
   if ((YC && YC.any) || keep) {
     if (!seg) {
       k.insertAdjacentHTML('afterbegin', '<div class="seg hero-mode" id="y-mode" role="group" aria-label="Gros chiffre : ton compte ou le reste de l\'année">' +
         '<button type="button" data-act="hero-mode" data-v="compte">Sur mon compte</button><button type="button" data-act="hero-mode" data-v="reste">Reste de l\'année</button></div>');
       seg = $('#y-mode', k);
     }
-    $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'compte') === yCpt)));
+    $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'compte') === yCpt))); segInit(seg);
   } else if (seg) { seg.remove(); seg = null; }
   const put = html => { while (seg ? seg.nextSibling : k.firstChild) (seg ? seg.nextSibling : k.firstChild).remove(); k.insertAdjacentHTML('beforeend', html); };
   if (yCpt && !YC) {
@@ -4354,7 +4371,7 @@ document.addEventListener('click', e => {
   else if (a === 'next-year') setYear(S.year + 1, 1);
   else if (a === 'year-pick') openYearPick(t);
   else if (a === 'hero-mode') {
-    // Patch 5 : même choix en Mois et en Année. Le bouton change tout de suite (rebond lancé sur l'image suivante),
+    // Patch 5 : même choix en Mois et en Année. Le bouton change tout de suite (son fond part avec lui),
     // puis l'écran est redessiné juste après cette image : le rendu ne retarde plus la réaction du bouton.
     const v = t.dataset.v;
     lsSet('pf-vue-compte', v === 'reste' ? '0' : '1');

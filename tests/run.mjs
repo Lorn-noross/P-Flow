@@ -2426,6 +2426,37 @@ async function scenarioGoutte(cfg, fx) {
   await dans('#y-top-mode [data-v="cat"]', '#y-top-mode .seg-ind', '#y-top-mode', 'Année, « Par catégorie »');
   await dans('#y-top-mode [data-v="lib"]', '#y-top-mode .seg-ind', '#y-top-mode', 'Année, « Par libellé »');
   await dans(nav[0] + ' [data-view="mois"]', nav[1], nav[2], 'navigation, Année → Mois');
+  // Retour sur l'APK 153 (clignotement à l'arrivée) : un seul fond, jamais remplacé, jamais invisible ; texte immobile.
+  await page.waitForTimeout(900);
+  const cale = () => page.evaluate(() => { const s = document.getElementById('hero-mode'), i = s.querySelector('.seg-ind').getBoundingClientRect(), b = s.querySelector('[aria-pressed="true"]').getBoundingClientRect(); return Math.max(Math.abs(i.left - b.left), Math.abs(i.right - b.right), Math.abs(i.top - b.top), Math.abs(i.bottom - b.bottom)); });
+  const seg = await page.evaluate(async () => {
+    const s = document.getElementById('hero-mode'), ind = s.querySelector('.seg-ind'), W = t => new Promise(r => setTimeout(r, t)), B = v => s.querySelector('[data-v="' + v + '"]');
+    const vide = e => /, 0\)$|^transparent$/.test(getComputedStyle(e).backgroundColor), out = { vide: 0, autre: 0, texte: 0, n: 0, saut: 0 };
+    let x0 = null;
+    const voir = () => { out.n++; const i = s.querySelectorAll('.seg-ind'); if (i.length !== 1 || i[0] !== ind) out.autre++; if (!i[0] || i[0].hidden || vide(i[0])) out.vide++; for (const b of s.querySelectorAll('button')) if (b.getAnimations().some(a => !(a instanceof CSSTransition)) || getComputedStyle(b).transform !== 'none') out.texte++; };
+    for (const gap of [700, 120, 250, 400, 530, 700]) {
+      const avant = ind.getBoundingClientRect().left; B(B('reste').getAttribute('aria-pressed') === 'true' ? 'compte' : 'reste').click();
+      await new Promise(r => requestAnimationFrame(r)); // première image : il part de là où il était, même en plein trajet
+      out.saut = Math.max(out.saut, Math.abs(ind.getBoundingClientRect().left - avant));
+      for (const t0 = performance.now(); performance.now() - t0 < gap;) { await new Promise(r => requestAnimationFrame(r)); voir(); }
+    }
+    out.fin = ind.getAnimations().length; await W(700); voir();
+    return out;
+  });
+  check(seg.n > 20 && !seg.vide && !seg.autre && !seg.texte, 'bascule, même très rapide : un seul fond, toujours visible, texte immobile (' + JSON.stringify(seg) + ')');
+  check(seg.saut < 30, 'bascule en plein trajet : le fond repart de là où il est (' + seg.saut.toFixed(1) + ' px)');
+  check(await cale() < 0.1, 'bascule : fond calé sur le bouton choisi');
+  check(await page.$$eval('#hero-mode button', bs => bs.every(b => getComputedStyle(b).willChange === 'transform')), 'bascule : une couche fixe par bouton (texte aligné, quel que soit le choix)');
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: vp.width - 37, height: vp.height }); await page.waitForTimeout(150);
+  check(await cale() < 0.1, 'fenêtre redimensionnée : fond toujours calé');
+  await page.setViewportSize(vp); await page.waitForTimeout(150);
+  await page.evaluate(() => document.documentElement.style.setProperty('--u', '1.2px')); await page.waitForTimeout(150);
+  check(await cale() < 0.1, 'texte agrandi : fond toujours calé');
+  await page.evaluate(() => { document.documentElement.style.removeProperty('--u'); const [a, b] = document.querySelectorAll('#hero-mode button'), v = a.getAttribute('aria-pressed'); a.setAttribute('aria-pressed', b.getAttribute('aria-pressed')); b.setAttribute('aria-pressed', v); });
+  await page.waitForTimeout(150);
+  check(await cale() < 0.1, 'choix changé sans toucher : le fond suit');
+  check(await page.evaluate(() => { const r = document.documentElement, s = document.getElementById('hero-mode'); return !r.classList.contains('lg') || (getComputedStyle(s).backdropFilter === 'none' && getComputedStyle(s, '::before').backdropFilter.includes('url(')); }), 'sélecteur : verre sur une couche à part, derrière les boutons');
   noErr(errors);
   await ctx.close();
 }

@@ -588,13 +588,15 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 .seg button[aria-pressed="true"].rev{color:var(--c-net)} .pro .seg button[aria-pressed="true"].rev{color:var(--c-brut)}
 :root[data-scheme="dark"] .seg button[aria-pressed="true"]{background:var(--surface-3);box-shadow:none}
 .seg button[aria-pressed="true"].ep{color:var(--c-ep)} .seg button[aria-pressed="true"].dt{color:var(--c-fixes)}
-/* Patch 6 : fond du choix qui glisse d'un bouton à l'autre (main.js, segSlide) ; pendant le glissement, le bouton
-   choisi n'a pas son propre fond, et il le reprend sans fondu à l'arrivée. */
+/* Fond du choix : un seul élément qui glisse d'un bouton à l'autre et reste en place (main.js, segInit / segSlide), même
+   couleur et même ombre que le bouton choisi, qui n'a alors plus de fond à lui. */
 .seg{position:relative}
 .seg>button{position:relative;z-index:1}
-.seg-ind{position:absolute;z-index:0;border-radius:999px;pointer-events:none}
-.seg.sliding>button[aria-pressed="true"]{background:transparent!important;box-shadow:none!important}
-.seg.sliding>button,.seg.settle>button{transition:color .2s var(--ease)}
+.seg-ind{position:absolute;z-index:0;border-radius:999px;pointer-events:none;background:var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.14);will-change:transform}
+:root[data-scheme="dark"] .seg-ind{background:var(--surface-3);box-shadow:none}
+.seg.has-ind>button[aria-pressed="true"]{background:transparent!important;box-shadow:none!important}
+/* Une couche fixe par bouton : sinon son texte change de couche, et bouge d'un pixel, selon où se trouve le fond. */
+.seg.has-ind>button{transition:color .2s var(--ease);will-change:transform}
 .seg.seg3{grid-template-columns:repeat(3,1fr)}
 .seg.seg4{grid-template-columns:repeat(4,1fr)}
 .seg.seg3 button,.seg.seg4 button{font-size:calc(13*var(--u))}
@@ -855,7 +857,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .hue-warn:empty{margin-bottom:0;min-height:0}
 .pop-title{font-weight:700;margin:4px 6px 8px}
 .seg.hero-mode{display:inline-grid;grid-template-columns:auto auto;margin:0 auto 8px;padding:3px;gap:2px;background:var(--quick);border:1px solid var(--glass-line)}
-.seg.hero-mode button{min-height:32px;padding:0 14px;font-size:calc(13*var(--u));will-change:transform}
+.seg.hero-mode button{min-height:32px;padding:0 14px;font-size:calc(13*var(--u))}
 .seg.hero-mode button[aria-pressed="true"]{background:var(--surface);color:var(--accent)}
 
 /* ---------- Patch 4 : passe d'animations ----------
@@ -866,7 +868,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .btn,.row,.chip,.set-list button,.chips button,.acc-chips button,.icon-btn,.toggle-mini,.top-row,.color-head,.uc-line,.choice button{
   transition:transform .42s var(--spring),background-color .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease),opacity .2s var(--ease)}
 .btn:active,.row:active,.chip:active,.set-list button:active,.chips button:active,.acc-chips button:active,.icon-btn:active,.toggle-mini:active,.top-row:active,.color-head:active,.uc-line:active,.choice button:active{transform:scale(.96);transition-duration:.09s}
-/* Boutons à choix : seul le rebond du choix (main.js) bouge, sans effet d'appui en plus (patch 5). */
+/* Boutons à choix : seul leur fond bouge (main.js), sans effet d'appui en plus (patch 5). */
 .fab:active{transform:scale(.88)}
 /* Barre du bas : l'icône s'enfonce au toucher et rebondit quand l'onglet devient actif. */
 .tabbar button[data-view] svg.i{transition:transform .42s var(--spring)}
@@ -1166,8 +1168,12 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
   --pop-glass:var(--pop-glass-lg);-webkit-backdrop-filter:var(--lg,blur(20px)) saturate(1.25);backdrop-filter:var(--lg,blur(20px)) saturate(1.25)}
 :root.lg:not([data-effets="reduits"]) .toast:not(.err){background:var(--pop-glass-lg);-webkit-backdrop-filter:var(--lg,blur(20px)) saturate(1.2);backdrop-filter:var(--lg,blur(20px)) saturate(1.2)}
 :root{--pop-glass-lg:rgba(255,255,255,.66)} :root[data-scheme="dark"]{--pop-glass-lg:rgba(24,31,42,.66)} :root[data-scheme="dark"][data-noir]{--pop-glass-lg:rgba(14,16,21,.68)}
-:root.lg:not([data-effets="reduits"]) .quick .qi,:root.lg:not([data-effets="reduits"]) #hero-mode,:root.lg:not([data-effets="reduits"]) #y-mode{
+:root.lg:not([data-effets="reduits"]) .quick .qi,:root.lg:not([data-effets="reduits"]) .seg.hero-mode::before{
   -webkit-backdrop-filter:var(--lg,blur(14px)) saturate(1.2);backdrop-filter:var(--lg,blur(14px)) saturate(1.2);background:var(--sheen),var(--qi-glass)}
+/* Retour sur l'APK 153 : le verre du sélecteur est une couche à part, derrière les boutons (comme .tab-bg). Posé sur le
+   cadre lui-même, son bord était recalculé quand le fond du choix s'arrêtait de glisser. */
+:root.lg:not([data-effets="reduits"]) .seg.hero-mode{isolation:isolate;background:none;border-color:transparent}
+:root.lg:not([data-effets="reduits"]) .seg.hero-mode::before{content:"";position:absolute;z-index:-1;inset:-1px;border:1px solid var(--glass-line);border-radius:inherit;pointer-events:none}
 :root{--qi-glass:rgba(255,255,255,.55)} :root[data-scheme="dark"]{--qi-glass:rgba(255,255,255,.09)} :root[data-scheme="dark"][data-noir]{--qi-glass:rgba(255,255,255,.07)}
 :root{--glass-lg:rgba(255,255,255,.68)}
 :root[data-scheme="dark"]{--glass-lg:rgba(22,29,39,.66)}
