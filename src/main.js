@@ -341,7 +341,7 @@ function springPts(k, c, x0, v0) {
 }
 const SPR = {
   glisse: springPts(250, 23, 1, 0), // surlignages, pilules : ~0,5 s, dépasse à peine (~3 %)
-  rebond: springPts(320, 16, 1, 0), // petit rebond d'un choix (bouton, tuile)
+  rebond: springPts(320, 16, 0, 1), // petit rebond d'un choix (bouton, tuile) : s'enfonce en ~70 ms puis revient
   fond: springPts(110, 19, 1, 0),   // le fond suit la navigation, plus lentement que le contenu (profondeur)
   elan: springPts(110, 15, 0, 1),   // élan qui part et revient (changement de mois)
 };
@@ -350,8 +350,23 @@ function springAnim(el, pts, fn) {
   return anim(el, pts.map(p => ({ transform: fn(p.x, p.v), offset: p.t / T })), { duration: Math.round(T * 1000), easing: 'linear' });
 }
 // Goutte d'eau : s'allonge dans le sens du mouvement selon sa vitesse réelle (px/s) et s'amincit d'autant (la
-// traîne s'étire derrière, l'avant reste rond : transform-origin du côté où elle va). Renvoie [long, large].
-function drop(vpx) { const s = 1 + 0.42 * (1 - Math.exp(-Math.abs(vpx) / 1200)); return [s, 1 / Math.sqrt(s)]; }
+// traîne s'étire derrière, l'avant reste rond : transform-origin du côté où elle va).
+const drop = vpx => 1 + 0.42 * (1 - Math.exp(-Math.abs(vpx) / 1200));
+const OVER = -Math.min(...SPR.glisse.map(p => p.x)); // dépassement du ressort (~3 %)
+// Surlignage qui glisse de a = [début, fin] à b dans un cadre de longueur L (px, dans le sens du mouvement). Retour sur
+// l'APK 152 : la goutte ne sort jamais du cadre (avant : 5 à 7 px dehors pendant ~30 ms, vu comme un clignotement).
+// Au départ, la traîne reste accrochée là où elle était, au lieu de s'étirer derrière ; à l'arrivée, le dépassement
+// prend au plus la moitié de la place libre. Renvoie (p, v) → [décalage, étirement par rapport à b, largeur].
+function goutte(a, b, L) {
+  const av = a[0] + a[1] < b[0] + b[1], f0 = av ? a[1] : a[0], f1 = av ? b[1] : b[0], back = av ? a[0] : a[1];
+  const w0 = a[1] - a[0], w1 = b[1] - b[0], D = Math.abs(a[0] + a[1] - b[0] - b[1]) / 2 || 1;
+  const over = Math.min(1, Math.max(0, av ? L - b[1] : b[0]) / 2 / (OVER * Math.abs(f0 - f1) || 1));
+  return (p, v) => {
+    const d = (f0 - f1) * (p < 0 ? p * over : p), w = w1 + (w0 - w1) * Math.max(0, p);
+    const l = Math.max(1, Math.min(drop(v * D), Math.abs(f1 + d - back) / w));
+    return [d, w * l / w1, 1 / Math.sqrt(l)];
+  };
+}
 const pressBounce = el => springAnim(el, SPR.rebond, p => 'scale(' + (1 - 0.08 * p).toFixed(4) + ')');
 function segSlide(seg, f, on) {
   const old = $(':scope > .seg-ind', seg); if (old) old.remove();
@@ -361,9 +376,9 @@ function segSlide(seg, f, on) {
   ind.className = 'seg-ind'; ind.setAttribute('aria-hidden', 'true');
   const right = f.x + f.w / 2 < x + w / 2; // sens du mouvement : l'avant de la goutte reste rond
   ind.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;background:' + f.bg + ';box-shadow:' + f.sh + ';transform-origin:' + (right ? '100%' : '0%') + ' 50%';
-  const dx = right ? f.x + f.w - (x + w) : f.x - x, dy = f.y - y, s0 = f.w / w, D = Math.abs(f.x + f.w / 2 - (x + w / 2)) || 1;
+  const g = goutte([f.x, f.x + f.w], [x, x + w], seg.clientWidth), dy = f.y - y;
   seg.prepend(ind); seg.classList.add('sliding');
-  const a = springAnim(ind, SPR.glisse, (p, v) => { const [l, q] = drop(v * D); return 'translate(' + (dx * p).toFixed(2) + 'px,' + (dy * p).toFixed(2) + 'px) scale(' + ((1 + (s0 - 1) * p) * l).toFixed(4) + ',' + q.toFixed(4) + ')'; });
+  const a = springAnim(ind, SPR.glisse, (p, v) => { const [d, l, q] = g(p, v); return 'translate(' + d.toFixed(2) + 'px,' + (dy * Math.max(0, p)).toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
   const end = () => {
     if (!ind.isConnected) return;
     // Le bouton reprend son fond sans fondu, au même moment où le fond qui glissait disparaît.
@@ -1681,6 +1696,7 @@ function renderFonds() {
 const ico = (id, cls) => '<svg class="i' + (cls ? ' ' + cls : '') + '"><use href="#i-' + id + '"/></svg>';
 // Patch 8 : « ⋯ » dans la pilule du haut des écrans Mois et Année (effacer la période affichée).
 const ER_MORE = '<button class="icon-btn" data-act="er-menu" aria-label="Plus d\'actions" aria-haspopup="listbox" aria-expanded="false">' + '<svg class="i"><use href="#i-more"/></svg></button>';
+let ctxHtml = '';
 function renderCtx() {
   const c = $('#ctx');
   let h;
@@ -1694,7 +1710,8 @@ function renderCtx() {
   } else {
     h = '<div class="pill solo"><h1>' + (S.view === 'fixes' ? 'Charges et revenus fixes' : 'Réglages') + '</h1></div>';
   }
-  c.innerHTML = h;
+  // Retour sur l'APK 152 : pilule inchangée = gardée (recréée, son verre passait une image sans réfraction).
+  if (h !== ctxHtml) { c.innerHTML = h; ctxHtml = h; }
   // Patch 8 : menu « ⋯ » ouvert pendant un nouveau rendu : il reste calé sur le nouveau bouton.
   const mb = popOpen() && popBox();
   if (mb && mb.querySelector('.pop-list[aria-label="Plus d\'actions"]')) setPopAnchor($('#ctx [data-act="er-menu"]'));
@@ -4197,9 +4214,9 @@ function positionIndicator(animate) {
   ind.style.width = w + 'px';
   ind.style.transform = 'translateX(' + x + 'px)';
   if (animate && indX != null && indX !== x) {
-    const x0 = indX, D = Math.abs(x - x0);
+    const x0 = indX, g = goutte([x0, x0 + w], [x, x + w], bar.clientWidth);
     ind.style.transformOrigin = (x > x0 ? '100%' : '0%') + ' 50%';
-    const a = springAnim(ind, SPR.glisse, (p, v) => { const [l, q] = drop(v * D); return 'translateX(' + (x + (x0 - x) * p).toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
+    const a = springAnim(ind, SPR.glisse, (p, v) => { const [d, l, q] = g(p, v); return 'translateX(' + (x + d).toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
     if (a) a.finished.then(() => { if (indX === x) ind.style.transformOrigin = ''; }, () => {});
   }
   indX = x;
@@ -4214,9 +4231,9 @@ function positionNavIndicator(animate) {
   ind.style.height = h + 'px';
   ind.style.transform = 'translateY(' + y + 'px)';
   if (animate && navY != null && navY !== y) {
-    const y0 = navY, D = Math.abs(y - y0);
+    const y0 = navY, g = goutte([y0, y0 + h], [y, y + h], nav.clientHeight);
     ind.style.transformOrigin = '50% ' + (y > y0 ? '100%' : '0%');
-    const a = springAnim(ind, SPR.glisse, (p, v) => { const [l, q] = drop(v * D); return 'translateY(' + (y + (y0 - y) * p).toFixed(2) + 'px) scale(' + q.toFixed(4) + ',' + l.toFixed(4) + ')'; });
+    const a = springAnim(ind, SPR.glisse, (p, v) => { const [d, l, q] = g(p, v); return 'translateY(' + (y + d).toFixed(2) + 'px) scale(' + q.toFixed(4) + ',' + l.toFixed(4) + ')'; });
     if (a) a.finished.then(() => { if (navY === y) ind.style.transformOrigin = ''; }, () => {});
   }
   navY = y;

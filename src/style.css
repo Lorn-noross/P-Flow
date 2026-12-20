@@ -855,7 +855,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .hue-warn:empty{margin-bottom:0;min-height:0}
 .pop-title{font-weight:700;margin:4px 6px 8px}
 .seg.hero-mode{display:inline-grid;grid-template-columns:auto auto;margin:0 auto 8px;padding:3px;gap:2px;background:var(--quick);border:1px solid var(--glass-line)}
-.seg.hero-mode button{min-height:32px;padding:0 14px;font-size:calc(13*var(--u))}
+.seg.hero-mode button{min-height:32px;padding:0 14px;font-size:calc(13*var(--u));will-change:transform}
 .seg.hero-mode button[aria-pressed="true"]{background:var(--surface);color:var(--accent)}
 
 /* ---------- Patch 4 : passe d'animations ----------

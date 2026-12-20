@@ -2324,6 +2324,48 @@ async function scenarioPatch9(cfg, fx, tag) {
 
 // Patch 11 : fonds (Réglages → Apparence). Sept tuiles, décor propre à chaque fond, couleur unie (claire ou sombre selon
 // le thème), réglage de l'appareil seulement (rien dans le compte), retrouvé après rechargement, fond qui suit les onglets.
+// Retour sur l'APK 152 (« micro clignotement » de « Sur mon compte / Reste ») : le fond qui glisse sortait de sa bulle
+// pendant ~30 ms. Joue le geste, fige l'animation et la parcourt (toutes les 4 ms) : place laissée dans le cadre, en px
+// (négatif = dehors). `ind` = surlignage, `box` = cadre (sélecteurs) ; null = pas d'animation.
+async function placeGoutte(page, click, ind, box) {
+  await page.waitForTimeout(900); // geste d'avant terminé
+  return page.evaluate(async ([click, ind, box]) => {
+    const vu = s => [...document.querySelectorAll(s)].find(e => e.offsetWidth);
+    vu(click).click();
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => requestAnimationFrame(r));
+      const el = vu(ind), A = el && el.getAnimations().find(a => !(a instanceof CSSTransition));
+      if (!A) continue;
+      A.pause();
+      const B = vu(box), T = A.effect.getComputedTiming().duration; let min = 99;
+      for (let t = 0; t < T; t += 4) { A.currentTime = t; const r = el.getBoundingClientRect(), b = B.getBoundingClientRect(); min = Math.min(min, r.left - b.left, b.right - r.right, r.top - b.top, b.bottom - r.bottom); }
+      A.play();
+      return +min.toFixed(1);
+    }
+    return null;
+  }, [click, ind, box]);
+}
+async function scenarioGoutte(cfg, fx) {
+  const { ctx, page, errors } = await open(cfg, fx.docs, { date: fx.expect._date });
+  await waitApp(page);
+  const dans = async (click, ind, box, label) => { const m = await placeGoutte(page, click, ind, box); check(m != null && m >= 1, label + ' : le fond qui glisse reste dans son cadre (' + m + ' px)'); };
+  await page.evaluate(() => { document.querySelector('#ctx .pill').dataset.temoin = '1'; });
+  await dans('#hero-mode [data-v="reste"]', '#hero-mode .seg-ind', '#hero-mode', 'Mois, vers « Reste »');
+  await dans('#hero-mode [data-v="compte"]', '#hero-mode .seg-ind', '#hero-mode', 'Mois, vers « Sur mon compte »');
+  check(await page.evaluate(() => !!document.querySelector('#ctx .pill[data-temoin]')), 'Mois : la pilule du haut n\'est pas recréée par la bascule');
+  // Barre du bas (téléphone) ou menu de gauche (tablette, PC) : même goutte, aller et retour entre le premier et le dernier onglet.
+  const nav = await page.locator('.tabbar').isVisible() ? ['.tabbar', '.tab-ind', '.tab-bg'] : ['.side .nav', '.nav-ind', '.side .nav'];
+  await dans(nav[0] + ' [data-view="fixes"]', nav[1], nav[2], 'navigation, Mois → Fixes');
+  await dans(nav[0] + ' [data-view="annee"]', nav[1], nav[2], 'navigation, Fixes → Année');
+  await page.waitForTimeout(900);
+  await dans('#y-mode [data-v="reste"]', '#y-mode .seg-ind', '#y-mode', 'Année, vers « Reste »');
+  await dans('#y-mode [data-v="compte"]', '#y-mode .seg-ind', '#y-mode', 'Année, vers « Sur mon compte »');
+  await dans('#y-top-mode [data-v="cat"]', '#y-top-mode .seg-ind', '#y-top-mode', 'Année, « Par catégorie »');
+  await dans('#y-top-mode [data-v="lib"]', '#y-top-mode .seg-ind', '#y-top-mode', 'Année, « Par libellé »');
+  await dans(nav[0] + ' [data-view="mois"]', nav[1], nav[2], 'navigation, Année → Mois');
+  noErr(errors);
+  await ctx.close();
+}
 async function scenarioPatch11(cfg, fx, tag) {
   const { ctx, page, errors } = await open(cfg, fx.docs, { date: fx.expect._date });
   await waitApp(page);
@@ -2422,6 +2464,7 @@ for (const file of fixtures) {
       await go('Patch9', () => scenarioPatch9(cfg, fx, tag));
       await go('Patch10', () => scenarioPatch10(cfg, fx, tag));
       await go('Patch11', () => scenarioPatch11(cfg, fx, tag));
+      await go('Goutte', () => scenarioGoutte(cfg, fx));
     }
     console.log(failures === before ? '   ✓ ok' : '   ✗ ' + (failures - before) + ' échec(s)');
   }
