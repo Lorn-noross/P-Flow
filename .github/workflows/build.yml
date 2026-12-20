@@ -35,8 +35,11 @@ jobs:
         with:
           node-version: 24
 
-      - name: "Sécurité : partie Android (fausses mises à jour, manifeste, verrou)"
+      - name: "Sécurité : partie Android (aucune installation par l'appli, manifeste, verrou)"
         run: node tests/securite/natif.mjs
+
+      - name: "Dettes : échéancier (calcul seul, montants fictifs)"
+        run: node tests/dettes.mjs
 
       - name: "Sécurité : failles connues des bibliothèques"
         run: node tests/securite/audit.mjs

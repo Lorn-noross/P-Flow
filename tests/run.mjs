@@ -484,11 +484,12 @@ async function scenarioSauvegardes(cfg, fx, tag) {
   const file = join(OUT, tag.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '-sauvegarde.json');
   await dl.saveAs(file);
   const bk = JSON.parse(readFileSync(file, 'utf8'));
-  check(bk.app === 'P-Flow' && bk.format === 5 && bk.dataVersion === (Number(fx.docs['users/uid-test/meta/settings'].dataVersion) || 1) && bk.entries.length === NB.entries && bk.recurring.length === NB.recurring, 'export : toutes les opérations et tous les fixes');
+  check(bk.app === 'P-Flow' && bk.format === 6 && bk.dataVersion === (Number(fx.docs['users/uid-test/meta/settings'].dataVersion) || 1) && bk.entries.length === NB.entries && bk.recurring.length === NB.recurring, 'export : toutes les opérations et tous les fixes');
   // Patch 4 : format 4, avec les paiements de l'URSSAF (liste vide s'il n'y en a pas).
   check(Array.isArray(bk.urssaf) && bk.urssaf.length === (NB.urssaf || 0), 'export : paiements de l\'URSSAF (' + (NB.urssaf || 0) + ')');
   check(bk.periodiques.length === (NB.periodiques || 0) && bk.epargne.length === (NB.epargne || 0), 'export : fixes non mensuels et épargne (' + bk.periodiques.length + ', ' + bk.epargne.length + ')');
   check(bk.entries.find(e => e.id === 'e2').champFutur === 'à conserver' && bk.settings.pro === true, 'export : champs et réglages complets');
+  check(['dettes', 'dettes-versements'].every(c => Array.isArray(bk[c]) && bk[c].length === (NB[c] || 0)), 'export : dettes et remboursements en plus (patch 10)');
   check(['jours', 'soldes', 'pointages'].every(c => Array.isArray(bk[c]) && bk[c].length === (NB[c] || 0)), 'export : jours des fixes, soldes du compte et pointages (patch 3)');
   check(/^p-flow-sauvegarde-\d{4}-\d{2}-\d{2}-\d{2}h\d{2}\.json$/.test(dl.suggestedFilename()), 'export : nom de fichier daté');
   await o.ctx.close();
@@ -1759,6 +1760,194 @@ async function run(fn, name) {
 }
 // Patch 7 : triés par numéro de version (0.1.10 après 0.1.9), pas par ordre alphabétique.
 const verKey = f => (f.match(/\d+/g) || []).map(Number);
+// Patch 10 : dettes (jeu 0.2.0) : carte, calculs, ajout, remboursement en plus, modification, clôture, suppression, sauvegarde.
+async function scenarioPatch10(cfg, fx, tag) {
+  const U = 'users/uid-test/', E = fx.expect, mois = p => p.locator('[data-act="view"][data-view="mois"]:visible').click();
+  const docs = Object.assign({}, fx.docs, {
+    // Données abîmées ou piégées : ignorées ou affichées en texte, jamais exécutées.
+    [U + 'dettes/mauvaise']: { label: 'Abîmée', total: 'beaucoup', mensualite: 10, start: '2026-01', createdAt: 1 },
+    [U + 'dettes-versements/orphelin']: { dette: 'inconnue', montant: 5, date: '2026-03-12', createdAt: 1 },
+  });
+  let { ctx, page, errors } = await open(cfg, docs, { date: E._date, ls: { 'pf-showFixed': '1' } });
+  await waitApp(page);
+  const card = () => page.locator('#dt-card').innerText().then(clean);
+  const db = () => dump(page), one = async re => { const d = await db(); const k = Object.keys(d).filter(x => re.test(x)); return k.length === 1 ? [k[0], d[k[0]]] : [null, k]; };
+  const opened = t => until(page, x => !document.getElementById('panel-bg').hidden && document.getElementById('panel-title').textContent.trim() === x, t, 'fenêtre « ' + t + ' »');
+  const closed = () => until(page, () => document.getElementById('panel-bg').hidden && document.getElementById('sheet-bg').hidden, null, 'fenêtre refermée');
+  const shot = async n => { if (process.env.SHOT) { await page.waitForTimeout(700); await page.screenshot({ path: join(OUT, 'dette-' + n + '-' + tag + '.png') }); } };
+
+  // 1. Carte, charges fixes, calendrier et Fixes
+  let c = await card();
+  check(c.includes(eur(E.dettes.total)) && c.includes('Créditvoiture') && c.includes(eur(470)) && c.includes('30€/mois·finjuillet2027') && c.includes('sur720€') && c.includes('finaoût2026'), 'carte Dettes : total, reste, mensualité et fin (' + c + ')');
+  check(!c.includes('Ancienprêt') && !c.includes('Abîmée'), 'carte Dettes : ni dette soldée, ni donnée abîmée');
+  check(c.indexOf('Créditvoiture') < c.indexOf('Canapé'), 'carte Dettes : la plus grosse d\'abord');
+  check(await page.locator('#dt-card .bar i').first().evaluate(e => e.style.width) === '34%', 'carte Dettes : barre à 34 % (250 € payés sur 720 €)');
+  const fixed = () => page.locator('#lists').innerText().then(clean);
+  check(/chargesfixes·5/i.test(await fixed()) && /Créditvoiture.*Banqueetcrédits·le5/.test(await fixed()), 'Mois : mensualité dans les charges fixes, rangée dans Banque et crédits, le 5 (' + (await fixed()).slice(-420) + ')');
+  check((await fixed()).includes('12mars·payéenplus'), 'Mois : remboursement en plus dans les dépenses ponctuelles, à sa date');
+  await page.locator('[data-act="view"][data-view="fixes"]:visible').click();
+  check((await page.locator('#fix-list').innerText().then(clean)).includes('jusqu\'àjuil.2027'), 'Fixes : dette dans les charges, avec sa fin');
+  await page.click('[data-act="toggle-ended"]');
+  await until(page, () => document.getElementById('fix-list').innerText.includes('Ancien prêt'), null, 'Fixes → Terminés : dette soldée gardée');
+  await mois(page);
+  // Décembre 2025 : la carte suit le mois affiché (Ancien prêt soldée ce mois-là).
+  for (let i = 0; i < 3; i++) await page.click('#ctx [data-act="prev-month"]');
+  await until(page, () => { const t = document.getElementById('dt-card').innerText; return t.includes('soldée le 1er') && t.includes('à la fin de décembre 2025'.normalize()); }, null, 'décembre 2025 : « Ancien prêt » soldée ce mois-là');
+  await page.click('#back-today');
+  await page.evaluate(() => document.getElementById('dt-card').scrollIntoView({ block: 'center' })); await shot('carte'); await page.evaluate(() => scrollTo(0, 0));
+
+  // 2. Ajout : Dépense → Dette → Dépense garde « Une fois » ; doublon d'un fixe signalé ; mensualité ↔ durée
+  await page.locator('[data-act="add-type"][data-type="depense"]').first().click();
+  await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre du +');
+  await page.click('#type-seg [data-type="dette"]');
+  check(await page.locator('#f-mens-field').isVisible() && await page.locator('#f-freq-field').isHidden() && await page.locator('#f-cat-field').isHidden(), '+ Dette : ses champs seulement');
+  await page.click('#type-seg [data-type="depense"]');
+  check(await page.locator('#freq-seg [data-f="once"]').getAttribute('aria-pressed') === 'true' && await page.locator('#f-mens-field').isHidden(), '+ retour à Dépense : « Une fois »');
+  await page.click('#type-seg [data-type="dette"]');
+  await page.click('#f-save');
+  check((await page.locator('#f-error').innerText()).includes('montant'), '+ Dette vide : message clair');
+  await page.fill('#f-amount', '3600'); await page.fill('#f-label', 'Loyer');
+  check((await page.locator('#f-hint').innerText()).includes('déjà dans tes fixes'), '+ Dette : même nom qu\'un fixe, prévenu (compterait deux fois)');
+  await page.fill('#f-label', 'Prêt travaux');
+  check(await page.locator('#f-hint').isHidden(), '+ Dette : plus d\'avertissement');
+  await page.fill('#f-mens', '150');
+  check(clean(await page.locator('#f-preview').innerText()) === '24mois·finienfévrier2028', '+ Dette : 24 mois, fini en février 2028');
+  await page.click('#know-seg [data-k="duree"]');
+  check(await page.inputValue('#f-mens') === '24' && clean(await page.locator('#f-preview').innerText()) === '150€parmois·finienfévrier2028', '+ Dette : « La durée » convertie en 24 mois');
+  await page.fill('#f-mens', '12');
+  check(clean(await page.locator('#f-preview').innerText()) === '300€parmois·finienfévrier2027', '+ Dette : 12 mois = 300 € par mois');
+  await page.click('#know-seg [data-k="mens"]');
+  check(await page.inputValue('#f-mens') === '300', '+ Dette : retour à la mensualité, convertie');
+  await page.fill('#f-mens', '1');
+  await page.click('#f-save');
+  check((await page.locator('#f-error').innerText()).includes('50 ans'), '+ Dette : plus de 50 ans refusé');
+  await page.fill('#f-mens', '150');
+  await page.click('#f-when');
+  await until(page, () => !!document.querySelector('.pop .cal-grid'), null, '+ Dette : calendrier maison');
+  await page.locator('.pop .cal-d', { hasText: /^20$/ }).click();
+  await until(page, () => document.getElementById('f-when-txt').textContent.includes('20 mars 2026'), null, '+ Dette : première mensualité le 20 mars');
+  await shot('ajout');
+  // Brouillon : fermer en passant, rouvrir, rien de perdu
+  await page.locator('#f-mens').blur(); await page.keyboard.press('Escape');
+  await until(page, () => !document.getElementById('draft').hidden, null, '+ Dette : brouillon gardé');
+  await page.click('[data-act="draft-open"]');
+  await until(page, () => !document.getElementById('sheet-bg').hidden && document.getElementById('f-mens').value === '150', null, '+ Dette : brouillon repris tel quel');
+  check(await page.locator('#type-seg [data-type="dette"]').getAttribute('aria-pressed') === 'true' && (await page.locator('#f-when-txt').innerText()).includes('20 mars'), '+ Dette : type et date du brouillon');
+  const before = Object.keys(await db());
+  await page.waitForTimeout(400);
+  await page.click('#f-save'); await closed();
+  const nk = Object.keys(await db()).filter(k => !before.includes(k));
+  check(nk.length === 1 && nk[0].startsWith(U + 'dettes/'), 'ajout : un seul document, dans `dettes` (' + nk + ')');
+  const { createdAt, ...nd } = (await db())[nk[0]];
+  check(JSON.stringify(nd, Object.keys(nd).sort()) === JSON.stringify({ jour: 20, label: 'Prêt travaux', mensualite: 150, start: '2026-03', total: 3600 }) && createdAt > 0, 'ajout : document exact (' + JSON.stringify(nd) + ')');
+  const hero = v => until(page, a => document.getElementById('hero-amount').textContent.replace(/[\s  ]/g, '').replace('−', '-') === a, eur(v).replace('−', '-'), 'compte prévu : ' + v + ' €');
+  await hero(E.mars.compte - 150);
+  check((await card()).includes(eur(E.dettes.total + 3600)), 'carte : nouvelle dette comptée');
+  const NID = nk[0].split('/').pop();
+
+  // 3. Détail et remboursement en plus
+  await page.click('#dt-card [data-id="' + NID + '"]'); await opened('Prêt travaux');
+  let t = clean(await page.locator('#panel-body').innerText());
+  check(t.includes('Resteàpayer3600€') && t.includes('0€payéssur3600€') && t.includes('150€,le20dumois') && t.includes('février2028(24mois)'), 'détail : reste, payé, mensualité, fin (' + t + ')');
+  await shot('detail');
+  await page.click('[data-act="dv-open"]'); await opened('Rembourser en plus');
+  await page.fill('#dv-amount', '5000'); await page.click('[data-act="dv-save"]');
+  check(clean(await page.locator('#dv-error').innerText()).includes('Ilneresteque3600€'), 'remboursement trop grand refusé');
+  await page.fill('#dv-amount', '600'); await page.evaluate(() => { document.getElementById('dv-error').textContent = ''; }); await shot('plus'); await page.click('[data-act="dv-save"]'); await closed();
+  const vk = Object.entries(await db()).find(([k, v]) => k.startsWith(U + 'dettes-versements/') && v.dette === NID);
+  check(!!vk && vk[1].montant === 600 && vk[1].date === E._date, 'remboursement en plus rangé à part');
+  await hero(E.mars.compte - 750);
+  check((await card()).includes(eur(3000)) && (await card()).includes('finoctobre2027'), 'remboursement en plus : reste 3 000 €, finie 4 mois plus tôt');
+  // Modifier puis retirer celui du jeu de données (champ inconnu gardé, « Annuler » à l'identique)
+  await page.click('#dt-card [data-id="d1"]'); await opened('Crédit voiture');
+  await page.click('[data-act="dv-open"][data-v="dv1"]'); await opened('Remboursement en plus');
+  await page.fill('#dv-amount', '50'); await page.click('[data-act="dv-save"]');
+  await until(page, k => window.__PFLOW_DB__.dump()[k].montant === 50, U + 'dettes-versements/dv1', 'remboursement modifié');
+  check((await db())[U + 'dettes-versements/dv1'].champFutur === 'remboursement à conserver', 'remboursement modifié : champ inconnu gardé');
+  await closed();
+  await page.click('#dt-card [data-id="d1"]'); await opened('Crédit voiture');
+  await page.click('[data-act="dv-open"][data-v="dv1"]'); await opened('Remboursement en plus');
+  const v0 = (await db())[U + 'dettes-versements/dv1'];
+  await page.click('[data-act="dv-del"]'); check(U + 'dettes-versements/dv1' in (await db()), 'retirer : confirmation demandée'); await page.click('[data-act="dv-del"]');
+  await until(page, k => !(k in window.__PFLOW_DB__.dump()), U + 'dettes-versements/dv1', 'remboursement retiré');
+  await page.click('#toast .toast-undo');
+  await until(page, k => k in window.__PFLOW_DB__.dump(), U + 'dettes-versements/dv1', 'remboursement remis');
+  check(JSON.stringify((await db())[U + 'dettes-versements/dv1']) === JSON.stringify(v0), 'remboursement remis à l\'identique');
+  await closed();
+
+  // 4. Mensualité changée en cours de route : les mois d'avant gardent l'ancienne, champs inconnus gardés
+  await page.click('#dt-card [data-id="d1"]'); await opened('Crédit voiture');
+  await page.click('[data-act="edit-dette"]');
+  await until(page, () => !document.getElementById('sheet-bg').hidden && document.getElementById('f-mens').value === '30', null, 'modifier la dette : mensualité actuelle');
+  check(await page.locator('#type-seg').isHidden() && await page.locator('#f-know-field').isHidden() && clean(await page.locator('#f-delete').innerText()).includes('moispassés'), 'modifier : type figé, suppression annoncée pour les mois passés');
+  await page.fill('#f-amount', '100');
+  check(clean(await page.locator('#f-hint').innerText()).includes('Tuasdéjàpayé260€'), 'modifier : total plus petit que ce qui est déjà payé, prévenu');
+  await page.fill('#f-amount', '720'); await page.fill('#f-mens', '60');
+  check(clean(await page.locator('#f-hint').innerText()).includes('àpartirdemars2026.Lesmoisd\'avantgardent30€'), 'modifier : « compte à partir de mars »');
+  await page.click('#f-save'); await closed();
+  const d1 = (await db())[U + 'dettes/d1'];
+  check(d1.mensualite === 30 && JSON.stringify(d1.paliers) === '[{"des":"2026-03","mensualite":60}]' && d1.champFutur === 'dette à conserver' && d1.createdAt === fx.docs[U + 'dettes/d1'].createdAt, 'modifier : passé gardé, champ inconnu gardé (' + JSON.stringify(d1) + ')');
+  await page.click('#ctx [data-act="prev-month"]');
+  await until(page, () => /Crédit voiture[\s\S]*?30,00/.test(document.getElementById('lists').innerText), null, 'février : toujours 30 €');
+  await page.click('#back-today');
+
+  // 5. Clore : « Ne plus compter » (et reprendre), « Je viens de les payer »
+  await page.click('#dt-card [data-id="d2"]'); await opened('Canapé en 10 fois');
+  await page.click('[data-act="dette-done"]'); await opened('C\'est soldé ?');
+  check(clean(await page.locator('#panel-body').innerText()).includes('Ilrestait120€'), 'c\'est soldé : reste annoncé');
+  await shot('solde');
+  await page.click('[data-act="dette-close"][data-v="0"]');
+  await until(page, k => window.__PFLOW_DB__.dump()[k].soldee === '2026-03-15', U + 'dettes/d2', 'ne plus compter : date notée, rien d\'effacé');
+  await until(page, () => document.getElementById('dt-card').innerText.includes('soldée le 15'), null, 'carte : soldée le 15 mars');
+  await closed();
+  await page.click('#dt-card [data-id="d2"]'); await opened('Canapé en 10 fois');
+  await page.click('[data-act="dette-reprend"]');
+  await until(page, k => window.__PFLOW_DB__.dump()[k].soldee === null, U + 'dettes/d2', 'reprendre');
+  await closed();
+  await page.click('#dt-card [data-id="d2"]'); await opened('Canapé en 10 fois');
+  await page.click('[data-act="dette-done"]'); await opened('C\'est soldé ?');
+  await page.click('[data-act="dette-close"][data-v="1"]');
+  await until(page, () => Object.entries(window.__PFLOW_DB__.dump()).some(([k, v]) => k.includes('/dettes-versements/') && v.dette === 'd2' && v.montant === 120), null, 'je viens de les payer : 120 € comptés aujourd\'hui');
+  await until(page, () => /Canapé en 10 fois[\s\S]*?soldée le 15/.test(document.getElementById('dt-card').innerText), null, 'carte : dette soldée ce mois-ci');
+
+  // 6. Supprimer une dette (avec ses remboursements), puis « Annuler » : compte identique
+  await closed();
+  const full = JSON.stringify(await db());
+  await page.click('#dt-card [data-id="d1"]'); await opened('Crédit voiture');
+  await page.click('[data-act="edit-dette"]'); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'modifier');
+  await page.waitForTimeout(450);
+  await page.click('#f-delete'); await page.click('#f-delete');
+  await until(page, ks => ks.every(k => !(k in window.__PFLOW_DB__.dump())), [U + 'dettes/d1', U + 'dettes-versements/dv1'], 'dette et remboursements supprimés ensemble');
+  await page.click('#toast .toast-undo');
+  await until(page, ks => ks.every(k => k in window.__PFLOW_DB__.dump()), [U + 'dettes/d1', U + 'dettes-versements/dv1'], '« Annuler » remet la dette');
+  const sorted = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+  check(sorted(await db()) === sorted(JSON.parse(full)), '« Annuler » : compte identique');
+  const d0 = await db();
+  check(Object.keys(docs).filter(k => /\/(entries|recurring|periodiques|epargne|soldes|jours|hebdo|urssaf|categories|meta)\//.test(k)).every(k => JSON.stringify(d0[k]) === JSON.stringify(docs[k])), 'dettes : rien d\'autre ne bouge dans le compte');
+  // 7. Année : catégorie et détail
+  await page.locator('[data-act="view"][data-view="annee"]:visible').click();
+  await page.waitForTimeout(700);
+  noErr(errors, 'dettes');
+  await ctx.close();
+
+  // 8. Restaurer une sauvegarde dans un compte où les dettes manquent ; sans dette, aucune carte
+  const sans = Object.fromEntries(Object.entries(fx.docs).filter(([k]) => !k.includes('/dettes')));
+  let o = await open(cfg, fx.docs, { date: E._date }); await waitApp(o.page); await reglages(o.page, 'donnees');
+  const [dl] = await Promise.all([o.page.waitForEvent('download'), o.page.click('[data-act="backup-export"]')]);
+  const file = join(OUT, tag.normalize('NFD').replace(/[̀-ͯ]/g, '') + '-dettes.json'); await dl.saveAs(file); await o.ctx.close();
+  o = await open(cfg, sans, { date: E._date }); await waitApp(o.page);
+  check(await o.page.locator('#dt-card').isHidden(), 'sans dette : pas de carte');
+  await reglages(o.page, 'donnees');
+  await o.page.setInputFiles('#import-file', file);
+  await until(o.page, () => !!document.querySelector('[data-act="restore-go"]'), null, 'restauration proposée');
+  await o.page.click('[data-act="restore-go"]');
+  await until(o.page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => k in d); }, Object.keys(fx.docs).filter(k => k.includes('/dettes')), 'restauration : dettes et remboursements remis');
+  const r = await dump(o.page);
+  check(Object.keys(fx.docs).filter(k => k.includes('/dettes')).every(k => sorted(r[k]) === sorted(fx.docs[k])), 'restauration : à l\'identique, champs inconnus compris');
+  noErr(o.errors, 'restauration des dettes');
+  await o.ctx.close();
+}
+
 const fixtures = readdirSync(join(ROOT, 'tests/fixtures')).filter(f => f.endsWith('.json')).sort((a, b) => { const A = verKey(a), B = verKey(b); for (let i = 0; i < Math.max(A.length, B.length); i++) if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) - (B[i] || 0); return a.localeCompare(b); });
 // Patch 6 : catégories, fixe chaque semaine, brouillon du +, didacticiel, rappel du solde, import (tableau et relevé).
 async function scenarioPatch6(cfg, fx, tag) {
@@ -1993,11 +2182,12 @@ async function scenarioPatch8(cfg, fx, tag) {
   await page.click('.pop [role="option"][data-v="er"]');
   await until(page, () => /Seront effacés/.test((document.getElementById('er-body') || {}).textContent || ''), null, 'Effacer mars : récapitulatif chiffré');
   const recap = clean(await page.locator('#er-body').innerText());
-  check(recap.includes('3opérations,4mouvementsd\'épargneet2soldesnotés') && recap.includes('Lesfixesrestent'), 'récapitulatif : 3 opérations, 4 mouvements d\'épargne, 2 soldes ; les fixes restent (' + recap.slice(0, 120) + ')');
+  const DVT = userKeys.some(k => k.includes('/dettes-versements/')) ? '1remboursementdedette,' : ''; // patch 10
+  check(recap.includes('3opérations,' + DVT + '4mouvementsd\'épargneet2soldesnotés') && recap.includes('Lesfixesrestent'), 'récapitulatif : 3 opérations, 4 mouvements d\'épargne, 2 soldes ; les fixes restent (' + recap.slice(0, 120) + ')');
   const w0 = await page.evaluate(() => window.__PFLOW_DB__.writes());
   await page.waitForTimeout(400);
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === w0, 'rien n\'est effacé avant « Effacer »');
-  const MARS = ['entries/e1', 'entries/e2', 'entries/e3', 'epargne/ep2', 'epargne/ep3', 'epargne/ep5', 'epargne/ep6', 'soldes/s1', 'soldes/s2', 'pointages/e3'].map(k => U + k);
+  const MARS = ['entries/e1', 'entries/e2', 'entries/e3', 'epargne/ep2', 'epargne/ep3', 'epargne/ep5', 'epargne/ep6', 'soldes/s1', 'soldes/s2', 'pointages/e3'].concat(DVT ? ['dettes-versements/dv1'] : []).map(k => U + k);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, MARS, 'mars effacé');
   db = await dump(page);
@@ -2027,8 +2217,8 @@ async function scenarioPatch8(cfg, fx, tag) {
   await page.click('#ctx [data-act="er-menu"]');
   await page.click('.pop [role="option"][data-v="er"]');
   await until(page, () => /Seront effacés/.test((document.getElementById('er-body') || {}).textContent || ''), null, 'Effacer 2026 : récapitulatif');
-  check(clean(await page.locator('#er-body').innerText()).includes('6opérations,6mouvementsd\'épargne,2soldesnotéset2paiementsURSSAF'), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
-  const Y = userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf)\//.test(k));
+  check(clean(await page.locator('#er-body').innerText()).includes('6opérations,' + DVT + '6mouvementsd\'épargne,2soldesnotéset2paiementsURSSAF'), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
+  const Y = userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements)\//.test(k));
   await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, Y, '2026 effacée');
   db = await dump(page);
@@ -2110,6 +2300,16 @@ async function scenarioPatch9(cfg, fx, tag) {
     // Ouvre la première ligne cliquable de l'écran (fenêtre de modification ou détail)
     const row = page.locator('#v-' + v + ' button.row:visible').first();
     if (await row.count()) { await row.click().catch(() => {}); await page.waitForTimeout(300); await page.keyboard.press('Escape'); }
+  }
+  // Patch 10 : toutes les fenêtres d'une dette (détail, remboursement en plus, « C'est soldé ? », modification)
+  if (Object.keys(docs).some(p => p.includes('/dettes/'))) {
+    await page.locator('[data-act="view"][data-view="mois"]:visible').click(); await page.waitForTimeout(400);
+    for (const act of ['dv-open', 'dette-done', 'edit-dette']) {
+      await page.locator('#dt-card button.row').first().click(); await page.waitForTimeout(400);
+      await page.locator('#panel-body [data-act="' + act + '"]').last().click(); await page.waitForTimeout(400);
+      check(!(await pwned()), 'dette piégée : rien ne s\'exécute (' + act + ')');
+      await page.keyboard.press('Escape'); await page.waitForTimeout(350);
+    }
   }
   for (const sub of ['compte', 'pro', 'donnees', 'admin']) await reglages(page, sub);
   // Recherche de libellés (suggestions sous le champ) dans la fenêtre d'ajout
@@ -2218,6 +2418,7 @@ for (const file of fixtures) {
       await go('Patch7', () => scenarioPatch7(cfg, fx, tag));
       if (cfg.name !== 'tablette clair') await go('Patch8', () => scenarioPatch8(cfg, fx, tag));
       await go('Patch9', () => scenarioPatch9(cfg, fx, tag));
+      await go('Patch10', () => scenarioPatch10(cfg, fx, tag));
       await go('Patch11', () => scenarioPatch11(cfg, fx, tag));
     }
     console.log(failures === before ? '   ✓ ok' : '   ✗ ' + (failures - before) + ' échec(s)');

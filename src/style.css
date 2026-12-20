@@ -268,13 +268,14 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
   .month-grid>.col-ab,.col-ab>.col-b{display:contents}
   .col-ab>.col-a{grid-column:1;grid-row:1/3}
   .col-b>.ep-card{grid-column:1;grid-row:3}
+  .col-b>.dt-card{grid-column:1;grid-row:4} body:not(.ep-on) .col-b>.dt-card{grid-row:3}
   .col-b>.casc-card{grid-column:2;grid-row:1}
   .month-grid>.col-c{grid-column:2;grid-row:2/5}
 }
 @container main (min-width:1300px){
   .month-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:none;gap:22px;max-width:2000px;margin-inline:auto;width:100%}
   .col-ab>.col-b{display:grid}
-  .col-ab>.col-a,.col-b>.ep-card,.col-b>.casc-card,.month-grid>.col-c{grid-column:auto;grid-row:auto}
+  .col-ab>.col-a,.col-b>.ep-card,.col-b>.dt-card,body:not(.ep-on) .col-b>.dt-card,.col-b>.casc-card,.month-grid>.col-c{grid-column:auto;grid-row:auto}
   .month-grid>.col-ab>.col{position:sticky;top:calc(96px + var(--sat))}
 }
 /* Navigateurs sans requêtes de conteneur (très vieux WebView) : ancienne règle sur la largeur de l'écran. */
@@ -284,6 +285,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
     .month-grid>.col-ab,.col-ab>.col-b{display:contents}
     .col-ab>.col-a{grid-column:1;grid-row:1/3}
     .col-b>.ep-card{grid-column:1;grid-row:3}
+    .col-b>.dt-card{grid-column:1;grid-row:4} body:not(.ep-on) .col-b>.dt-card{grid-row:3}
     .col-b>.casc-card{grid-column:2;grid-row:1}
     .month-grid>.col-c{grid-column:2;grid-row:2/5}
   }
@@ -360,7 +362,13 @@ p .cinfo{margin-left:6px}
 
 .offer{display:flex;gap:14px;align-items:flex-start}
 .offer-ico{width:44px;height:44px;border-radius:14px;background:var(--surface-2);background:color-mix(in srgb,var(--c-ep) 16%,transparent);color:var(--c-ep);display:grid;place-items:center;flex:none}
-.ep-card,.fin-card{display:grid;gap:10px}
+/* Patch 10 : dettes (carte, détail, choix dans le +) : mêmes éléments que l'épargne, couleur des charges fixes. */
+.dt-item .bar{margin:4px 8px 8px 56px}
+.dt-item .bar i,.dt-bar i{background:var(--c-fixes)}
+.dt-bar.bar{height:8px;border-radius:4px}
+.dt-top{display:grid;gap:8px}
+.dt-top .big{margin:0}
+.ep-card,.fin-card,.dt-card{display:grid;gap:10px}
 /* Patch 4 : « Fin du mois » (objectif, épargne possible) et « URSSAF payée ? » : mêmes éléments que la carte Épargne et l'offre d'épargne. */
 .fin-ep{display:grid;gap:6px;padding:0 8px}
 .fin-ep b{color:var(--ink);font-weight:600}
@@ -387,10 +395,10 @@ p .cinfo{margin-left:6px}
 @media (hover:hover){.row:hover{background:var(--surface-2)}}
 .row-ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--surface-2);color:var(--muted)}
 .row-ico svg.i{width:18px;height:18px}
-.row-ico.in{color:var(--c-net)} .pro .row-ico.in{color:var(--c-brut)} .row-ico.aut{color:var(--c-autres)} .row-ico.out{color:var(--c-dep)} .row-ico.fix{color:var(--c-fixes)}
+.row-ico.in{color:var(--c-net)} .pro .row-ico.in{color:var(--c-brut)} .row-ico.aut{color:var(--c-autres)} .row-ico.out{color:var(--c-dep)} .row-ico.fix,.row-ico.dt{color:var(--c-fixes)}
 /* Patch 4 : icônes des listes aux couleurs choisies (Réglages → Couleurs), fond légèrement teinté. */
 @supports (color:color-mix(in srgb,red,blue)){.row-ico.in{background:color-mix(in srgb,var(--c-net) 13%,transparent)} .pro .row-ico.in{background:color-mix(in srgb,var(--c-brut) 18%,transparent)}
-  .row-ico.aut{background:color-mix(in srgb,var(--c-autres) 13%,transparent)} .row-ico.out{background:color-mix(in srgb,var(--c-dep) 13%,transparent)} .row-ico.fix{background:color-mix(in srgb,var(--c-fixes) 13%,transparent)}}
+  .row-ico.aut{background:color-mix(in srgb,var(--c-autres) 13%,transparent)} .row-ico.out{background:color-mix(in srgb,var(--c-dep) 13%,transparent)} .row-ico.fix,.row-ico.dt{background:color-mix(in srgb,var(--c-fixes) 13%,transparent)}}
 .row-ico.ep{color:var(--c-ep)}
 @supports (color:color-mix(in srgb,red,blue)){.row-ico.ep{background:color-mix(in srgb,var(--c-ep) 13%,transparent)}}
 .row-main{min-width:0;display:grid;gap:1px;flex:1}
@@ -579,7 +587,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.14)}
 .seg button[aria-pressed="true"].rev{color:var(--c-net)} .pro .seg button[aria-pressed="true"].rev{color:var(--c-brut)}
 :root[data-scheme="dark"] .seg button[aria-pressed="true"]{background:var(--surface-3);box-shadow:none}
-.seg button[aria-pressed="true"].ep{color:var(--c-ep)}
+.seg button[aria-pressed="true"].ep{color:var(--c-ep)} .seg button[aria-pressed="true"].dt{color:var(--c-fixes)}
 /* Patch 6 : fond du choix qui glisse d'un bouton à l'autre (main.js, segSlide) ; pendant le glissement, le bouton
    choisi n'a pas son propre fond, et il le reprend sans fondu à l'arrivée. */
 .seg{position:relative}

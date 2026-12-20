@@ -249,6 +249,8 @@
             <dl class="cascade" id="legend"></dl>
           </article>
           <article class="card ep-card ep-only" id="ep-card"></article>
+          <!-- Patch 10 : dettes en cours (rempli par renderDetteCard) -->
+          <article class="card dt-card" id="dt-card" hidden></article>
         </div>
         </div>
         <div class="col col-c">
@@ -537,6 +539,7 @@
       <button type="button" data-type="depense">Dépense</button>
       <button type="button" data-type="revenu" class="rev">Revenu</button>
       <button type="button" data-type="epargne" class="ep">Épargne</button>
+      <button type="button" data-type="dette" class="dt">Dette</button>
     </div>
     <div class="seg seg3 ep-op" id="op-seg" hidden>
       <button type="button" data-op="depot">J'ai mis de côté</button>
@@ -571,6 +574,14 @@
         <button type="button" data-f="annee">Année</button>
       </div>
     </div>
+    <!-- Patch 10 : dette, « Je connais » la mensualité (la durée se calcule) ou la durée (la mensualité se calcule). -->
+    <div class="field" id="f-know-field" hidden>
+      <span class="field-label" id="f-know-label">Je connais</span>
+      <div class="seg" id="know-seg" role="group" aria-labelledby="f-know-label"><button type="button" data-k="mens">La mensualité</button><button type="button" data-k="duree">La durée</button></div>
+    </div>
+    <label class="field" id="f-mens-field" hidden><span id="f-mens-label">Mensualité</span>
+      <div class="amount-wrap small"><input id="f-mens" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Mensualité en euros"><span id="f-mens-unit">€</span></div>
+    </label>
     <div class="field" id="f-when-field">
       <span class="field-label" id="f-when-label">Date</span>
       <button type="button" class="input pick" id="f-when" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="f-when-label f-when-txt"><span id="f-when-txt"></span><svg class="i"><use href="#i-mois"/></svg></button>

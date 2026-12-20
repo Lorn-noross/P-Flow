@@ -9,6 +9,7 @@ import {
 import {
   collection, doc, query, where, onSnapshot, setDoc, addDoc, deleteDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
+import { DETTE_MAX, detteOk, versementOk, mensAt, mensPour, echeancier, payeAu, resteAu } from './dettes.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
@@ -427,9 +428,11 @@ const S = {
   urssafPay: [],
   // Patch 6 : fixes chaque semaine (`hebdo`) et catégories corrigées à la main (`categories/{libellé nettoyé}`).
   hebdo: [], categories: [], dataVersion: 1,
+  // Patch 10 : dettes (`dettes`) et remboursements en plus (`dettes-versements`), rangés à part (calcul : dettes.js).
+  dettes: [], dettesVers: [],
   settings: null, settingsExists: false, readOnly: false,
-  loaded: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false },
-  pend: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false },
+  loaded: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false },
+  pend: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false },
   showFixed: lsGet('pf-showFixed') === '1', grouped: lsGet('pf-groupe') === '1', openGroups: new Set(),
   showEnded: false, colorOpen: null, ucOpen: false, simOpen: false, bubble: null, info: null,
   showFixedRev: lsGet('pf-showFixedRev') === '1',
@@ -560,10 +563,19 @@ const firstWday = (m, wday, from) => hebDates({ type: 'depense', amount: 1, wday
 // demandait plus de 1 500 fois). Vidés à chaque rendu, à chaque arrivée de données et à la fin de la tâche en cours :
 // jamais un résultat d'avant un changement. Les appelants ne modifient pas ces objets (yearData y ajoute seulement
 // `fut` / `now`, toujours les mêmes).
-const CALC = { items: new Map(), data: new Map(), queued: false };
-function calcReset() { CALC.items.clear(); CALC.data.clear(); }
+const CALC = { items: new Map(), data: new Map(), dettes: null, queued: false };
+function calcReset() { CALC.items.clear(); CALC.data.clear(); CALC.dettes = null; }
 const afterTask = window.queueMicrotask ? f => queueMicrotask(f) : f => Promise.resolve().then(f); // vieux WebView (< 71)
 function calcKeep() { if (!CALC.queued) { CALC.queued = true; afterTask(() => { CALC.queued = false; calcReset(); }); } }
+// Patch 10 : chaque dette valable avec son échéancier ([{ d, e, byM }], e = voir dettes.js ; byM = mensualité par mois).
+function dettes() {
+  if (CALC.dettes) return CALC.dettes;
+  CALC.dettes = S.dettes.filter(detteOk).map(d => { const e = echeancier(d, S.dettesVers); return { d, e, byM: new Map(e.lignes.map(l => [l.m, l])) }; });
+  calcKeep();
+  return CALC.dettes;
+}
+// Date jusqu'à laquelle on compte ce qui est payé : aujourd'hui pour le mois en cours, sinon la fin du mois m.
+const detteRef = m => (m === CUR ? TODAY : m + '-' + pad(dimOf(m)));
 function monthItems(m) {
   const c = CALC.items.get(m); if (c) return c;
   const r = monthItems0(m); CALC.items.set(m, r); calcKeep(); return r;
@@ -575,7 +587,14 @@ function monthItems0(m) {
   // Un fixe hebdo compte autant de fois que son jour tombe dans le mois (4 ou 5) : amount = total du mois, unit = une fois.
   const hebs = [];
   for (const h of S.hebdo) { const ds = hebDates(h, m); if (ds.length) hebs.push(Object.assign({ kind: 'heb' }, h, { unit: r2(h.amount), n: ds.length, dates: ds, amount: r2(Number(h.amount) * ds.length) })); }
-  return { ents, recs, pers, hebs, items: ents.concat(recs, pers, hebs) };
+  // Patch 10 : la mensualité d'une dette compte comme une charge fixe ; un remboursement en plus, comme une dépense à sa date.
+  const dets = [], detv = [];
+  for (const { d, e, byM } of dettes()) {
+    const l = byM.get(m), o = { id: d.id, type: 'depense', label: d.label, urssaf: false };
+    if (l) dets.push(Object.assign({ kind: 'det', freq: 'mois' }, o, { date: l.date, amount: l.amount, createdAt: d.createdAt }));
+    for (const v of e.vers) if (v.date.slice(0, 7) === m) detv.push(Object.assign({ kind: 'detv', vid: v.id }, o, { date: v.date, amount: v.amount, createdAt: v.createdAt }));
+  }
+  return { ents, recs, pers, hebs, dets, detv, items: ents.concat(recs, pers, hebs, dets, detv) };
 }
 // Chiffre d'affaires soumis à l'URSSAF du mois m.
 function baseOf(m) {
@@ -616,7 +635,7 @@ function monthData(m) {
 }
 function monthData0(m) {
   const y = pYM(m).y;
-  const { ents, recs, pers, hebs, items } = monthItems(m);
+  const { ents, recs, pers, hebs, dets, detv, items } = monthItems(m);
   const rate = rateTot(y), vl = vlFor(y);
   let brut = 0, base = 0, dep = 0;
   for (const it of items) {
@@ -637,7 +656,7 @@ function monthData0(m) {
   for (const p of autos) epIn += Number(p.amount) || 0;
   epIn = r2(epIn); epOut = r2(epOut);
   const ep = r2(epIn - epOut);
-  return { m, items, ents, recs, pers, hebs, eps, autos, rate, vl, brut, base, urssaf, urssafEst, urssafReel: reel != null, net, dep, epIn, epOut, ep, reste: r2(net - dep - ep) };
+  return { m, items, ents, recs, pers, hebs, dets, detv, eps, autos, rate, vl, brut, base, urssaf, urssafEst, urssafReel: reel != null, net, dep, epIn, epOut, ep, reste: r2(net - dep - ep) };
 }
 // Comptes d'épargne : solde = dernier « J'ai actuellement » + dépôts − retraits notés depuis (versements automatiques compris).
 // upTo (AAAA-MM) : solde à la fin de ce mois (par défaut le mois en cours).
@@ -881,14 +900,14 @@ function stopData() {
   S.unsubs = [];
   if (S.unsubEntries) { try { S.unsubEntries(); } catch (e) { /* ignoré */ } }
   toastUndoFn = null; // « Annuler » ne doit jamais écrire dans un autre compte
-  S.unsubEntries = null; S.entriesYear = null; S.entriesFrom = null; S.entriesWant = null; S.entries = []; S.recurring = []; S.periodiques = []; S.epargne = []; S.demandes = []; S.jours = []; S.soldes = []; S.pointages = []; S.urssafPay = []; S.hebdo = []; S.categories = []; S.dataVersion = 1;
+  S.unsubEntries = null; S.entriesYear = null; S.entriesFrom = null; S.entriesWant = null; S.entries = []; S.recurring = []; S.periodiques = []; S.epargne = []; S.demandes = []; S.jours = []; S.soldes = []; S.pointages = []; S.urssafPay = []; S.hebdo = []; S.categories = []; S.dettes = []; S.dettesVers = []; S.dataVersion = 1;
   DRAFT = null; draftUi(); tutoEnd(true);
   S.settings = null; S.allow = []; S.sub = null; S.justOnboarded = false; S.bubble = null;
   S.readOnly = false; S.settingsServer = false; S.settingsSig = null; $('#outdated').hidden = true; applyColors();
   // Le message « Supprimé · Annuler » d'un compte ne reste pas affiché après la déconnexion (patch 4).
   clearTimeout(toastT); $('#toast').hidden = true;
   resetBackupState();
-  S.loaded = { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false };
+  S.loaded = { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false };
   S.ready = false;
 }
 function startData() {
@@ -941,6 +960,9 @@ function startData() {
   // Patch 6 : fixes chaque semaine et catégories corrigées (couvertes par la règle users/{uid}/…).
   sub('hebdo', 'hebdo');
   sub('categories', 'categories');
+  // Patch 10 : dettes et remboursements en plus (couverts par la règle users/{uid}/…), ignorés par les versions d'avant.
+  sub('dettes', 'dettes');
+  sub('dettes-versements', 'dettesVers');
   if (S.isAdmin) {
     S.unsubs.push(onSnapshot(collection(db, 'allowlist'), snap => {
       S.allow = snap.docs.map(d => d.id).sort(); renderAllow();
@@ -1731,17 +1753,21 @@ function catFor(label) {
   const k = catKey(label), c = k && catMap.get(k);
   return c && (c !== 'pro' || isPro()) ? c : guessCat(label);
 }
-const catOf = it => (it && it.type !== 'revenu' && it.label ? catFor(it.label) : null);
+// Patch 10 : une dette va dans « Banque et crédits » (« Crédit voiture » n'est pas du transport), sauf correction notée pour ce libellé.
+const catDette = label => { catFor(label); const k = catKey(label), c = k && catMap.get(k); return c && (c !== 'pro' || isPro()) ? c : 'banque'; };
+const isDette = it => it.kind === 'det' || it.kind === 'detv';
+const catOf = it => (it && it.type !== 'revenu' && it.label ? (isDette(it) ? catDette(it.label) : catFor(it.label)) : null);
 const catOptions = () => CATS.filter(([k]) => k !== 'pro' || isPro()).map(([v, label]) => ({ v, label }));
 
 /* ----- lignes d'opérations ----- */
-const ROW_ACT = { entry: 'edit-entry', rec: 'edit-rec', per: 'edit-per', ep: 'edit-ep', auto: 'edit-per', heb: 'edit-heb' };
+const ROW_ACT = { entry: 'edit-entry', rec: 'edit-rec', per: 'edit-per', ep: 'edit-ep', auto: 'edit-per', heb: 'edit-heb', det: 'dette-open', detv: 'dette-open' };
 const OP_LABEL = { depot: 'mis de côté', retrait: 'repris', solde: 'solde' }; // patch 5 (point 18) : un seul mot « Solde »
 function rowHtml(it, rate, extraCls) {
   const isEp = it.kind === 'ep' || it.kind === 'auto';
   const isRev = !isEp && it.type === 'revenu';
   const meta = [];
-  if (it.kind === 'entry' || it.kind === 'ep') meta.push(dLabel(it.date));
+  if (it.kind === 'entry' || it.kind === 'ep' || it.kind === 'detv') meta.push(dLabel(it.date));
+  if (it.kind === 'detv') meta.push('payé en plus');
   if (it.kind === 'per') meta.push(FREQ_LABEL[it.freq]);
   if (it.kind === 'heb') meta.push('chaque ' + WDAYS[it.wday - 1] + (it.n > 1 ? ' · ' + it.n + ' fois' : ''));
   if (it.kind === 'ep') meta.push(OP_LABEL[it.op] || '');
@@ -1750,8 +1776,8 @@ function rowHtml(it, rate, extraCls) {
   // Patch 5 (point 10) : plus d'étiquette « fixe » dans les groupes « Charges fixes » / « Revenus fixes » (le titre le
   // dit), mais le jour où il passe ; ailleurs (bulle du jour du calendrier) l'étiquette reste.
   const inGroup = extraCls === 'in-fixed';
-  if (inGroup && (it.kind === 'rec' || it.kind === 'per')) { const j = jourOf(it.id) || 1; meta.unshift('le ' + (j === 1 ? '1er' : j)); }
-  const isFix = it.kind === 'rec' || it.kind === 'per' || it.kind === 'heb';
+  if (inGroup && (it.kind === 'rec' || it.kind === 'per' || it.kind === 'det')) { const j = it.kind === 'det' ? +it.date.slice(8, 10) : jourOf(it.id) || 1; meta.unshift('le ' + (j === 1 ? '1er' : j)); }
+  const isFix = it.kind === 'rec' || it.kind === 'per' || it.kind === 'heb' || it.kind === 'det';
   const tag = isFix && !inGroup ? '<span class="tag">fixe</span>' : '';
   // Patch 6 : catégorie de la dépense (devinée d'après le libellé, ou corrigée), en petit sous le libellé.
   const cat = !isEp && !isRev ? catOf(it) : null;
@@ -1762,8 +1788,8 @@ function rowHtml(it, rate, extraCls) {
   // Patch 5 (points 11 et 14) : chaque type garde sa couleur partout (icône et montant) ; un revenu fixe a la
   // couleur des revenus, l'orange des Fixes ne sert qu'aux charges fixes ; le vert ne sert plus qu'au Reste.
   const fixe = !isRev && isFix;
-  const icCls = isEp ? 'ep' : isRev ? (isPro() && !it.urssaf ? 'aut' : 'in') : fixe ? 'fix' : 'out';
-  const ic = '<span class="row-ico ' + icCls + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : 'out') + '</span>';
+  const icCls = isEp ? 'ep' : isRev ? (isPro() && !it.urssaf ? 'aut' : 'in') : isDette(it) ? 'dt' : fixe ? 'fix' : 'out';
+  const ic = '<span class="row-ico ' + icCls + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : isDette(it) ? 'calc' : 'out') + '</span>';
   return '<button class="row' + (extraCls ? ' ' + extraCls : '') + '" data-act="' + ROW_ACT[it.kind] + '" data-id="' + esc(it.id) + '">' + ic +
     '<span class="row-main"><span class="row-label">' + esc(it.label) + tag + '</span>' +
     (meta.length || cat ? '<span class="row-meta">' + (cat ? '<span class="cat">' + esc(CAT_LABEL[cat]) + '</span>' + (meta.length ? ' · ' : '') : '') + esc(meta.filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
@@ -1792,7 +1818,7 @@ function depUntil(d, day) {
   let t = 0;
   for (const it of d.items) {
     if (it.type === 'revenu') continue;
-    if (it.kind === 'entry' && +String(it.date || '').slice(8, 10) > day) continue;
+    if ((it.kind === 'entry' || it.kind === 'detv') && +String(it.date || '').slice(8, 10) > day) continue;
     t += Number(it.amount) || 0;
   }
   return r2(t);
@@ -1945,7 +1971,7 @@ function cascadeHtml(d, ok, pro, on) {
     R('=', 's-net', 'Revenus nets', d.net, bar('s-net', 0, d.net), 'net', 'sub');
   } else R('', 's-net', 'Revenus', d.brut, bar('s-net', 0, d.brut), 'net');
   // Patch 3 : la ligne dit la part des fixes (la liste dessous ne montre que les dépenses ponctuelles).
-  const fixDep = sumOf(d.recs.concat(d.pers).filter(i => i.type !== 'revenu'));
+  const fixDep = sumOf(d.recs.concat(d.pers, d.dets).filter(i => i.type !== 'revenu'));
   // Patch 5 : la comparaison avec le mois d'avant (avant sous le gros chiffre) passe sous cette ligne.
   const cmp = ok ? cmpPart(d, d.m) : '';
   R(MINUS, 's-dep', 'Dépenses', d.dep, bar('s-dep', apresDep, d.net), 'dep', '', fixDep > 0 ? 'dont ' + eur(fixDep) + ' de fixes' : '', cmp ? '<small class="cmp">' + cmp + '</small>' : '');
@@ -2003,6 +2029,7 @@ function renderMois() {
   if (pro) { renderUrssaf(m, ok); renderUrsAsk(ok); } else $('#urs-ask').hidden = true;
   renderFinCard(m, d, useCompte && m === CUR ? anyView : null, ok);
   if (on) renderEpCard(d, ok);
+  renderDetteCard(m, ok);
   refreshMonthCal();
 
   const lists = $('#lists');
@@ -2011,8 +2038,8 @@ function renderMois() {
   // montrent que ce qui a été noté à la main (« ponctuels »).
   const revs = d.ents.filter(i => i.type === 'revenu').sort(byDate);
   const revR = d.recs.concat(d.pers, d.hebs).filter(i => i.type === 'revenu').sort((a, b) => b.amount - a.amount);
-  const depE = d.ents.filter(i => i.type !== 'revenu').sort(byDate);
-  const depR = d.recs.concat(d.pers, d.hebs).filter(i => i.type !== 'revenu').sort((a, b) => b.amount - a.amount);
+  const depE = d.ents.filter(i => i.type !== 'revenu').concat(d.detv).sort(byDate);
+  const depR = d.recs.concat(d.pers, d.hebs, d.dets).filter(i => i.type !== 'revenu').sort((a, b) => b.amount - a.amount);
   const epI = d.eps.concat(d.autos).sort(byDate);
   let h = '';
   h += '<section class="group"><div class="group-head"><h3>Revenus ponctuels</h3><span class="sum">' + (revs.length ? '+' + eur(sumOf(revs)) : '') + '</span></div>' +
@@ -2087,6 +2114,105 @@ function renderEpCard(d, ok) {
     (cs.length ? '<div>' + cs.map(c => '<button class="row" data-act="compte-open" data-k="' + esc(c.key) + '"><span class="row-ico ep">' + ico('epargne') + '</span><span class="row-main"><span class="row-label">' + esc(c.label) + '</span>' +
       (c.autos.length ? '<span class="row-meta">' + esc(c.autos.map(p => eur(p.amount) + ' ' + FREQ_LABEL[p.freq]).join(' · ')) + '</span>' : '') + '</span><span class="row-amt">' + eur(c.solde) + '</span></button>').join('') + '</div>'
       : '<p class="empty">Aucun compte pour l\'instant : touche <b>Épargne</b> pour noter ce que tu as ou ce que tu mets de côté.</p>');
+}
+
+/* ----- carte « Dettes » (patch 10) ----- */
+const eurC = n => (Number.isInteger(r2(n)) ? eur0(n) : eur(n)); // « 150 € », « 149,90 € »
+const pctPaye = (d, e, ref) => (d.soldee && ref >= d.soldee ? 100 : Math.min(100, Math.floor(payeAu(e, ref) / d.total * 100 + 1e-9)));
+let dtShown = null; // mois pour lequel la carte était déjà affichée
+// Une ligne par dette pas encore soldée à la fin du mois affiché (aujourd'hui pour le mois en cours), et celle qui se
+// termine ce mois-là. Les autres restent dans Fixes → Terminés.
+function renderDetteCard(m, ok) {
+  const el = $('#dt-card'), ref = detteRef(m);
+  const rows = !ok ? [] : dettes().map(x => Object.assign({ r: resteAu(x.d, x.e, ref) }, x))
+    .filter(({ d, e, r }) => (r > 0 ? m >= CUR || d.start <= m : !!e.fin && e.fin.slice(0, 7) === m)).sort((a, b) => b.r - a.r || a.d.label.localeCompare(b.d.label));
+  const was = !el.hidden && dtShown === m;
+  el.hidden = !rows.length;
+  if (el.hidden) { dtShown = ok ? m : dtShown; return; }
+  const when = epWhen(m);
+  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Dettes' + (when ? ' <span class="ep-when">' + esc(when) + '</span>' : '') + '</h3>' + infoBtn('dt-card', 'Dettes') + '</span><span class="ep-total">' + eur(rows.reduce((a, x) => a + x.r, 0)) + '</span></div>' +
+    infoBubble('dt-card', 'Ce qu\'il te reste à rembourser' + (m === CUR ? ' aujourd\'hui' : ' à la fin du mois') + '. Les mensualités sont déjà dans tes charges fixes.') +
+    '<div>' + rows.map(({ d, e, r }) => '<div class="dt-item"><button class="row" data-act="dette-open" data-id="' + esc(d.id) + '"><span class="row-ico dt">' + ico('calc') + '</span><span class="row-main"><span class="row-label">' + esc(d.label) + '</span>' +
+      '<span class="row-meta">' + esc(r > 0 ? eurC(mensAt(d, m)) + '/mois' + (e.fin ? ' · fin ' + mLabel(e.fin.slice(0, 7)) : '') : 'soldée le ' + dShort(e.fin)) + '</span></span>' +
+      '<span class="row-amt">' + eur(r) + '<small>sur ' + esc(eurC(d.total)) + '</small></span></button><div class="bar"><i style="width:' + pctPaye(d, e, ref) + '%"></i></div></div>').join('') + '</div>';
+  if (!was && dtShown === m) riseIn(el); // première dette : la carte apparaît comme les autres
+  dtShown = m;
+}
+// Détail d'une dette, au même mois que la carte touchée.
+function openDette(id) {
+  const x = dettes().find(y => y.d.id === id); if (!x) return;
+  const { d, e } = x, m = S.view === 'mois' ? S.month : CUR, ref = detteRef(m), r = resteAu(d, e, ref), paid = payeAu(e, ref), pct = pctPaye(d, e, ref);
+  const left = e.lignes.filter(l => l.date > ref).length, when = epWhen(m), j = d.jour || 1, edit = !S.readOnly;
+  const line = (a, b) => '<div class="meta-line"><span>' + esc(a) + '</span><b>' + esc(b) + '</b></div>';
+  const btn = (act, txt, cls) => '<div><button type="button" class="btn ' + cls + ' block" data-act="' + act + '" data-id="' + esc(d.id) + '">' + txt + '</button></div>';
+  const vers = S.dettesVers.filter(v => versementOk(v) && v.dette === d.id).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+  openPanel(d.label, '<div class="dt-top"><p class="eyebrow">' + esc(r > 0 ? 'Reste à payer' + (when ? ' ' + when : '') : 'Soldée' + (e.fin ? ' le ' + dShort(e.fin) + ' ' + e.fin.slice(0, 4) : '')) + '</p><p class="big">' + esc(eurC(r)) + '</p>' +
+    '<div class="bar dt-bar"><i style="width:' + pct + '%"></i></div>' + line(eurC(paid) + ' payés sur ' + eurC(d.total), pct + ' %') + '</div>' +
+    (r > 0 ? line('Mensualité', eurC(mensAt(d, m)) + ', le ' + (j === 1 ? '1er' : j) + ' du mois') + (e.fin ? line('Fini en', mLabel(e.fin.slice(0, 7)) + (left ? ' (' + left + ' mois)' : '')) : '') +
+      '<p class="hint">La mensualité est déjà comptée dans tes fixes.</p>' : '') +
+    (vers.length ? '<h3>Remboursements en plus</h3><div>' + vers.map(v => '<button class="row" data-act="dv-open" data-id="' + esc(d.id) + '" data-v="' + esc(v.id) + '"' + (edit ? '' : ' disabled') + '><span class="row-ico dt">' + ico('calc') + '</span><span class="row-main"><span class="row-label">' + esc(dShort(v.date) + ' ' + v.date.slice(0, 4)) + '</span></span><span class="row-amt">' + eur(v.montant) + '</span></button>').join('') + '</div>' : '') +
+    (edit ? (r > 0 ? btn('dv-open', 'Rembourser en plus', 'primary') : '') + btn('edit-dette', 'Modifier', 'ghost') + (d.soldee ? btn('dette-reprend', 'Reprendre', 'ghost') : r > 0 ? btn('dette-done', 'C\'est soldé', 'ghost') : '') : ''));
+}
+/* Remboursement en plus : `dettes-versements/{id}`, même fenêtre que « Mon compte en banque ». */
+const DV = { id: null, vid: null, date: TODAY, armed: false };
+// Ce qu'il reste à payer à la date `date` (avant la mensualité de ce jour-là), sans le remboursement qu'on modifie.
+function resteLe(d, date, vid) {
+  const e = echeancier(d, S.dettesVers.filter(v => v.id !== vid));
+  return r2(d.total - e.lignes.reduce((a, l) => a + (l.date < date ? l.amount : 0), 0) - e.vers.reduce((a, v) => a + v.amount, 0));
+}
+function openVers(id, vid) {
+  if (blocked()) return;
+  const x = dettes().find(y => y.d.id === id); if (!x) return;
+  const v = vid ? S.dettesVers.find(y => y.id === vid) : null;
+  Object.assign(DV, { id, vid: v ? v.id : null, date: v ? v.date : TODAY, armed: false });
+  openPanel(v ? 'Remboursement en plus' : 'Rembourser en plus', '<p class="hint">' + esc(x.d.label) + ' finira plus tôt, avec la même mensualité.</p>' +
+    '<div class="field"><span class="field-label">Montant</span><div class="amount-wrap small"><input id="dv-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Montant remboursé en plus, en euros" value="' + (v ? esc(amountStr(v.montant)) : '') + '"><span>€</span></div></div>' +
+    '<div class="field"><span class="field-label">Le</span><button type="button" class="input pick" data-act="dv-date" aria-haspopup="dialog" aria-expanded="false"><span id="dv-date-txt">' + esc(dayTxt(DV.date)) + '</span>' + ico('mois') + '</button></div>' +
+    '<p class="error" id="dv-error" role="alert"></p>' +
+    '<div><button type="button" class="btn primary block" data-act="dv-save">Enregistrer</button></div>' +
+    (v ? '<div><button type="button" class="btn ghost block" data-act="dv-del">Retirer ce remboursement</button></div>' : ''));
+  setTimeout(() => { const a = $('#dv-amount'); if (a) a.focus({ preventScroll: true }); }, 320);
+}
+function saveVers() {
+  if (blocked()) return;
+  const x = dettes().find(y => y.d.id === DV.id); if (!x) { closePanel(); return; }
+  const a = parseAmount($('#dv-amount').value), err = t => { $('#dv-error').textContent = t; };
+  if (!(a > 0)) return err('Indique le montant, par exemple 500.');
+  const max = resteLe(x.d, DV.date, DV.vid);
+  if (r2(a) > max) return err(max > 0 ? 'Il ne reste que ' + eurC(max) + ' à payer.' : 'Il ne reste rien à payer à cette date.');
+  addVers(x.d, r2(a), DV.date, DV.vid);
+  closePanel();
+}
+function addVers(d, montant, date, vid) {
+  const old = vid ? S.dettesVers.find(v => v.id === vid) : null, ref = old ? doc(ucol('dettes-versements'), vid) : doc(ucol('dettes-versements'));
+  // Repartir du document lu : un champ ajouté par une version plus récente n'est jamais effacé.
+  write(setDoc(ref, Object.assign(old ? plain(old) : { createdAt: Date.now() }, { dette: d.id, montant, date })), old ? 'Modifié' : 'Remboursement noté');
+  if (!old || old.date !== date) askPassed({ id: ref.id, kind: 'entry', type: 'depense', label: d.label, amount: montant, date, createdAt: Date.now() });
+}
+function delVers(t) {
+  if (blocked()) return;
+  if (!DV.armed) { DV.armed = true; t.classList.add('armed'); t.textContent = 'Confirmer : retirer ce remboursement'; return; }
+  const old = S.dettesVers.find(v => v.id === DV.vid);
+  closePanel(); if (!old) return;
+  write(deleteDoc(doc(ucol('dettes-versements'), old.id)));
+  toastUndo('Remboursement retiré', () => { if (!blocked()) write(setDoc(doc(ucol('dettes-versements'), old.id), plain(old)), 'Remis comme avant'); });
+}
+// « C'est soldé » : le reste vient d'être payé (compté aujourd'hui), ou il ne faut plus compter cette dette. Rien n'est effacé.
+function detteDone(id) {
+  if (blocked()) return;
+  const x = dettes().find(y => y.d.id === id); if (!x) return;
+  openPanel('C\'est soldé ?', '<p>Il restait <b>' + esc(eurC(resteAu(x.d, x.e, TODAY))) + '</b> à payer pour ' + esc(x.d.label) + '.</p>' +
+    '<div class="btn-row"><button type="button" class="btn primary" data-act="dette-close" data-id="' + esc(id) + '" data-v="1">Je viens de les payer</button><button type="button" class="btn ghost" data-act="dette-close" data-id="' + esc(id) + '" data-v="0">Ne plus compter</button></div>' +
+    '<p class="hint">« Je viens de les payer » : compté dans tes dépenses d\'aujourd\'hui.</p>');
+}
+function detteClose(id, paid) {
+  if (blocked()) return;
+  const x = dettes().find(y => y.d.id === id); closePanel(); if (!x) return;
+  const r = resteAu(x.d, x.e, TODAY);
+  if (paid && r > 0) { addVers(x.d, r, TODAY, null); return; }
+  const set = v => setDoc(doc(ucol('dettes'), id), { soldee: v }, { merge: true });
+  write(set(TODAY));
+  toastUndo('Dette close', () => { if (!blocked()) write(set(null), 'Remis comme avant'); });
 }
 
 /* ----- « URSSAF payée ? » (patch 4) ----- */
@@ -2309,6 +2435,8 @@ function soldeMoves(L, T) {
   const put = (d, v) => { if (d > D0 && d <= T && v) ev[d] = r2((ev[d] || 0) + v); };
   const op = (id, date, v) => { if (date > D0) put(date, v); else { const p = pointageOf(id); if (p && p.passee === false) put(late, v); } };
   for (const e of S.entries) if (DATE_RE.test(e.date || '')) op(e.id, e.date, (e.type === 'revenu' ? 1 : -1) * (Number(e.amount) || 0));
+  // Patch 10 : mensualités des dettes à leur date (après le solde) ; remboursements en plus comme les opérations.
+  for (const { e } of dettes()) { for (const l of e.lignes) put(l.date, -l.amount); for (const v of e.vers) op(v.id, v.date, -v.amount); }
   const on = epOn();
   if (on) for (const e of S.epargne) if ((e.op === 'depot' || e.op === 'retrait') && DATE_RE.test(e.date || '')) op(e.id, e.date, (e.op === 'retrait' ? 1 : -1) * (Number(e.amount) || 0));
   const seen = new Set(), from = soldeFrom(D0.slice(0, 7));
@@ -2433,6 +2561,7 @@ function dayItems(m) {
   const revDot = it => (isPro() && !it.urssaf ? 'aut' : 'in');
   for (const e of d.ents) add(+String(e.date).slice(8, 10), Object.assign({ dot: e.type === 'revenu' ? revDot(e) : 'out' }, e));
   for (const f of d.recs.concat(d.pers)) add(+fixeDate(f, m).slice(8, 10), Object.assign({ dot: f.type === 'revenu' ? revDot(f) : 'fix' }, f));
+  for (const t of d.dets.concat(d.detv)) add(+t.date.slice(8, 10), Object.assign({ dot: t.kind === 'det' ? 'fix' : 'out' }, t));
   for (const h of d.hebs) for (const x of h.dates) add(+x.slice(8, 10), Object.assign({ dot: h.type === 'revenu' ? revDot(h) : 'fix' }, h, { amount: h.unit, n: 0 }));
   for (const e of d.eps) add(+String(e.date).slice(8, 10), Object.assign({ dot: 'ep' }, e));
   for (const a of d.autos) add(+fixeDate(a, m).slice(8, 10), Object.assign({ dot: 'ep' }, a));
@@ -2521,7 +2650,7 @@ function openYearPick(anchor, o) {
   const cy = NOW.getFullYear();
   let lo = Math.min(cy - 4, cur);
   const yearOf = v => { const n = parseInt(String(v || '').slice(0, 4), 10); return n > 1999 && n < 2100 ? n : null; };
-  for (const v of [].concat(S.recurring.map(r => r.start), S.periodiques.map(p => p.start), S.epargne.map(e => e.date), S.soldes.map(x => x.date), Object.keys((S.settings && S.settings.taux) || {}))) {
+  for (const v of [].concat(S.recurring.map(r => r.start), S.periodiques.map(p => p.start), S.epargne.map(e => e.date), S.soldes.map(x => x.date), S.dettes.map(x => x.start), Object.keys((S.settings && S.settings.taux) || {}))) {
     const y = yearOf(v); if (y && y < lo) lo = y;
   }
   const hi = Math.max(cy + 1, cur), ys = [];
@@ -2546,7 +2675,9 @@ function renderFixes() {
   const pers = S.periodiques.filter(p => PER_TYPES.includes(p.type) && perStep(p) && (p.type !== 'epargne' || on)).map(p => Object.assign({ kind: 'per' }, p));
   // Patch 6 : fixes hebdo (start = mois du premier passage pour les filtres, startDate = sa date).
   const hebs = S.hebdo.filter(hebOk).map(h => Object.assign({ kind: 'heb', freq: 'semaine' }, h, { start: h.start.slice(0, 7), startDate: h.start }));
-  const all = recs.concat(pers, hebs);
+  // Patch 10 : mensualités des dettes (du premier au dernier mois payé), à modifier depuis le détail de la dette.
+  const dets = dettes().filter(x => x.e.lignes.length).map(({ d, e }) => { const a = e.lignes[0].m, z = e.lignes[e.lignes.length - 1].m; return { kind: 'det', freq: 'mois', id: d.id, type: 'depense', label: d.label, start: a, end: z, jour: d.jour || 1, amount: mensAt(d, CUR < a ? a : CUR > z ? z : CUR) }; });
+  const all = recs.concat(pers, hebs, dets);
   const act = all.filter(active), up = all.filter(r => r.start > CUR && !(r.end && r.end < r.start)), ended = all.filter(r => r.end && r.end < CUR && r.end >= r.start);
   const rev = act.filter(r => r.type === 'revenu'), epx = act.filter(r => r.kind === 'per' && r.type === 'epargne');
   const dep = act.filter(r => r.type !== 'revenu' && !(r.kind === 'per' && r.type === 'epargne'));
@@ -2572,7 +2703,7 @@ function renderFixes() {
     // Patch 4 : « à partir d'août » (élision), comme partout ailleurs.
     // Patch 5 (point 21) : plus de « chaque mois » (le « /mois » le dit) ni de « depuis… » pour un fixe déjà en cours ;
     // le jour où il passe, la fin et la prochaine échéance restent.
-    const j = jourOf(r.id) || 1;
+    const j = r.kind === 'det' ? r.jour : jourOf(r.id) || 1;
     const meta = [r.kind === 'heb' ? 'chaque ' + WDAYS[r.wday - 1] : 'le ' + (j === 1 ? '1er' : j)];
     if (r.kind === 'heb' && r.startDate > TODAY) meta.push('dès le ' + dShort(r.startDate));
     else if (r.start > CUR) meta.push('à partir ' + deMS(r.start));
@@ -2581,8 +2712,8 @@ function renderFixes() {
     if (isRev && pro) meta.push(r.urssaf ? 'soumis URSSAF' : 'sans URSSAF');
     const cat = !isRev && !isEp ? catOf(r) : null;
     // Patch 4 : charges fixes dans la couleur des Fixes, revenus et épargne dans les leurs.
-    const ic = '<span class="row-ico ' + (isEp ? 'ep' : isRev ? (pro && !r.urssaf ? 'aut' : 'in') : 'fix') + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : 'out') + '</span>';
-    return '<button class="row" data-act="' + (r.kind === 'rec' ? 'edit-rec' : r.kind === 'heb' ? 'edit-heb' : 'edit-per') + '" data-id="' + esc(r.id) + '">' + ic + '<span class="row-main"><span class="row-label">' + esc(r.label) + '</span><span class="row-meta">' + (cat ? '<span class="cat">' + esc(CAT_LABEL[cat]) + '</span> · ' : '') + esc(meta.join(' · ')) + '</span></span>' +
+    const ic = '<span class="row-ico ' + (isEp ? 'ep' : isRev ? (pro && !r.urssaf ? 'aut' : 'in') : r.kind === 'det' ? 'dt' : 'fix') + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : r.kind === 'det' ? 'calc' : 'out') + '</span>';
+    return '<button class="row" data-act="' + ROW_ACT[r.kind] + '" data-id="' + esc(r.id) + '">' + ic + '<span class="row-main"><span class="row-label">' + esc(r.label) + '</span><span class="row-meta">' + (cat ? '<span class="cat">' + esc(CAT_LABEL[cat]) + '</span> · ' : '') + esc(meta.join(' · ')) + '</span></span>' +
       '<span class="row-amt' + (isEp ? ' ep' : isRev ? (pro && !r.urssaf ? ' aut' : ' in') : '') + '">' + (isRev ? '+' : MINUS) + eur(r.amount) + '<small>' + FREQ_UNIT[r.freq] + '</small></span></button>';
   };
   const sortA = arr => arr.slice().sort((a, b) => perMonth(b) - perMonth(a));
@@ -2609,7 +2740,7 @@ function yearData(y) {
   const map = new Map();
   for (const d of counted) for (const it of d.items) if (it.type !== 'revenu') {
     const k = norm(it.label); const c = map.get(k) || { k, label: it.label, total: 0, rec: false, items: [] };
-    c.total += Number(it.amount) || 0; if (it.kind !== 'entry') c.rec = true; c.items.push(Object.assign({ m: d.m }, it)); map.set(k, c);
+    c.total += Number(it.amount) || 0; if (it.kind !== 'entry' && it.kind !== 'detv') c.rec = true; if (isDette(it)) c.dt = true; c.items.push(Object.assign({ m: d.m }, it)); map.set(k, c);
   }
   return { months, counted, n, T, avg: n ? r2(T.reste / n) : 0, avgDep: n ? r2(T.dep / n) : 0, top: Array.from(map.values()).sort((a, b) => b.total - a.total) };
 }
@@ -2741,7 +2872,7 @@ function renderAnneeBottom(yd, ok, pro, on) {
 // Patch 6 : dépenses de l'année par catégorie (libellés regroupés), plus l'URSSAF pour un auto-entrepreneur.
 function yearCats(yd, pro) {
   const m = new Map();
-  for (const c of yd.top) { const k = catFor(c.label); const g = m.get(k) || { k, total: 0, labels: [], urssaf: 0 }; g.total += c.total; g.labels.push(c); m.set(k, g); }
+  for (const c of yd.top) { const k = c.dt ? catDette(c.label) : catFor(c.label); const g = m.get(k) || { k, total: 0, labels: [], urssaf: 0 }; g.total += c.total; g.labels.push(c); m.set(k, g); }
   if (pro && yd.T.urssaf > 0) { const g = m.get('impots') || { k: 'impots', total: 0, labels: [], urssaf: 0 }; g.total += yd.T.urssaf; g.urssaf = yd.T.urssaf; m.set('impots', g); }
   return Array.from(m.values()).map(g => Object.assign(g, { total: r2(g.total) })).sort((a, b) => b.total - a.total);
 }
@@ -3094,7 +3225,7 @@ function exportCsv() {
     }
     for (const it of d.items) {
       const rev = it.type === 'revenu', u = rev && it.urssaf && isPro();
-      lines.push([it.kind === 'entry' ? it.date : it.kind === 'heb' ? it.dates[0] : d.m + '-01', d.m, rev ? 'Revenu' : 'Dépense', q(it.label), n(it.amount), u ? 'oui' : 'non', n(!u ? 0 : share.has(it) ? share.get(it) : it.amount * d.rate / 100), it.kind === 'entry' ? 'non' : it.kind === 'rec' ? 'oui' : it.kind === 'heb' ? 'chaque ' + WDAYS[it.wday - 1] + ' (' + it.n + ' fois)' : FREQ_LABEL[it.freq]].join(';'));
+      lines.push([it.kind === 'entry' || isDette(it) ? it.date : it.kind === 'heb' ? it.dates[0] : d.m + '-01', d.m, rev ? 'Revenu' : 'Dépense', q(it.label), n(it.amount), u ? 'oui' : 'non', n(!u ? 0 : share.has(it) ? share.get(it) : it.amount * d.rate / 100), it.kind === 'entry' ? 'non' : it.kind === 'det' ? 'dette' : it.kind === 'detv' ? 'dette (en plus)' : it.kind === 'rec' ? 'oui' : it.kind === 'heb' ? 'chaque ' + WDAYS[it.wday - 1] + ' (' + it.n + ' fois)' : FREQ_LABEL[it.freq]].join(';'));
     }
     for (const it of d.eps.concat(d.autos)) {
       lines.push([it.kind === 'ep' ? it.date : d.m + '-01', d.m, it.op === 'retrait' ? 'Épargne reprise' : 'Épargne', q(it.label), n(it.amount), 'non', '0', it.kind === 'auto' ? FREQ_LABEL[it.freq] : 'non'].join(';'));
@@ -3188,8 +3319,8 @@ function openTop(k) {
   }
   const c = YD.top.find(x => x.k === k); if (!c) return;
   const items = c.items.slice().sort((a, b) => b.m.localeCompare(a.m) || byDate(a, b));
-  const rowFor = it => it.kind === 'entry' ? rowHtml(it, 0)
-    : '<button class="row" data-act="' + ROW_ACT[it.kind] + '" data-id="' + esc(it.id) + '"><span class="row-ico fix">' + ico('out') + '</span><span class="row-main"><span class="row-label">' + esc(it.label) + '<span class="tag">fixe</span></span><span class="row-meta">' + esc(cap(mLabel(it.m))) + '</span></span><span class="row-amt">' + MINUS + eur(it.amount) + '</span></button>';
+  const rowFor = it => it.kind === 'entry' || it.kind === 'detv' ? rowHtml(it, 0)
+    : '<button class="row" data-act="' + ROW_ACT[it.kind] + '" data-id="' + esc(it.id) + '"><span class="row-ico ' + (it.kind === 'det' ? 'dt">' + ico('calc') : 'fix">' + ico('out')) + '</span><span class="row-main"><span class="row-label">' + esc(it.label) + '<span class="tag">fixe</span></span><span class="row-meta">' + esc(cap(mLabel(it.m))) + '</span></span><span class="row-amt">' + MINUS + eur(it.amount) + '</span></button>';
   openPanel(c.label, '<p class="hint">' + S.year + ' · ' + plural(items.length, 'opération') + '</p><p class="uc-amount">' + eur(c.total) + '</p>' +
     '<div>' + items.map(rowFor).join('') + '</div>');
 }
@@ -3225,12 +3356,12 @@ function maybeNews() {
 }
 
 /* ---------- feuille d'ajout / modification ---------- */
-const F = { mode: 'new', type: 'depense', op: 'depot', freq: 'once', orig: null, ctx: CUR, armed: false, uTouched: false, jour: null, datePicked: false, cat: null, sig0: '' };
+const F = { mode: 'new', type: 'depense', op: 'depot', freq: 'once', orig: null, ctx: CUR, armed: false, uTouched: false, jour: null, datePicked: false, cat: null, sig0: '', know: 'mens', freq0: 'once' };
 const bg = $('#sheet-bg'), form = $('#sheet');
-const COL = { 'edit-entry': 'entries', 'edit-rec': 'recurring', 'edit-per': 'periodiques', 'edit-ep': 'epargne', 'edit-heb': 'hebdo' };
+const COL = { 'edit-entry': 'entries', 'edit-rec': 'recurring', 'edit-per': 'periodiques', 'edit-ep': 'epargne', 'edit-heb': 'hebdo', 'edit-dette': 'dettes' };
 let lastFocus = null;
 const isFixe = () => F.mode === 'edit-rec' || F.mode === 'edit-per' || F.mode === 'edit-heb';
-const LISTS = () => ({ 'edit-entry': S.entries, 'edit-rec': S.recurring, 'edit-per': S.periodiques, 'edit-ep': S.epargne, 'edit-heb': S.hebdo });
+const LISTS = () => ({ 'edit-entry': S.entries, 'edit-rec': S.recurring, 'edit-per': S.periodiques, 'edit-ep': S.epargne, 'edit-heb': S.hebdo, 'edit-dette': S.dettes });
 function openSheet(o) {
   if (blocked()) return;
   if (popOpen()) closePop();
@@ -3243,7 +3374,7 @@ function openSheet(o) {
     Object.assign(F, d.F, { orig, armed: false });
     DRAFT = null; // repris : s'il est réduit à nouveau, c'est un nouveau brouillon
     $('#f-amount').value = d.v.amount; $('#f-label').value = d.v.label; $('#f-date').value = d.v.date; $('#f-start').value = d.v.start;
-    $('#f-urssaf').checked = d.v.urssaf; $('#f-epstart').value = d.v.epstart;
+    $('#f-urssaf').checked = d.v.urssaf; $('#f-epstart').value = d.v.epstart; $('#f-mens').value = d.v.mens;
     $('#f-error').textContent = '';
     const op = openLayer(bg, form);
     document.body.style.overflow = 'hidden';
@@ -3252,7 +3383,7 @@ function openSheet(o) {
     if (op) op.finished.then(fa, () => {}); else setTimeout(fa, 60);
     return;
   }
-  F.mode = o.mode; F.armed = false; F.uTouched = false; F.jour = null; F.datePicked = false; F.cat = null; F.ctx = o.date && DATE_RE.test(o.date) ? o.date.slice(0, 7) : S.view === 'mois' ? S.month : CUR;
+  F.mode = o.mode; F.armed = false; F.uTouched = false; F.jour = null; F.datePicked = false; F.cat = null; F.know = 'mens'; $('#f-mens').value = ''; F.ctx = o.date && DATE_RE.test(o.date) ? o.date.slice(0, 7) : S.view === 'mois' ? S.month : CUR;
   $('#f-error').textContent = '';
   let start = F.ctx;
   if (o.mode === 'new') {
@@ -3268,10 +3399,11 @@ function openSheet(o) {
     const it = LISTS()[o.mode].find(x => x.id === o.id);
     if (!it) return;
     F.orig = it;
-    if (o.mode === 'edit-ep') { F.type = 'epargne'; F.op = OPS.includes(it.op) ? it.op : 'depot'; F.freq = 'once'; }
+    if (o.mode === 'edit-dette') { F.type = 'dette'; F.op = 'depot'; F.freq = 'mois'; if (YM_RE.test(it.start || '')) start = it.start; F.jour = it.jour || null; $('#f-mens').value = amountStr(mensAt(it, F.ctx > start ? F.ctx : start)); }
+    else if (o.mode === 'edit-ep') { F.type = 'epargne'; F.op = OPS.includes(it.op) ? it.op : 'depot'; F.freq = 'once'; }
     else if (o.mode === 'edit-per') { F.type = PER_TYPES.includes(it.type) ? it.type : 'depense'; F.op = 'depot'; F.freq = FREQ[it.freq] ? it.freq : 'mois'; }
     else { F.type = it.type === 'revenu' ? 'revenu' : 'depense'; F.op = 'depot'; F.freq = o.mode === 'edit-rec' ? 'mois' : o.mode === 'edit-heb' ? 'semaine' : 'once'; }
-    $('#f-amount').value = amountStr(it.amount);
+    $('#f-amount').value = amountStr(o.mode === 'edit-dette' ? it.total : it.amount);
     $('#f-label').value = it.label || '';
     // Fixe hebdo : la date du premier passage (son jour de la semaine) est dans le champ date.
     $('#f-date').value = DATE_RE.test(it.date || '') ? it.date : o.mode === 'edit-heb' && DATE_RE.test(it.start || '') ? it.start : TODAY;
@@ -3304,10 +3436,10 @@ function closeSheet(soft, fromY) {
 /* ----- brouillon du + (patch 6, point 8) ----- */
 // Un seul brouillon, gardé en mémoire (rien dans Firestore) : une pilule au-dessus de la barre du bas le rouvre.
 let DRAFT = null;
-const sheetVals = () => ({ amount: $('#f-amount').value, label: $('#f-label').value, date: $('#f-date').value, start: $('#f-start').value, urssaf: $('#f-urssaf').checked, epstart: $('#f-epstart').value });
-const sheetSig = () => JSON.stringify([F.type, F.op, F.freq, F.jour, F.cat, sheetVals()]);
+const sheetVals = () => ({ amount: $('#f-amount').value, label: $('#f-label').value, date: $('#f-date').value, start: $('#f-start').value, urssaf: $('#f-urssaf').checked, epstart: $('#f-epstart').value, mens: $('#f-mens').value });
+const sheetSig = () => JSON.stringify([F.type, F.op, F.freq, F.jour, F.cat, F.know, sheetVals()]);
 function sheetTyped() {
-  if (F.mode === 'new') return !!($('#f-amount').value.trim() || $('#f-label').value.trim());
+  if (F.mode === 'new') return !!($('#f-amount').value.trim() || $('#f-label').value.trim() || (F.type === 'dette' && $('#f-mens').value.trim()));
   return sheetSig() !== F.sig0;
 }
 function draftUi(animate) {
@@ -3367,15 +3499,17 @@ function saveCat(label) {
 }
 // Patch 6 (retour sur l'APK 87) : un champ qui apparaît dans la fenêtre d'ajout (choix du type, de la fréquence…)
 // arrive comme une carte (riseIn) au lieu de surgir. Pas à l'ouverture : toute la fenêtre monte déjà.
-const SHEET_FX = ['#op-seg', '#f-accounts', '#f-epstart-field', '#f-cat-field', '#f-freq-field', '#f-urssaf-row', '#f-preview', '#f-hint', '#f-stop'];
+const SHEET_FX = ['#op-seg', '#f-accounts', '#f-epstart-field', '#f-cat-field', '#f-know-field', '#f-mens-field', '#f-freq-field', '#f-urssaf-row', '#f-preview', '#f-hint', '#f-stop'];
 function syncSheet(fx) {
   const shown0 = fx && motionOK() ? SHEET_FX.map(id => !$(id).hidden) : null;
-  const t = F.type, isNew = F.mode === 'new', ep = t === 'epargne', rev = t === 'revenu', fixe = isFixe();
+  const t = F.type, isNew = F.mode === 'new', ep = t === 'epargne', rev = t === 'revenu', fixe = isFixe(), dt = t === 'dette';
   // Type : les trois en ajout (épargne si elle est suivie) ; en modification, on reste dans la même famille.
   const showEp = isNew && epOn();
-  $('#type-seg').hidden = F.mode === 'edit-ep' || (F.mode === 'edit-per' && ep);
+  $('#type-seg').hidden = F.mode === 'edit-dette' || F.mode === 'edit-ep' || (F.mode === 'edit-per' && ep);
   $('#type-seg [data-type="epargne"]').hidden = !showEp;
-  $('#type-seg').classList.toggle('seg3', showEp);
+  // Patch 10 : « Dette » en ajout seulement (une opération déjà notée ne devient pas une dette).
+  $('#type-seg [data-type="dette"]').hidden = !isNew;
+  $('#type-seg').classList.toggle('seg4', isNew && showEp); $('#type-seg').classList.toggle('seg3', isNew && !showEp);
   $$('#type-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === t)));
   $('#op-seg').hidden = !ep || F.mode === 'edit-per';
   $$('#op-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.op === F.op)));
@@ -3384,7 +3518,7 @@ function syncSheet(fx) {
   if (ep && F.op !== 'depot') F.freq = 'once';
   if (ep && F.freq === 'semaine') F.freq = 'once';
   const heb = F.mode === 'edit-heb';
-  const canFreq = (isNew || fixe) && !heb && !(ep && F.op !== 'depot');
+  const canFreq = (isNew || fixe) && !heb && !dt && !(ep && F.op !== 'depot');
   if (fixe && !heb && (F.freq === 'once' || F.freq === 'semaine')) F.freq = 'mois';
   $('#f-freq-field').hidden = !canFreq;
   $('#freq-seg [data-f="once"]').hidden = fixe;
@@ -3396,18 +3530,27 @@ function syncSheet(fx) {
   $$('#freq-seg button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.f === F.freq)); b.disabled = !!ended && b.dataset.f !== F.freq; });
   const once = F.freq === 'once';
   whenUi();
-  $('#f-label-label').textContent = ep ? 'Sur quel compte' : 'À quoi ça correspond';
-  $('#f-label').placeholder = ep ? 'Livret A, PEL, tirelire…' : rev ? 'Salaire, facture client, CAF…' : 'Loyer, courses, plein d\'essence…';
-  $('#f-amount-label').textContent = ep && F.op === 'solde' ? 'Montant actuellement sur le compte' : 'Montant';
+  // Patch 10 : dette. « La durée » seulement tant qu'aucune mensualité n'est passée (après, on change la mensualité).
+  $('#f-know-field').hidden = !dt || (!isNew && F.orig.start < F.ctx);
+  $('#f-mens-field').hidden = !dt;
+  if (dt) {
+    const du = F.know === 'duree';
+    $$('#know-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === F.know)));
+    $('#f-mens-label').textContent = du ? 'Durée' : 'Mensualité'; $('#f-mens-unit').textContent = du ? 'mois' : '€';
+    $('#f-mens').placeholder = du ? '24' : '0,00'; $('#f-mens').setAttribute('aria-label', du ? 'Durée en mois' : 'Mensualité en euros');
+  }
+  $('#f-label-label').textContent = dt ? 'Nom' : ep ? 'Sur quel compte' : 'À quoi ça correspond';
+  $('#f-label').placeholder = dt ? 'Crédit voiture, canapé en 10 fois…' : ep ? 'Livret A, PEL, tirelire…' : rev ? 'Salaire, facture client, CAF…' : 'Loyer, courses, plein d\'essence…';
+  $('#f-amount-label').textContent = dt ? 'Total à rembourser' : ep && F.op === 'solde' ? 'Montant actuellement sur le compte' : 'Montant';
   $('#f-urssaf-row').hidden = !rev || !isPro();
   $('#f-cat-field').hidden = t !== 'depense';
   accountsUi();
-  $('#sheet-title').textContent = isNew ? (ep ? 'Épargne' : once ? 'Nouvelle opération' : 'Nouveau fixe')
+  $('#sheet-title').textContent = dt ? (isNew ? 'Nouvelle dette' : 'Modifier la dette') : isNew ? (ep ? 'Épargne' : once ? 'Nouvelle opération' : 'Nouveau fixe')
     : fixe ? (ep ? 'Modifier le versement' : 'Modifier le fixe') : F.mode === 'edit-ep' ? 'Modifier l\'épargne' : 'Modifier';
   // Patch 3 : un fixe déjà compté dans des mois passés s'arrête (le passé ne change pas) ; le supprimer le retire
   // aussi de ces mois-là, donc ce bouton passe après « Arrêter » et le dit clairement.
-  const st0 = fixe ? String(F.orig.start || '').slice(0, 7) : ''; // fixe hebdo : départ = une date
-  const hist = fixe && YM_RE.test(st0) && st0 < CUR;
+  const st0 = fixe || F.mode === 'edit-dette' ? String(F.orig.start || '').slice(0, 7) : ''; // fixe hebdo : départ = une date
+  const hist = (fixe || F.mode === 'edit-dette') && YM_RE.test(st0) && st0 < CUR;
   const del = $('#f-delete'); del.hidden = isNew; del.classList.remove('armed'); F.armed = false;
   del.textContent = hist ? 'Supprimer aussi des mois passés' : 'Supprimer';
   const stop = $('#f-stop');
@@ -3442,6 +3585,8 @@ function guessUrssaf() {
 // (montant, type, URSSAF ou fréquence), pas dès qu'on ouvre le fixe pour le regarder (patch 3).
 function sheetHints() {
   const hint = $('#f-hint'), hints = [];
+  if (F.type === 'dette') detteHints(hints);
+  else
   if (F.mode === 'edit-heb' && F.orig) {
     // Patch 6 : fixe hebdo. Même principe que les autres fixes : un changement en cours de route garde le passé.
     const o = F.orig, st0 = (o.start || '').slice(0, 7), a = parseAmount($('#f-amount').value), nd = $('#f-date').value;
@@ -3515,8 +3660,52 @@ function fixeTxt(m) {
   const t = 'Tombe en ' + ms.slice(0, -1).join(', ') + ' et ' + ms[ms.length - 1];
   return t.endsWith('.') ? t : t + '.'; // patch 5 (point 16) : « juil. » finit déjà par un point
 }
+// Patch 10 : la dette telle qu'elle est tapée dans la fenêtre (null tant qu'il manque un montant), et ce qui ne va pas.
+function detteForm() {
+  const total = parseAmount($('#f-amount').value), x = parseAmount($('#f-mens').value), start = $('#f-start').value, o = F.mode === 'edit-dette' ? F.orig : null;
+  if (!(total > 0) || !(x > 0) || !YM_RE.test(start)) return null;
+  const n = F.know === 'duree' ? Math.max(1, Math.round(x)) : 0;
+  if (n > DETTE_MAX) return { trop: true };
+  const mens = n ? mensPour(r2(total), n) : r2(x);
+  const d = Object.assign(o ? plain(o) : {}, { label: $('#f-label').value.trim().replace(/\s+/g, ' ') || '…', total: r2(total), start });
+  if (F.jour) d.jour = F.jour;
+  // Mensualité changée en cours de route : les mois d'avant gardent l'ancienne (`paliers`), comme un fixe.
+  if (!o || F.ctx <= start) { d.mensualite = mens; if (o && mens !== mensAt(o, start)) delete d.paliers; }
+  else if (mens !== mensAt(o, F.ctx)) d.paliers = (o.paliers || []).filter(p => p.des < F.ctx).concat({ des: F.ctx, mensualite: mens });
+  const e = echeancier(Object.assign({ id: o ? o.id : '' }, d), o ? S.dettesVers : []);
+  return { d, e, mens, trop: e.trop };
+}
+function detteHints(hints) {
+  const f = detteForm(), o = F.mode === 'edit-dette' ? F.orig : null, st = $('#f-start').value;
+  if (o) {
+    if (f && f.d && st === o.start && o.start < F.ctx && f.mens !== mensAt(o, F.ctx)) hints.push('Ce changement compte ' + aPartir(F.ctx) + '. Les mois d\'avant gardent ' + eurC(mensAt(o, F.ctx)) + '.');
+    // Total plus petit que ce qui est déjà payé : des mensualités passées disparaîtraient, on le dit.
+    const paid = detteOk(o) ? payeAu(echeancier(o, S.dettesVers), TODAY) : 0;
+    if (f && f.d && f.d.total < paid) hints.push('Tu as déjà payé ' + eurC(paid) + ' : les mois passés changent aussi.');
+    else if (st !== o.start) hints.push('Les mois passés changent aussi.');
+    return;
+  }
+  // Déjà notée dans les fixes (même nom) : elle compterait deux fois.
+  const k = fold($('#f-label').value), fx = k && S.recurring.concat(S.periodiques).find(r => r.type === 'depense' && fold(r.label) === k && (!r.end || r.end >= CUR));
+  if (fx) hints.push('« ' + fx.label + ' » est déjà dans tes fixes : arrête-le, sinon il compte deux fois.');
+  if (st < CUR) hints.push('Les mois passés changeront aussi. Sinon, tape ce qu\'il te reste et la prochaine mensualité.');
+}
+$('#know-seg').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b || b.dataset.k === F.know) return;
+  // Ce qui est tapé est converti : 150 € par mois ↔ 24 mois.
+  const f = detteForm();
+  F.know = b.dataset.k;
+  $('#f-mens').value = f && f.d && !f.trop ? (F.know === 'duree' ? String(f.e.lignes.length) : amountStr(f.mens)) : '';
+  syncSheet(true);
+});
 function updatePreview() {
   const p = $('#f-preview'), a = parseAmount($('#f-amount').value);
+  if (F.type === 'dette') {
+    const f = detteForm();
+    p.hidden = !f || f.trop || !f.e.fin;
+    if (!p.hidden) p.innerHTML = '<b>' + esc(F.know === 'duree' ? eurC(f.mens) + ' par mois' : f.e.lignes.length + ' mois') + '</b> · fini en <b>' + esc(mLabel(f.e.fin.slice(0, 7))) + '</b>';
+    return;
+  }
   const once = F.freq === 'once';
   const date = once || F.freq === 'semaine' ? ($('#f-date').value || TODAY) : (($('#f-start').value || CUR) + '-01');
   const m = date.slice(0, 7), y = +date.slice(0, 4) || NOW.getFullYear();
@@ -3540,6 +3729,15 @@ function updatePreview() {
 $('#type-seg').addEventListener('click', e => { const b = e.target.closest('button[data-type]'); if (!b) return;
   // Patch 5 (point 17) : « Facture » tapé en Revenu ne devient pas un compte d'épargne « Facture » (et inversement).
   if ((F.type === 'epargne') !== (b.dataset.type === 'epargne')) $('#f-label').value = '';
+  // Patch 10 : une dette revient chaque mois ; on retrouve la fréquence d'avant (et le jour choisi) en quittant « Dette ».
+  if (b.dataset.type === 'dette' && F.type !== 'dette') {
+    const d = $('#f-date').value; F.freq0 = F.freq;
+    if ((F.freq === 'once' || F.freq === 'semaine') && DATE_RE.test(d)) { $('#f-start').value = d.slice(0, 7); F.jour = F.datePicked ? +d.slice(8, 10) : null; }
+    F.freq = 'mois';
+  } else if (F.type === 'dette' && b.dataset.type !== 'dette') {
+    F.freq = F.freq0;
+    if ((F.freq === 'once' || F.freq === 'semaine') && F.jour) $('#f-date').value = $('#f-start').value + '-' + pad(Math.min(F.jour, dimOf($('#f-start').value)));
+  }
   F.type = b.dataset.type; if (F.type === 'epargne' && F.freq !== 'once' && F.op !== 'depot') F.op = 'depot'; syncSheet(true); guessUrssaf(); });
 $('#op-seg').addEventListener('click', e => { const b = e.target.closest('button[data-op]'); if (!b) return; F.op = b.dataset.op; syncSheet(true); });
 $('#freq-seg').addEventListener('click', e => {
@@ -3565,7 +3763,8 @@ $('#freq-seg').addEventListener('click', e => {
   }
   syncSheet(true);
 });
-['#f-amount', '#f-date'].forEach(id => $(id).addEventListener('input', () => { updatePreview(); if (isFixe()) sheetHints(); }));
+['#f-amount', '#f-date', '#f-mens'].forEach(id => $(id).addEventListener('input', () => { updatePreview(); if (F.type === 'dette') $('#f-error').textContent = ''; if (isFixe() || F.type === 'dette') sheetHints(); }));
+$('#f-label').addEventListener('input', () => { if (F.type === 'dette') sheetHints(); });
 // Date ou départ : calendrier maison (patch 3, plus de sélecteur natif). Pour un fixe, le jour choisi est celui
 // où il passe sur le compte (facultatif ; sans choix, il compte le 1er).
 function whenUi() {
@@ -3581,7 +3780,7 @@ function whenUi() {
   } else {
     const st = $('#f-start').value || CUR, { y, m } = pYM(st);
     const per = F.freq === 'trimestre' || F.freq === 'annee';
-    lbl.textContent = per ? 'Première échéance' : 'À partir de';
+    lbl.textContent = F.type === 'dette' ? 'Première mensualité' : per ? 'Première échéance' : 'À partir de';
     const j = F.jour ? Math.min(F.jour, new Date(y, m, 0).getDate()) : null;
     txt.textContent = (j ? (j === 1 ? '1er' : j) + ' ' + MONTHS[m - 1] + ' ' + y : cap(mLabel(st))) + (j || F.type === 'epargne' ? '' : ' · choisis le jour');
   }
@@ -3594,12 +3793,12 @@ $('#f-when').addEventListener('click', e => {
     return;
   }
   openCalendar({
-    anchor: e.currentTarget, mode: 'date', label: once ? 'Date de l\'opération' : 'Départ du fixe',
+    anchor: e.currentTarget, mode: 'date', label: once ? 'Date de l\'opération' : F.type === 'dette' ? 'Première mensualité' : 'Départ du fixe',
     value: once ? $('#f-date').value : st + '-' + pad(F.jour || 1),
-    note: once ? '' : (F.type === 'epargne' ? 'Le jour du versement' : 'Le jour où il passe sur ton compte'),
+    note: once ? '' : F.type === 'dette' ? 'Le jour où elle passe sur ton compte' : (F.type === 'epargne' ? 'Le jour du versement' : 'Le jour où il passe sur ton compte'),
     onPick: v => {
       if (F.freq === 'once') { $('#f-date').value = v; F.datePicked = true; whenUi(); updatePreview(); }
-      else { $('#f-start').value = v.slice(0, 7); F.jour = +v.slice(8, 10); whenUi(); if (isFixe()) syncSheet(); else updatePreview(); }
+      else { $('#f-start').value = v.slice(0, 7); F.jour = +v.slice(8, 10); whenUi(); if (isFixe()) syncSheet(); else { updatePreview(); if (F.type === 'dette') sheetHints(); } }
     },
   });
 });
@@ -3624,6 +3823,18 @@ form.addEventListener('submit', e => {
   if (known && F.mode === 'new') label = known.label;
   const date = $('#f-date').value, startSel = $('#f-start').value, week = F.freq === 'semaine';
   if (!(amount > 0 || (ep && F.op === 'solde' && amount === 0))) return err('Indique un montant supérieur à 0, par exemple 12,50.');
+  if (F.type === 'dette') { // patch 10
+    if (!label) return err('Donne-lui un nom, par exemple Crédit voiture.');
+    if (!(parseAmount($('#f-mens').value) > 0)) return err(F.know === 'duree' ? 'Indique la durée en mois, par exemple 24.' : 'Indique la mensualité, par exemple 150.');
+    if (!YM_RE.test($('#f-start').value)) return err('Choisis la première mensualité.');
+    const f = detteForm();
+    if (!f || f.trop || !detteOk(f.d)) return err(f && f.trop ? 'Plus de 50 ans : vérifie le total et la mensualité.' : 'Vérifie les montants.');
+    const o = F.mode === 'edit-dette' ? F.orig : null;
+    closeSheet();
+    // Document entier, reparti de celui qui a été lu (plain) : un champ ajouté par une version plus récente est gardé.
+    write(setDoc(o ? doc(ucol('dettes'), o.id) : doc(ucol('dettes')), Object.assign(f.d, { label, createdAt: (o && o.createdAt) || Date.now() })), o ? 'Modifié' : 'Dette ajoutée');
+    return;
+  }
   if (!label) return err(ep ? 'Indique le compte, par exemple Livret A.' : 'Écris à quoi correspond ce montant.');
   if ((once || week) && !DATE_RE.test(date)) return err(week ? 'Choisis le jour du premier passage.' : 'Choisis une date.');
   if (!once && !week && !YM_RE.test(startSel)) return err('Choisis le mois de départ.');
@@ -3732,7 +3943,8 @@ function pendingOps(d) {
   const out = [];
   for (const p of S.pointages) {
     if (p.passee !== false) continue;
-    const e = S.entries.find(x => x.id === p.id) || S.epargne.find(x => x.id === p.id);
+    let e = S.entries.find(x => x.id === p.id) || S.epargne.find(x => x.id === p.id);
+    if (!e) { const v = S.dettesVers.find(x => x.id === p.id && versementOk(x)), t = v && S.dettes.find(x => x.id === v.dette); if (t) e = { id: v.id, type: 'depense', label: t.label, amount: v.montant, date: v.date }; }
     if (e && e.op !== 'solde' && DATE_RE.test(e.date || '') && e.date <= d) out.push(e); // un « J'ai actuellement » ne passe pas sur le compte
   }
   return out;
@@ -3819,8 +4031,14 @@ function saveFixe(o, src, f, vals, cm, jour) {
 $('#f-delete').addEventListener('click', () => {
   if (blocked()) { closeSheet(); return; }
   const b = $('#f-delete');
-  if (!F.armed) { F.armed = true; b.classList.add('armed'); b.textContent = isFixe() ? 'Confirmer : retirer de tous les mois' : 'Confirmer la suppression'; return; }
+  if (!F.armed) { F.armed = true; b.classList.add('armed'); b.textContent = isFixe() || F.mode === 'edit-dette' ? 'Confirmer : retirer de tous les mois' : 'Confirmer la suppression'; return; }
   const o = F.orig, mode = F.mode, col = COL[mode]; closeSheet();
+  if (mode === 'edit-dette') { // patch 10 : la dette et ses remboursements en plus, ensemble ; « Annuler » remet tout
+    const vs = S.dettesVers.filter(v => v.dette === o.id), all = [['dettes', o]].concat(vs.map(v => ['dettes-versements', v])), jobs = fn => { const b = writeBatch(db); all.slice(0, 500).forEach(([c, x]) => fn(b, doc(ucol(c), x.id), x)); return b.commit(); };
+    write(jobs((b, r) => b.delete(r)));
+    toastUndo('Dette supprimée', () => { if (!blocked()) write(jobs((b, r, x) => b.set(r, plain(x))), 'Remis comme avant'); });
+    return;
+  }
   write(deleteDoc(doc(ucol(col), o.id)));
   // « Annuler » pendant 5 s : le document revient à l'identique (même identifiant, tous ses champs, même inconnus).
   toastUndo(mode === 'edit-rec' || mode === 'edit-per' ? 'Fixe supprimé' : 'Supprimé', () => {
@@ -3853,6 +4071,7 @@ function labelPool(type) {
   return Array.from(m.values()).sort((a, b) => b.n - a.n || b.t - a.t);
 }
 function suggest() {
+  if (F.type === 'dette') { closeSuggest(); return; }
   if (F.type === 'epargne') { closeSuggest(); accountsUi(); return; } // les comptes sont en pilules (patch 3)
   const q = fold(lab.value), pool = labelPool(F.type);
   let list;
@@ -4173,6 +4392,16 @@ document.addEventListener('click', e => {
     else { const row = t.closest('.pt-row'); if (row) { row.classList.add('done'); $$('button', row).forEach(b => { b.disabled = true; b.setAttribute('aria-pressed', String(b === t)); }); } }
   }
   else if (a === 'edit-entry' || a === 'edit-rec' || a === 'edit-per' || a === 'edit-ep' || a === 'edit-heb') openSheet({ mode: a, id: t.dataset.id });
+  // Patch 10 : dettes.
+  else if (a === 'dette-open') openDette(t.dataset.id);
+  else if (a === 'edit-dette') openSheet({ mode: a, id: t.dataset.id });
+  else if (a === 'dv-open') openVers(t.dataset.id, t.dataset.v);
+  else if (a === 'dv-date') openCalendar({ anchor: t, mode: 'date', label: 'Date du remboursement', value: DV.date, onPick: v => { DV.date = v; $('#dv-date-txt').textContent = dayTxt(v); } });
+  else if (a === 'dv-save') saveVers();
+  else if (a === 'dv-del') delVers(t);
+  else if (a === 'dette-done') detteDone(t.dataset.id);
+  else if (a === 'dette-close') detteClose(t.dataset.id, t.dataset.v === '1');
+  else if (a === 'dette-reprend') { if (!blocked()) { closePanel(); write(setDoc(doc(ucol('dettes'), t.dataset.id), { soldee: null }, { merge: true }), 'Reprise'); } }
   else if (a === 'toggle-fixed') foldToggle({ sel: foldSel(a), open: !S.showFixed, items: sectionRows, apply: () => { S.showFixed = !S.showFixed; lsSet('pf-showFixed', S.showFixed ? '1' : '0'); renderMois(); } });
   else if (a === 'toggle-fixed-rev') foldToggle({ sel: foldSel(a), open: !S.showFixedRev, items: sectionRows, apply: () => { S.showFixedRev = !S.showFixedRev; lsSet('pf-showFixedRev', S.showFixedRev ? '1' : '0'); renderMois(); } });
   else if (a === 'info') toggleInfo(t.dataset.k); // patch 5 : petit ⓘ
@@ -4496,8 +4725,9 @@ document.addEventListener('visibilitychange', checkDay);
 // Format 5 (patch 6) : ajoute `hebdo` (fixes chaque semaine) et `categories` (catégories corrigées). Son `dataVersion`
 // est celui du compte (2 seulement s'il a des fixes hebdo) : une sauvegarde sans fixe hebdo se restaure encore sur une
 // version d'avant, qui ignore ces deux listes.
+// Format 6 (patch 10) : ajoute `dettes` et `dettes-versements`, ignorées de même par les versions d'avant.
 const BK = { busy: false, status: '', err: false, due: false, triedAuto: false, list: null, plan: null, link: null };
-const BK_COLS = ['entries', 'recurring', 'periodiques', 'epargne', 'jours', 'soldes', 'pointages', 'urssaf', 'hebdo', 'categories'];
+const BK_COLS = ['entries', 'recurring', 'periodiques', 'epargne', 'jours', 'soldes', 'pointages', 'urssaf', 'hebdo', 'categories', 'dettes', 'dettes-versements'];
 // Déconnexion / changement de compte : on oublie tout (jeton Google, restauration en attente…).
 function resetBackupState() {
   Object.assign(BK, { busy: false, status: '', err: false, due: false, triedAuto: false, list: null, plan: null, link: null });
@@ -4526,7 +4756,7 @@ async function readAccount() {
 function backupFrom(acc) {
   const st = acc.st;
   const dv = st.exists() ? Math.max(1, Math.min(DATA_VERSION, Number(st.data().dataVersion) || 1)) : 1;
-  const o = { app: 'P-Flow', format: 5, dataVersion: dv, appVersion: RAW_VERSION, exportedAt: new Date().toISOString(), settings: st.exists() ? cleanDoc(st.data()) : null };
+  const o = { app: 'P-Flow', format: 6, dataVersion: dv, appVersion: RAW_VERSION, exportedAt: new Date().toISOString(), settings: st.exists() ? cleanDoc(st.data()) : null };
   BK_COLS.forEach(c => { o[c] = acc.cols[c].map(d => Object.assign({ id: d.id }, cleanDoc(d.data()))); });
   return o;
 }
@@ -4540,6 +4770,8 @@ function validItem(it, kind) {
   if (kind === 'soldes') return typeof it.montant === 'number' && isFinite(it.montant) && DATE_RE.test(it.date);
   if (kind === 'pointages') return typeof it.passee === 'boolean';
   if (kind === 'hebdo') return hebOk(it) && typeof it.label === 'string' && !!it.label.trim() && typeof it.amount === 'number' && isFinite(it.amount);
+  if (kind === 'dettes') return detteOk(it);
+  if (kind === 'dettes-versements') return versementOk(it) && ID_RE.test(it.dette);
   if (kind === 'urssaf') return /^\d{4}-(\d{2}|T[1-4])$/.test(it.id) && (it.payee === false || (it.payee === true && typeof it.montant === 'number' && isFinite(it.montant) && it.montant >= 0 && DATE_RE.test(it.date)));
   // Patch 9 (sécurité) : montant et libellé dans des bornes raisonnables (fichier piégé ou abîmé).
   const amt = typeof it.amount === 'number' && isFinite(it.amount) && Math.abs(it.amount) <= 1e9;
@@ -4580,6 +4812,7 @@ function countTxt(n) {
   if (n.urssaf) parts.push(plural(n.urssaf, 'paiement') + ' de l\'URSSAF');
   if (n.hebdo) parts.push(plural(n.hebdo, 'fixe') + ' chaque semaine');
   if (n.categories) parts.push(plural(n.categories, 'catégorie') + ' corrigée' + (n.categories > 1 ? 's' : ''));
+  if (n.dettes || n['dettes-versements']) parts.push(plural(n.dettes, 'dette') + (n['dettes-versements'] ? ' (' + plural(n['dettes-versements'], 'remboursement') + ' en plus)' : ''));
   return joinFr(parts);
 }
 function applyRestore(plan) {
@@ -4925,7 +5158,7 @@ function renderBkRemind() {
   const b = $('#bk-remind'); if (!b) return;
   let show = false;
   if (S.ready && S.user && ready() && !S.readOnly && !bkCfg().drive && !TUTO.on && !TUTO.banner && $('#offline').hidden &&
-    (S.entries.length || S.recurring.length || S.periodiques.length || S.hebdo.length || S.epargne.length)) {
+    (S.entries.length || S.recurring.length || S.periodiques.length || S.hebdo.length || S.epargne.length || S.dettes.length)) {
     const v = lsGet(bkrKey());
     if (!DATE_RE.test(v || '')) bkRemindSet(14); else show = TODAY >= v;
   }
@@ -5054,7 +5287,7 @@ function impBankPlan() {
     if (e) { usedE.add(e.id); l.st = 'known'; l.op = e.id; continue; }
     const fx = monthItems(m);
     let hit = null;
-    for (const x of fx.recs.concat(fx.pers)) { const k = x.id + '|' + m; if (!usedF.has(k) && (x.type === 'revenu') === rev && (Math.abs(Number(x.amount) - a) < 0.005 || holds(x, l.raw))) { hit = k; break; } }
+    for (const x of fx.recs.concat(fx.pers, fx.dets, fx.detv)) { const k = (x.vid || x.id) + '|' + m; if (!usedF.has(k) && (x.type === 'revenu') === rev && (Math.abs(Number(x.amount) - a) < 0.005 || holds(x, l.raw))) { hit = k; break; } }
     if (!hit) for (const x of fx.hebs) { if ((x.type === 'revenu') !== rev || !(Math.abs(x.unit - a) < 0.005 || holds(x, l.raw))) continue; const d = x.dates.find(dd => near(dd, l.date) && !usedF.has(x.id + '|' + dd)); if (d) { hit = x.id + '|' + d; break; } }
     if (hit) { usedF.add(hit); l.st = 'known'; continue; }
     if (pro && !rev && /urssaf/.test(fold(l.raw))) {
@@ -5066,7 +5299,7 @@ function impBankPlan() {
     const fr = fold(l.raw), c = accts.find(x => x.label.length >= 3 && fr.includes(fold(x.label)));
     if (c) { l.st = 'ep'; l.acc = c.label; }
   }
-  const actives = S.recurring.concat(S.periodiques, S.hebdo).filter(r => !r.end || r.end >= CUR);
+  const actives = S.recurring.concat(S.periodiques, S.hebdo, dettes().map(({ d, e }) => ({ type: 'depense', label: d.label, end: e.fin ? e.fin.slice(0, 7) : null }))).filter(r => !r.end || r.end >= CUR);
   const fixes = I.detectFixes(lines.filter(l => l.st === 'add').map(l => ({ i: l.i, date: l.date, amount: l.amount, key: l.key, label: l.label })))
     .filter(f => !actives.some(r => (r.type === 'revenu') === (f.type === 'revenu') && (fold(r.label) === fold(f.label) || catKey(r.label) === f.key)))
     .map(f => { const p = old && old.fixes.find(x => x.key === f.key && x.start === f.start); return Object.assign(f, { on: p ? p.on : true }); });
@@ -5201,7 +5434,8 @@ $('#imp-bank').addEventListener('change', e => impFile(e.target, 'bank'));
 // - Tout est relu sur le serveur juste avant (`readAccount`, comme une sauvegarde), jamais depuis S.entries (seule une
 //   fenêtre des opérations est chargée).
 // - Une copie complète du compte est faite avant (Google Drive si activé, sinon fichier) ; si elle échoue, rien n'est effacé.
-// - Une période : opérations (`entries`), épargne (`epargne`) et soldes notés (`soldes`) datés dedans, leurs `pointages`,
+// - Une période : opérations (`entries`), épargne (`epargne`), remboursements en plus d'une dette (`dettes-versements`,
+//   patch 10 ; les dettes restent, comme les fixes) et soldes notés (`soldes`) datés dedans, leurs `pointages`,
 //   paiements URSSAF (`urssaf`) des périodes entièrement comprises. Jamais les fixes (`recurring`, `periodiques`, `hebdo`,
 //   `jours`) ni les catégories corrigées. « Annuler » réécrit les documents tels qu'ils étaient (gardés en mémoire).
 // - Tout remettre à zéro : toutes les collections de `users/{uid}`, puis `meta/settings` en dernier (→ premier démarrage
@@ -5231,9 +5465,10 @@ function erPlan(acc, kind, v) {
   pick('entries', o => inP(key(o)));
   pick('epargne', o => inP(key(o)));
   pick('soldes', o => inP(o.date));
+  pick('dettes-versements', o => inP(o.date));
   // URSSAF : seulement les périodes entièrement comprises (un mois dans un mois ; mois et trimestres dans une année).
   if (kind !== 'jour') pick('urssaf', (o, id) => kind === 'mois' ? id === v : id.startsWith(v + '-'));
-  const ops = new Set(del.filter(([c]) => c === 'entries' || c === 'epargne').map(([, d]) => d.id));
+  const ops = new Set(del.filter(([c]) => c === 'entries' || c === 'epargne' || c === 'dettes-versements').map(([, d]) => d.id));
   pick('pointages', (o, id) => ops.has(id));
   return { kind, v, del, settings: false };
 }
@@ -5242,6 +5477,8 @@ function erTxt(del, tout) {
   const fx = (n.recurring || 0) + (n.periodiques || 0) + (n.hebdo || 0), p = [];
   if (n.entries) p.push(plural(n.entries, 'opération'));
   if (tout && fx) p.push(plural(fx, 'fixe'));
+  if (tout && n.dettes) p.push(plural(n.dettes, 'dette'));
+  if (n['dettes-versements']) p.push(plural(n['dettes-versements'], 'remboursement') + ' de dette');
   if (n.epargne) p.push(plural(n.epargne, 'mouvement') + ' d\'épargne');
   if (n.soldes) p.push(plural(n.soldes, 'solde') + ' noté' + (n.soldes > 1 ? 's' : ''));
   if (n.urssaf) p.push(plural(n.urssaf, 'paiement') + ' URSSAF');

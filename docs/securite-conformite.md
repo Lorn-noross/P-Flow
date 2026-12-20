@@ -39,6 +39,7 @@ Points à surveiller :
 |---|---|---|---|
 | Email, identifiant, nom affiché du compte | Firebase Auth (Google) | Connexion | Tant que le compte existe |
 | Opérations, fixes, épargne, soldes, URSSAF, catégories, réglages (montants, libellés, dates) | Firestore, `users/{uid}/…` (Google) | Fonction principale | Tant que la personne ne les efface pas |
+| Dettes et remboursements en plus (nom, montants, dates ; patch 10) | Firestore, `users/{uid}/dettes`, `users/{uid}/dettes-versements` (Google) | Suivre ce qu'il reste à payer | Tant que la personne ne les efface pas |
 | Liste d'accès (emails) | Firestore, `allowlist` | Contrôle d'accès | Jusqu'au retrait par l'administrateur |
 | Demande d'accès (email, nom, message ≤ 200 caractères) | Firestore, `demandes` | Demander l'accès | Jusqu'à la réponse de l'administrateur |
 | Sauvegardes (copie complète du compte en JSON) | Google Drive de la personne, dossier « P-Flow Sauvegardes » | Sauvegarde | 12 copies, les plus anciennes à la corbeille |
