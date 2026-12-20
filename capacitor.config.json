@@ -2,10 +2,10 @@
   "appId": "io.github.lornnoross.pflow",
   "appName": "P-Flow",
   "webDir": "dist",
-  "android": {
-    "adjustMarginsForEdgeToEdge": "auto"
-  },
   "plugins": {
+    "SystemBars": {
+      "disabled": true
+    },
     "FirebaseAuthentication": {
       "skipNativeAuth": true,
       "providers": [

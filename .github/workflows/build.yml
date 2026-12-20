@@ -33,7 +33,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
+
+      - name: "Sécurité : partie Android (fausses mises à jour, manifeste, verrou)"
+        run: node tests/securite/natif.mjs
 
       - name: "Sécurité : failles connues des bibliothèques"
         run: node tests/securite/audit.mjs
@@ -66,7 +69,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Installer les dépendances
@@ -110,6 +113,11 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "../${APK_NAME}"
+
+      # Patch 10 : l'APK est ouverte comme le ferait un pirate. Un échec arrête tout avant le dépôt ou la publication.
+      - name: "Sécurité : contenu et signature de l'APK"
+        if: env.HAS_KEY == 'true' && env.MODE != 'check'
+        run: node tests/securite/apk.mjs "${APK_NAME}"
 
       - name: APK de test (téléchargeable dans les Artifacts)
         if: env.HAS_KEY == 'true' && env.MODE == 'test'

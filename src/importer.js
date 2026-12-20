@@ -128,7 +128,7 @@ async function inflate(data) {
     const { done, value } = await rd.read();
     if (done) break;
     n += value.length;
-    if (n > MAX_UNZIP) { try { rd.cancel(); } catch (e) { /* déjà fermé */ } throw new Error('Ce fichier Excel est trop gros une fois ouvert : enregistre-le en CSV.'); }
+    if (n > MAX_UNZIP) { rd.cancel().catch(() => { /* déjà fermé */ }); throw new Error('Ce fichier Excel est trop gros une fois ouvert : enregistre-le en CSV.'); }
     parts.push(value);
   }
   const out = new Uint8Array(n);

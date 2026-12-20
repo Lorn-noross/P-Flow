@@ -8,6 +8,7 @@ import android.hardware.biometrics.BiometricPrompt;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
 import android.webkit.WebView;
 import android.view.WindowManager;
@@ -25,6 +26,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSObject;
@@ -47,7 +49,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
-import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Fonctions natives de P-Flow (Android) :
@@ -61,7 +63,11 @@ import java.util.Locale;
 public class PFlowNativePlugin extends Plugin {
 
     private static final String DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
-    private static final String RELEASES = "https://github.com/lorn-noross/p-flow/releases/download/";
+    // Adresse complète imposée (patch 10) : un « .. » ou un caractère codé ne peut pas mener à un autre dépôt.
+    private static final Pattern RELEASE_APK = Pattern.compile(
+        "https://github\\.com/lorn-noross/p-flow/releases/download/[0-9a-z][0-9a-z.-]*/[0-9a-z][0-9a-z.-]*\\.apk",
+        Pattern.CASE_INSENSITIVE
+    );
     private static final String APK_DIR = "maj";
     private static final String APK_NAME = "P-Flow.apk";
 
@@ -214,7 +220,7 @@ public class PFlowNativePlugin extends Plugin {
     @PluginMethod
     public void downloadApk(PluginCall call) {
         final String url = call.getString("url");
-        if (url == null || !url.toLowerCase(Locale.ROOT).startsWith(RELEASES) || !url.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+        if (url == null || !RELEASE_APK.matcher(url).matches()) {
             call.reject("Adresse de mise à jour refusée.", "BAD_URL");
             return;
         }
@@ -281,6 +287,17 @@ public class PFlowNativePlugin extends Plugin {
             call.reject("Le fichier téléchargé n'est pas une version de P-Flow.", "BAD_APK");
             return;
         }
+        // Patch 10 : jamais de retour à une version plus ancienne (Android le refuse aussi, mais après coup).
+        try {
+            PackageInfo mine = pm.getPackageInfo(getContext().getPackageName(), 0);
+            if (PackageInfoCompat.getLongVersionCode(info) < PackageInfoCompat.getLongVersionCode(mine)) {
+                f.delete();
+                call.reject("Cette version est plus ancienne que la tienne.", "OLD_APK");
+                return;
+            }
+        } catch (PackageManager.NameNotFoundException e) {
+            /* impossible : c'est l'appli elle-même ; Android vérifie de toute façon */
+        }
         JSObject r = new JSObject();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !pm.canRequestPackageInstalls()) {
             // Première fois : Android demande d'autoriser P-Flow à installer des applis.
@@ -335,7 +352,7 @@ public class PFlowNativePlugin extends Plugin {
                 }
             });
         } else {
-            // Android 6 à 10 : écran de confirmation du système (code, schéma, parfois l'empreinte).
+            // Android 8 à 10 : écran de confirmation du système (code, schéma, parfois l'empreinte).
             Intent i = km.createConfirmDeviceCredentialIntent(title, null);
             if (i == null) { lockDone(call, false, "none"); return; }
             startActivityForResult(call, i, "authenticateResult");
@@ -371,6 +388,9 @@ public class PFlowNativePlugin extends Plugin {
     private static final long LOCK_HIDE_MS = 59000;
     private final Handler lockHandler = new Handler(Looper.getMainLooper());
     private boolean pageHidden = false;
+    // Patch 10 : moment du départ, veille comprise (elapsedRealtime). Le minuteur ci-dessous s'arrête pendant la veille
+    // profonde du téléphone : sans cette heure, la page pouvait se voir un instant au retour.
+    private long pausedAt = 0;
     private final Runnable hidePage = () -> {
         WebView wv = getBridge() != null ? getBridge().getWebView() : null;
         if (wv != null && hideRecents) { wv.setVisibility(View.INVISIBLE); pageHidden = true; }
@@ -383,8 +403,19 @@ public class PFlowNativePlugin extends Plugin {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
+        pausedAt = SystemClock.elapsedRealtime();
         lockHandler.removeCallbacks(hidePage);
         lockHandler.postDelayed(hidePage, LOCK_HIDE_MS);
+    }
+
+    // Au retour, avant la première image : parti depuis assez longtemps mais page pas encore cachée (veille) → cachée.
+    private void hideIfAway() {
+        if (pausedAt > 0 && !pageHidden && SystemClock.elapsedRealtime() - pausedAt >= LOCK_HIDE_MS) hidePage.run();
+    }
+
+    @Override
+    protected void handleOnStart() {
+        hideIfAway();
     }
 
     @Override
@@ -393,6 +424,8 @@ public class PFlowNativePlugin extends Plugin {
             getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
         lockHandler.removeCallbacks(hidePage);
+        hideIfAway();
+        pausedAt = 0;
         if (!pageHidden) return;
         pageHidden = false;
         final WebView wv = getBridge() != null ? getBridge().getWebView() : null;

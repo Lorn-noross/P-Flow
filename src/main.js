@@ -727,23 +727,23 @@ $('#login-form').addEventListener('submit', async e => {
   finally { btn.disabled = false; }
 });
 // Connexion Google.
-// Android : module natif (méthode 1 = sélecteur moderne, méthode 2 = sélecteur classique),
-// puis le jeton est transmis au SDK web Firebase. Chaque étape est affichée à l'écran.
+// Android : module natif (sélecteur de compte du système ; l'ancien sélecteur classique a été retiré par Google,
+// patch 10), puis le jeton est transmis au SDK web Firebase. Chaque étape est affichée à l'écran.
 let gAttempt = 0;
-async function nativeGoogle(useCM) {
+async function nativeGoogle() {
   const st = $('#g-status'), alt = $('#g-alt'), err = $('#l-error');
   const id = ++gAttempt;
   err.textContent = '';
   st.hidden = false; st.className = 'notice';
-  st.textContent = useCM ? 'Ouverture de Google…' : 'Ouverture du sélecteur de compte Google…';
+  st.textContent = 'Ouverture de Google…';
   alt.hidden = true;
   const timer = setTimeout(() => {
     if (id !== gAttempt) return;
     st.textContent = 'Google ne répond pas.';
-    alt.dataset.cm = useCM ? '0' : '1'; alt.hidden = false;
+    alt.hidden = false;
   }, 12000);
   try {
-    const r = await FirebaseAuthentication.signInWithGoogle({ useCredentialManager: useCM });
+    const r = await FirebaseAuthentication.signInWithGoogle();
     clearTimeout(timer);
     const idToken = r && r.credential && r.credential.idToken;
     if (!idToken) throw new Error('Google n\'a pas renvoyé de jeton.');
@@ -757,13 +757,12 @@ async function nativeGoogle(useCM) {
     const msg = code.startsWith('auth/') ? authErr(x) : ((x && x.message) || code || 'erreur inconnue');
     st.className = 'notice err';
     st.textContent = 'La connexion Google n\'a pas abouti : ' + msg;
-    alt.dataset.cm = useCM ? '0' : '1'; alt.hidden = false;
+    alt.hidden = false;
   }
 }
 $('#google-btn').addEventListener('click', async () => {
   $('#l-error').textContent = '';
-  // Sur Android, le sélecteur de compte classique est le plus fiable : on commence par lui.
-  if (isNative) { nativeGoogle(false); return; }
+  if (isNative) { nativeGoogle(); return; }
   try { await signInWithPopup(auth, new GoogleAuthProvider()); }
   catch (x) {
     const code = x && x.code ? String(x.code) : '';
@@ -771,7 +770,7 @@ $('#google-btn').addEventListener('click', async () => {
     $('#l-error').textContent = authErr(x);
   }
 });
-$('#g-alt').addEventListener('click', e => nativeGoogle(e.currentTarget.dataset.cm === '1'));
+$('#g-alt').addEventListener('click', () => nativeGoogle());
 $('#login-version').textContent = 'P-Flow ' + APP_VERSION;
 // Toute erreur imprévue s'affiche sur l'écran de connexion au lieu de rester invisible.
 function showDiag(m) { if (!$('#s-login').hidden) { const e = $('#l-error'); e.textContent = 'Erreur : ' + m; } }
