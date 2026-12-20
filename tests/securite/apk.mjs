@@ -7,7 +7,7 @@ import { inflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 
 const SIGNATURE = 'DB:72:3C:43:90:1D:9E:BD:17:85:D1:9A:64:A4:68:C9:03:64:F9:54:CF:11:79:7B:53:31:9F:19:71:F5:B9:A2';
-const PERMISSIONS = ['INTERNET', 'REQUEST_INSTALL_PACKAGES', 'USE_BIOMETRIC', 'ACCESS_NETWORK_STATE', 'USE_FINGERPRINT',
+const PERMISSIONS = ['INTERNET', 'USE_BIOMETRIC', 'ACCESS_NETWORK_STATE', 'USE_FINGERPRINT',
   'com.google.android.providers.gsf.permission.READ_GSERVICES']; // ces trois-là viennent des modules Google
 const b = readFileSync(process.argv[2]);
 let ok = 0; const bad = [];

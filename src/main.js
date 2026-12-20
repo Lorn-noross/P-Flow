@@ -2883,7 +2883,7 @@ function renderReglages() {
   $('#sh-apparence').textContent = (ACCENTS.find(([k]) => k === S.settings.accent) || ACCENTS[0])[1] + ' · ' + { auto: 'thème automatique', clair: 'thème clair', sombre: 'thème sombre' }[APP.theme] + (APP.noir ? ' · noir absolu' : '') + (APP.texte === 'grand' ? ' · grand texte' : '');
   $('#sh-donnees').textContent = bkCfg().drive ? 'Copies sur Google Drive activées' : 'Sauvegardes et export';
   $('#sh-apropos').textContent = 'Version ' + APP_VERSION;
-  $('#sh-apropos-badge').hidden = !(UPD.state === 'available' || UPD.state === 'ready');
+  $('#sh-apropos-badge').hidden = !UPD.info;
   $('#sh-admin-row').hidden = !S.isAdmin;
   $('#sh-admin').textContent = plural(S.allow.length, 'personne') + ' autorisée' + (S.allow.length > 1 ? 's' : '') + (S.demandes.length ? ' · ' + plural(S.demandes.length, 'demande') : '');
   const badge = $('#sh-admin-badge'); badge.hidden = !S.demandes.length; badge.textContent = S.demandes.length;
@@ -4225,8 +4225,7 @@ document.addEventListener('click', e => {
   else if (a === 'er-reset') openErase('tout', '');
   else if (a === 'er-do') eraseGo(t);
   else if (a === 'er-menu') openErMenu(t);
-  else if (a === 'upd-download') { if (isNative) downloadUpdate(); }
-  else if (a === 'upd-install') installUpdate();
+  else if (a === 'upd-get') getUpdate();
   else if (a === 'upd-reload') location.reload();
   // sauvegardes (Drive : driveBackup / driveList / drivePick demandent le jeton dès le clic)
   else if (a === 'backup-export') { if (!needNet()) exportBackup(); }
@@ -4339,17 +4338,18 @@ if (isNative) {
   });
 }
 /* ---------- mises à jour ---------- */
-// Android : l'appli télécharge la nouvelle version en arrière-plan, puis propose de l'installer
-// (Android demande toujours une confirmation). Navigateur : il suffit de recharger la page.
+// Android (patch 10) : l'appli prévient, le téléchargement se fait dans le navigateur (page telecharger.html, adresse fixe
+// dans le module natif). Elle n'installe plus rien elle-même : Play Protect classait P-Flow « appli dangereuse »,
+// sans doute à cause de la permission REQUEST_INSTALL_PACKAGES. Navigateur : il suffit de recharger la page.
 // Vérification automatique à l'ouverture, selon l'intervalle choisi (réglage propre à chaque appareil).
 // Patch 4 : « une fois par mois » (30 jours) ; une valeur inconnue retombe sur « jour ».
 const UPD_FREQ = { ouverture: 0, jour: 864e5, semaine: 7 * 864e5, mois: 30 * 864e5, jamais: Infinity };
 const UPD_FREQ_LABEL = { ouverture: 'À chaque ouverture', jour: 'Une fois par jour', semaine: 'Une fois par semaine', mois: 'Une fois par mois', jamais: 'Jamais' };
-const UPD = { state: 'idle', info: null, pct: 0, msg: '', manual: false };
+const UPD = { state: 'idle', info: null, msg: '', manual: false }; // info : nouvelle version connue, sinon null
 const updAuto = () => { const v = lsGet('pf-maj-auto'); return v in UPD_FREQ ? v : 'jour'; };
 function maybeAutoUpdate() {
   const f = UPD_FREQ[updAuto()];
-  if (f === Infinity || UPD.state === 'checking' || UPD.state === 'downloading' || UPD.state === 'ready') return;
+  if (f === Infinity || UPD.state === 'checking') return;
   if (Date.now() - (Number(lsGet('pf-maj-last')) || 0) < f) return;
   checkUpdate(false);
 }
@@ -4363,71 +4363,38 @@ async function checkUpdate(manual) {
     lsSet('pf-maj-last', String(Date.now()));
     if (Number(v.build) > Number(APP_BUILD)) {
       UPD.info = v; UPD.state = 'available';
-      renderUpdate();
-      if (isNative) downloadUpdate(); // en arrière-plan
-      return;
-    }
-    UPD.state = 'none';
+    } else { UPD.info = null; UPD.state = 'none'; }
   } catch (e) {
-    UPD.state = manual ? 'error' : 'idle';
+    UPD.state = manual ? 'error' : UPD.info ? 'available' : 'idle';
     UPD.msg = 'Impossible de vérifier : vérifie ta connexion internet.';
   }
   renderUpdate();
 }
-async function downloadUpdate() {
-  if (!UPD.info || UPD.state === 'downloading') return;
-  UPD.state = 'downloading'; UPD.pct = 0; UPD.msg = ''; renderUpdate();
-  let h = null;
-  try {
-    h = await PFlowNative.addListener('downloadProgress', p => { UPD.pct = Number(p && p.percent) || 0; renderUpdate(); });
-    await PFlowNative.downloadApk({ url: UPD.info.apk });
-    UPD.state = 'ready';
-  } catch (e) {
-    UPD.state = 'error'; UPD.msg = 'Le téléchargement n\'a pas abouti.';
-  } finally {
-    if (h) { try { h.remove(); } catch (e) { /* ignoré */ } }
-    renderUpdate();
-  }
-}
-async function installUpdate() {
-  try {
-    const r = await PFlowNative.installApk();
-    UPD.msg = r && r.needsPermission
-      ? 'Android demande d\'autoriser P-Flow à installer des applis : active l\'option, reviens ici, puis touche « Installer ».'
-      : '';
-  } catch (e) {
-    UPD.state = 'error'; UPD.msg = (e && e.message) || 'L\'installation n\'a pas pu démarrer.';
-  }
-  renderUpdate();
+async function getUpdate() {
+  if (!isNative) return;
+  try { await PFlowNative.openUpdatePage(); }
+  catch (e) { UPD.state = 'error'; UPD.msg = 'Aucun navigateur trouvé sur ce téléphone.'; renderUpdate(); }
 }
 function renderUpdate() {
   const v = UPD.info ? verLabel(UPD.info.version) : '';
-  const fallback = UPD.info && UPD.info.apk ? ' <a href="' + esc(UPD.info.apk) + '" target="_blank" rel="noopener">Télécharger depuis le navigateur</a>' : '';
-  // Bandeau en haut de l'appli
+  // Bandeau en haut de l'appli (reste en place pendant une nouvelle vérification)
   const b = $('#update');
-  let bh = '';
-  if (UPD.state === 'available' && !isNative) bh = '<span>P-Flow ' + esc(v) + ' est disponible.</span><button class="link" data-act="upd-reload">Recharger</button>';
-  else if (UPD.state === 'downloading') bh = '<span>Téléchargement de P-Flow ' + esc(v) + '… ' + UPD.pct + ' %</span>';
-  else if (UPD.state === 'ready') bh = '<span>P-Flow ' + esc(v) + ' est prêt à être installé.</span><button class="link" data-act="upd-install">Installer</button>';
-  else if (UPD.state === 'error' && UPD.info) bh = '<span>' + esc(UPD.msg) + '</span><span><button class="link" data-act="upd-download">Réessayer</button>' + fallback + '</span>';
-  if (UPD.state === 'ready' && UPD.msg) bh += '<span class="hint" style="flex-basis:100%">' + esc(UPD.msg) + '</span>';
+  const bh = UPD.info ? '<span>P-Flow ' + esc(v) + ' est disponible.</span>' + (isNative ? '<button class="link" data-act="upd-get">Télécharger</button>' : '<button class="link" data-act="upd-reload">Recharger</button>') : '';
   b.innerHTML = bh; b.hidden = !bh;
-  const badge = $('#sh-apropos-badge'); if (badge) badge.hidden = !(UPD.state === 'available' || UPD.state === 'ready');
+  const badge = $('#sh-apropos-badge'); if (badge) badge.hidden = !UPD.info;
   // Réglages → À propos → Mises à jour
   const st = $('#upd-status');
   if (!st) return;
   let t = '', act = '';
   if (UPD.state === 'checking') t = 'Recherche d\'une mise à jour…';
   else if (UPD.state === 'none') t = UPD.manual ? 'Tu as la dernière version.' : '';
-  else if (UPD.state === 'available') { t = 'P-Flow ' + v + ' est disponible.'; act = isNative ? '<button class="btn primary" data-act="upd-download">Télécharger</button>' : '<button class="btn primary" data-act="upd-reload">Recharger la page</button>'; }
-  else if (UPD.state === 'downloading') t = 'Téléchargement de P-Flow ' + v + '… ' + UPD.pct + ' %';
-  else if (UPD.state === 'ready') { t = 'P-Flow ' + v + ' est téléchargé.' + (UPD.msg ? ' ' + UPD.msg : ''); act = '<button class="btn primary" data-act="upd-install">Installer</button>'; }
-  else if (UPD.state === 'error') { t = UPD.msg; if (UPD.info && isNative) act = '<button class="btn ghost" data-act="upd-download">Réessayer</button>'; }
+  else if (UPD.state === 'available') t = 'P-Flow ' + v + ' est disponible.' + (isNative ? ' Il se télécharge dans ton navigateur.' : '');
+  else if (UPD.state === 'error') t = UPD.msg;
+  if (UPD.info) act = isNative ? '<button class="btn primary" data-act="upd-get">Télécharger</button>' : '<button class="btn primary" data-act="upd-reload">Recharger la page</button>';
   st.textContent = t; st.hidden = !t;
   $('#upd-actions').innerHTML = act;
-  $('#upd-check').disabled = UPD.state === 'checking' || UPD.state === 'downloading';
+  $('#upd-check').disabled = UPD.state === 'checking';
   $('#upd-auto-txt').textContent = UPD_FREQ_LABEL[updAuto()];
-  const pr = $('#upd-progress'); pr.hidden = UPD.state !== 'downloading'; pr.value = UPD.pct;
 }
 // Choix de la fréquence de vérification (patch 4) : une ligne qui ouvre un petit menu en verre (pilule de choix),
 // même clé `pf-maj-auto` et mêmes valeurs qu'avant (réglage propre à l'appareil, rien dans Firestore).

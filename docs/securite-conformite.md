@@ -20,9 +20,9 @@ En place :
 - Aucune statistique d'usage, pub ni outil de suivi (pas de Firebase Analytics, Crashlytics, Sentry…) : à garder ainsi.
 - Connexion : Google ou email + mot de passe (Firebase Auth).
 - Google Drive avec l'accès minimal `drive.file` (l'appli ne voit que ses propres fichiers).
-- Mises à jour téléchargées seulement depuis les releases du dépôt, paquet vérifié avant installation.
+- Mises à jour (patch 10) : l'appli prévient et ouvre la page de téléchargement (adresse fixe dans le module natif) dans le navigateur ; elle ne télécharge et n'installe plus rien. Android refuse de toute façon une APK signée avec une autre clé.
 - Export tableur protégé contre les formules (patch 7). Fonction `esc()` pour le texte inséré dans la page.
-- Permissions Android : `INTERNET`, `REQUEST_INSTALL_PACKAGES` (mises à jour intégrées).
+- Permissions Android : `INTERNET`, `USE_BIOMETRIC`. `REQUEST_INSTALL_PACKAGES` retirée au patch 10 (20/12/2026) : Play Protect classait P-Flow « appli dangereuse » ; cause probable, non confirmée par Google (un autre projet, OpenAmpere, a obtenu « dangereuse » avec cette permission et « sûre » sans : github.com/Gr33ndev/OpenAmpere/issues/610).
 - Effacement d'un jour, d'un mois, d'une année ou de tout le compte (patch 8).
 - Patch 9 (15/12/2026) : verrou facultatif de l'appli sur Android (empreinte, visage ou code du téléphone, `USE_BIOMETRIC`), contenu caché dans les applis récentes quand il est activé ; sauvegarde Android désactivée (`allowBackup="false"` : les jetons de connexion et réglages de l'appareil ne partent plus dans la sauvegarde Google du téléphone) ; limites à l'import (20 000 lignes, libellés de 140 caractères, montants jusqu'à 100 millions, Excel limité à 60 Mo une fois ouvert) et à la restauration (libellés de 500 caractères, montants jusqu'à 1 milliard) ; tests d'intrusion automatiques (`tests/securite/`, lancés à chaque construction dans un job à part, sans secret ni droit d'écriture, firebase-tools figé par `tests/securite/emulateur/package-lock.json` : revue du 17/12/2026) : règles Firestore sur l'émulateur, injection de code dans les libellés et les demandes (scénario `Patch9`), failles connues des bibliothèques.
 
@@ -32,7 +32,7 @@ Points à surveiller :
 - Pas d'App Check, clé d'API Firebase non restreinte (réglages de console).
 - ~~Règles Firestore non testées~~ : patch 9, `tests/securite/regles.mjs` (45 tentatives d'intrusion ; 1ʳᵉ exécution : 44 bloquées comme prévu, 1 erreur du test lui-même, corrigée), lancé par le workflow.
 - Failles hautes / critiques signalées par `npm audit` dans Firebase 11 (`@grpc/grpc-js`, `websocket-driver`) : code réservé à Node.js, absent de l'appli (vérifié dans `dist/` le 15/12/2026) ; ignorées par `tests/securite/audit.mjs` jusqu'à la montée vers Firebase 13 (patch 10).
-- Mises à jour intégrées incompatibles avec le Play Store : une appli distribuée par Google Play ne peut pas se mettre à jour autrement que par Google Play, et `REQUEST_INSTALL_PACKAGES` n'y est pas permise pour ça. Une version Play Store devra désactiver la mise à jour intégrée et retirer cette permission (la version APK du site peut la garder).
+- ~~Mises à jour intégrées incompatibles avec le Play Store~~ (retirées au patch 10) : une appli distribuée par Google Play ne peut pas se mettre à jour autrement que par Google Play, et `REQUEST_INSTALL_PACKAGES` n'y est pas permise pour ça. Une version Play Store devra désactiver la mise à jour intégrée et retirer cette permission (la version APK du site peut la garder).
 
 ## Registre des données (à tenir à jour : sert de base à la future politique de confidentialité)
 | Donnée | Où | Pourquoi | Durée |
@@ -64,7 +64,7 @@ Points à surveiller :
 **Avant un lancement public** (obligatoire, en plus de `docs/en-reflexion.md`) :
 9. Politique de confidentialité et mentions légales à partir du registre ci-dessus ; formulaire « Sécurité des données » sur le Play Store.
 10. « Supprimer mon compte » dans l'appli et lien web de demande de suppression (exigé par Google Play).
-11. Version Play Store sans mise à jour intégrée ni `REQUEST_INSTALL_PACKAGES`.
+11. ✅ (patch 10) Version Play Store sans mise à jour intégrée ni `REQUEST_INSTALL_PACKAGES`. Y retirer aussi le lien vers la page de téléchargement.
 12. App Check imposé, inscriptions ouvertes protégées (abus, quotas).
 13. ✅ (patch 9, Android) Verrou de l'appli (code ou empreinte), écran masqué dans les applis récentes.
 14. Audit complet par quelqu'un qui n'a pas écrit le code (au minimum une revue indépendante complète avec MASVS ; idéalement un professionnel).

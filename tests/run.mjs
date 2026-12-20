@@ -142,6 +142,15 @@ async function open(cfg, docs, opts = {}) {
     window.__PFLOW_SEED__ = s; window.__PFLOW_NO_USER__ = noUser; if (tok) window.__PFLOW_DRIVE_TOKEN__ = tok;
     if (!sessionStorage.getItem('pf-test-init')) { sessionStorage.setItem('pf-test-init', '1'); for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v); }
   }, [seed, !!opts.noUser, opts.driveToken || null, ls]);
+  // Patch 10 : appli Android simulée (vrai @capacitor/core, pont natif factice) ; window.__NATIF__ = appels reçus.
+  if (opts.android) await page.addInitScript(refuse => {
+    const m = (names, rtype = 'promise') => names.map(name => ({ name, rtype }));
+    window.__NATIF__ = []; window.androidBridge = { postMessage() {} };
+    const call = (p, f, o) => { window.__NATIF__.push({ p, f, o }); return refuse.includes(f) ? Promise.reject(new Error('refusé')) : Promise.resolve(f === 'setSystemBars' ? { top: 24 } : {}); };
+    window.Capacitor = { nativePromise: call, nativeCallback: (p, f, o) => { call(p, f, o); return Promise.resolve('cb'); }, PluginHeaders: [
+      { name: 'PFlowNative', methods: m(['authorizeDrive', 'saveFile', 'openUpdatePage', 'setSystemBars', 'authenticate', 'setPrivacy']) },
+      ...['App', 'Keyboard'].map(name => ({ name, methods: [...m(['addListener'], 'callback'), ...m(['removeListener', 'exitApp', 'getInfo'])] })) ] };
+  }, opts.refuse || []);
   await page.goto(URL_APP);
   return { ctx, page, errors };
 }
@@ -591,6 +600,37 @@ async function scenarioMisesAJour(cfg, fx, tag) {
   await until(o.page, () => document.getElementById('upd-status').textContent.includes('dernière version'), null, 'vérification manuelle : « Tu as la dernière version »');
   check(await o.page.locator('#update').isHidden(), 'pas de bandeau sans nouvelle version');
   check(o.errors.length === 0, 'aucune erreur dans la console' + (o.errors.length ? ' : ' + o.errors.join(' | ') : ''));
+  await o.ctx.close();
+}
+// Patch 10 : mises à jour sur Android. L'appli prévient et ouvre la page de téléchargement dans le navigateur ;
+// elle ne télécharge et n'installe plus rien elle-même (alerte Play Protect du 20/12/2026).
+async function scenarioMajAndroid(cfg, fx, tag) {
+  const v = { version: '0.2.1-beta', build: 9999, apk: 'https://pirate.example/faux.apk' };
+  let o = await open(cfg, fx.docs, { date: fx.expect._date, version: v, android: true });
+  await waitApp(o.page);
+  await until(o.page, () => document.getElementById('update').innerText.includes('0.2.1 bêta'), null, 'Android : bandeau « 0.2.1 bêta est disponible »');
+  const calls = () => o.page.evaluate(() => window.__NATIF__.filter(c => c.p === 'PFlowNative').map(c => c.f));
+  check(!(await calls()).some(f => /apk/i.test(f)), 'Android : rien n\'est téléchargé en arrière-plan');
+  check(!(await o.page.content()).includes('pirate.example'), 'Android : l\'adresse reçue d\'Internet n\'est jamais utilisée');
+  if (process.env.SHOT) { await o.page.waitForTimeout(3500); await o.page.screenshot({ path: join(OUT, 'maj-bandeau-' + tag + '.png') }); }
+  await o.page.click('#update [data-act="upd-get"]');
+  await until(o.page, () => window.__NATIF__.filter(c => c.f === 'openUpdatePage').length === 1, null, 'Android : « Télécharger » ouvre la page dans le navigateur');
+  check(await o.page.evaluate(() => { const c = window.__NATIF__.find(x => x.f === 'openUpdatePage'); return !c.o || !Object.keys(c.o).length; }), 'Android : aucune adresse transmise (elle est fixe dans le module natif)');
+  await reglages(o.page, 'apropos');
+  check((await o.page.locator('#upd-status').innerText()).includes('navigateur'), 'Android, Réglages : téléchargement dans le navigateur annoncé');
+  check(await o.page.locator('#upd-actions [data-act="upd-get"]').count() === 1, 'Android, Réglages : bouton Télécharger');
+  if (process.env.SHOT) { await o.page.waitForTimeout(900); await o.page.screenshot({ path: join(OUT, 'maj-reglages-' + tag + '.png') }); }
+  await o.page.click('#upd-check');
+  await until(o.page, () => document.getElementById('upd-status').textContent.includes('0.2.1 bêta'), null, 'Android : nouvelle vérification');
+  check(await o.page.locator('#update').isVisible(), 'Android : le bandeau reste après une nouvelle vérification');
+  noErr(o.errors, 'Android');
+  await o.ctx.close();
+  o = await open(cfg, fx.docs, { date: fx.expect._date, version: v, android: true, refuse: ['openUpdatePage'] });
+  await waitApp(o.page);
+  await reglages(o.page, 'apropos');
+  await until(o.page, () => !!document.querySelector('#upd-actions [data-act="upd-get"]'), null, 'Android, sans navigateur : bouton Télécharger');
+  await o.page.click('#upd-actions [data-act="upd-get"]');
+  await until(o.page, () => document.getElementById('upd-status').textContent.includes('Aucun navigateur'), null, 'Android, sans navigateur : message clair');
   await o.ctx.close();
 }
 
@@ -2159,6 +2199,7 @@ for (const file of fixtures) {
     await go('Acces', () => scenarioAcces(cfg, fx, tag));
     await go('Sauvegardes', () => scenarioSauvegardes(cfg, fx, tag));
     await go('MisesAJour', () => scenarioMisesAJour(cfg, fx, tag));
+    if (last && cfg.isMobile) await go('MajAndroid', () => scenarioMajAndroid(cfg, fx, tag));
     if (fx.expect.epargne) await go('Epargne', () => scenarioEpargne(cfg, fx, tag));
     if (oldFormat) await go('OffreEpargne', () => scenarioOffreEpargne(cfg, fx, tag));
     if (cfg.name === 'téléphone clair') await go('RefaireConfig', () => scenarioRefaireConfig(cfg, fx, tag));
