@@ -115,7 +115,7 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
 
 ### Patch 11 (visuel « liquid glass ») : publié dans la 0.1.9 bêta le 17/12/2026 (détail : `docs/historique-patchs.md`)
 
-### Patch 12 (0.1.11 bêta) : comprendre son argent (repères + graphiques au choix ; idées du propriétaire, 17/12/2026)
+### Patch 12 (0.1.11 bêta) : comprendre son argent (repères + graphiques au choix, 17/12/2026 ; budgets, buts d'épargne et note du mois, 20/12/2026 ; idées validées par le propriétaire)
 - **Repères pour gérer son argent** :
   - Repères calculés sur le téléphone avec les données déjà dans l'appli (rien d'envoyé, aucune donnée nouvelle) ; ton neutre et court (« Repère », jamais « Alerte ») ; un seul repère à la fois dans Mois (carte qu'on peut masquer), un bilan dans Année, interrupteur dans Réglages ; ⓘ avec la source et « repère général, pas un conseil personnalisé ». Jamais de produit, de banque ni de placement conseillé (AMF : le conseil en investissement = recommandations personnalisées sur des instruments financiers, réservé aux prestataires agréés et aux CIF ; aucun texte ne vise un simple repère comme « 35 % », rester général).
   - Repères 2027 (recherche du 17/12/2026 ; une table `REPERES` datée et sourcée, revérifiée chaque janvier) :
@@ -135,6 +135,13 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
     - Mois, cascade : barres (actuel), anneau « où va ton revenu » (dépenses, URSSAF, épargne, reste).
     - Nouveaux : comparaison avec l'an dernier (même mois), calendrier des dépenses du mois (jours colorés selon ce qui sort), évolution d'un libellé ou d'une catégorie sur 12 mois (en touchant une ligne de « Où part l'argent »), jauge de l'objectif de fin de mois.
   - Foyer (patch 13) : part de chacun avec ces mêmes graphiques.
+- **Budgets, buts d'épargne et note du mois** (validés le 20/12/2026, après comparaison avec un tableur de budget du commerce ; par ordre d'intérêt) :
+  1. **Budget par catégorie** : montant prévu par mois pour une catégorie (« Courses : 210 € sur 300 €, reste 90 € »), barre de progression, ton neutre si c'est dépassé. Facultatif, catégorie par catégorie ; rien ne change à l'écran sans budget. Catégories automatiques réutilisées (`CATS`, `catKey()`), libellés toujours libres.
+  2. **But d'épargne** : montant à atteindre pour un compte d'épargne, date facultative (« Vacances : 400 € sur 1 000 € ») ; avec une date, ce qu'il faut mettre de côté par mois.
+  3. **Note du mois** : un petit texte libre par mois, dans Mois (~500 caractères).
+  - Données (règle n°1) : `users/{uid}/budgets/{cat}` (`montant`, `createdAt`), `users/{uid}/buts/{id}` (`compte` = `label` du compte dans `epargne`, `montant`, `date` facultative, `createdAt`), `users/{uid}/notes/{AAAA-MM}` (`texte`, `createdAt`). À part des réglages, car une restauration ne touche pas aux réglages ; rien dans `entries`, `recurring` ni `epargne` : les anciennes versions ignorent tout. Ajoutées à `BK_COLS` (format de sauvegarde suivant celui du patch 10), à la restauration, à l'effacement, à l'export tableur et au registre. Note : taille limitée, `esc()` à l'affichage. Images d'abord.
+  - À voir avec le propriétaire au début du patch : budget identique tous les mois ou réglable mois par mois (comme `objectif` / `objectifs`) ; fixes comptés dans le budget de leur catégorie ; plusieurs buts sur un même compte.
+  - Écarté pour l'instant (avis de Claude, pas demandé) : suivi des investissements, autres devises que l'euro.
 
 ### Patch 13 (0.1.12 bêta) : le foyer et la communauté (foyer à plusieurs puis chacun sur son téléphone, idées et votes, espace administrateur ; idées du propriétaire, 17/12/2026)
 - **Foyer à plusieurs (niveau 1, un seul compte)** :
