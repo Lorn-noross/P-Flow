@@ -33,6 +33,10 @@ eq(mensAt(D({ paliers: [{ des: '2026-06', mensualite: 50 }, { des: '2026-03', me
 const C = D({ soldee: '2026-03-15' });
 e = echeancier(C, []);
 eq([e.lignes.length, e.fin, resteAu(C, e, '2026-03-14'), resteAu(C, e, '2026-03-15'), payeAu(e, '2030-01-01')], [7, '2026-03-15', 2550, 0, 1050], 'close le 15 mars');
+// Close à la main avec un remboursement prévu plus tard : il ne compte plus ; il revient si la dette est reprise.
+e = echeancier(C, [V('2026-03-15', 100), V('2026-04-10', 500)]);
+eq([e.vers.map(v => v.date), e.fin, resteAu(C, e, '2026-04-10')], [['2026-03-15'], '2026-03-15', 0], 'close : remboursement prévu après ignoré');
+eq(echeancier(D({ soldee: null }), [V('2026-04-10', 500)]).vers.length, 1, 'reprise : remboursement compté de nouveau');
 // Durée → mensualité, et retour : jamais un mois de trop.
 eq(mensPour(3600, 24), 150, 'durée 24 mois');
 for (const [t, n] of [[1000, 3], [999.99, 7], [12345.67, 60], [250000, 300], [100, 12], [0.1, 3]]) { const x = echeancier(D({ total: t, mensualite: mensPour(t, n) }), []); eq([x.lignes.length <= n, sum(x)], [true, t], t + ' € en ' + n + ' mois'); }

@@ -1816,6 +1816,12 @@ async function scenarioPatch10(cfg, fx, tag) {
   check(clean(await page.locator('#f-preview').innerText()) === '24mois·finienfévrier2028', '+ Dette : 24 mois, fini en février 2028');
   await page.click('#know-seg [data-k="duree"]');
   check(await page.inputValue('#f-mens') === '24' && clean(await page.locator('#f-preview').innerText()) === '150€parmois·finienfévrier2028', '+ Dette : « La durée » convertie en 24 mois');
+  // Revue du 20/12/2026 : regarder « La durée » ne change pas la mensualité tapée (175 € donnait 171,43 €).
+  await page.click('#know-seg [data-k="mens"]'); await page.fill('#f-mens', '175'); await page.click('#know-seg [data-k="duree"]');
+  check(await page.inputValue('#f-mens') === '21' && clean(await page.locator('#f-preview').innerText()).startsWith('175€parmois'), '+ Dette : « La durée » affichée, toujours 175 € par mois');
+  await page.click('#know-seg [data-k="mens"]');
+  check(await page.inputValue('#f-mens') === '175', '+ Dette : la mensualité tapée revient telle quelle');
+  await page.click('#know-seg [data-k="duree"]');
   await page.fill('#f-mens', '12');
   check(clean(await page.locator('#f-preview').innerText()) === '300€parmois·finienfévrier2027', '+ Dette : 12 mois = 300 € par mois');
   await page.click('#know-seg [data-k="mens"]');
@@ -1932,6 +1938,55 @@ async function scenarioPatch10(cfg, fx, tag) {
   noErr(errors, 'dettes');
   await ctx.close();
 
+  // 7 bis. Revue du 20/12/2026 : début et mensualité corrigés ensemble ; effacer un mois qui avait fini une dette ;
+  // remboursement en plus retrouvé dans un relevé de banque (même en changeant de mois).
+  {
+    const D = U + 'dettes/', W = U + 'dettes-versements/';
+    const p = await open(cfg, Object.assign({}, fx.docs, {
+      [D + 'n1']: { label: 'Prêt futur', total: 1000, mensualite: 150, start: '2026-05', createdAt: 5 },
+      [D + 'n2']: { label: 'Petit prêt', total: 500, mensualite: 50, start: '2026-01', createdAt: 6 },
+      [W + 'w2']: { dette: 'n2', montant: 350, date: '2026-03-10', createdAt: 7 }, // 3 × 50 + 350 = 500 : finie le 10 mars
+      [D + 'n3']: { label: 'Prêt relevé', total: 2000, mensualite: 60, start: '2026-01', createdAt: 8 },
+      [W + 'w3']: { dette: 'n3', montant: 321, date: '2026-02-28', createdAt: 9 },
+      [W + 'w4']: { dette: 'n3', montant: 123, date: '2026-03-13', createdAt: 10 },
+      [U + 'pointages/w4']: { passee: false, createdAt: 11 },
+    }), { date: E._date });
+    const q = p.page, dbq = () => dump(q);
+    await waitApp(q);
+    await q.click('#dt-card [data-id="n1"]'); await until(q, () => document.getElementById('panel-title').textContent === 'Prêt futur', null, 'dette à venir ouverte');
+    await q.click('[data-act="edit-dette"]'); await until(q, () => !document.getElementById('sheet-bg').hidden, null, 'dette à venir : modifier');
+    await q.waitForTimeout(450);
+    await q.evaluate(() => { const s = document.getElementById('f-start'); s.value = '2026-01'; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await q.fill('#f-mens', '100');
+    check(clean(await q.locator('#f-preview').innerText()).startsWith('10mois'), 'début et mensualité corrigés : 10 mois à 100 € (' + clean(await q.locator('#f-preview').innerText()) + ')');
+    await q.click('#f-save'); await until(q, () => document.getElementById('sheet-bg').hidden, null, 'dette à venir : enregistrée');
+    const n1 = (await dbq())[D + 'n1'];
+    check(n1.start === '2026-01' && n1.mensualite === 100 && !n1.paliers, 'début et mensualité corrigés ensemble : toute la dette à 100 € (' + JSON.stringify(n1) + ')');
+    // Effacer mars : « Petit prêt » n'est plus soldée, c'est dit avant.
+    await reglages(q, 'donnees');
+    await q.evaluate(() => window.scrollTo(0, 0));
+    await q.locator('[data-act="view"][data-view="mois"]:visible').click();
+    await q.click('#ctx [data-act="er-menu"]'); await q.locator('.pop [role="option"], .pop button', { hasText: /ffacer/ }).first().click();
+    await until(q, () => /Seront effacés/.test((document.getElementById('er-body') || {}).textContent || ''), null, 'effacer mars : récapitulatif');
+    const er = await q.locator('#er-body').innerText();
+    check(/Dette plus soldée : Petit prêt\. Les mensualités reprendront\./.test(er.replace(/\s+/g, ' ')) && !/Prêt relevé\./.test(er), 'effacer mars : la dette qui reprendrait est annoncée (' + er.replace(/\s+/g, ' ').slice(0, 260) + ')');
+    await q.click('#panel-close');
+    // Relevé : 321 € notés le 28 février et débités le 2 mars ; 123 € « pas encore passés », débités le 14 mars.
+    await reglages(q, 'donnees');
+    const tr = (d, a, n) => '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>' + d + '<TRNAMT>' + a + '<FITID>' + d + n.length + '<NAME>' + n + '</STMTTRN>';
+    const ofx = 'OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>' + tr('20260302', -321, 'VIR BANQUE X') + tr('20260314', -123, 'VIR BANQUE X') + tr('20260313', -77.7, 'CB LIBRAIRIE') + '</BANKTRANLIST><LEDGERBAL><BALAMT>900.00<DTASOF>20260315</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>';
+    await q.setInputFiles('#imp-bank', { name: 'releve.ofx', mimeType: 'application/x-ofx', buffer: Buffer.from(ofx, 'utf8') });
+    await until(q, () => document.getElementById('panel-title').textContent === 'Importer un relevé' && /déjà dans P-Flow/.test(document.getElementById('panel-body').textContent), null, 'relevé : fenêtre');
+    check(/2 lignes déjà dans P-Flow/.test((await q.locator('#panel-body').textContent()).replace(/[\u00a0\u202f]/g, ' ')), 'relevé : les deux remboursements en plus sont reconnus');
+    await q.click('[data-act="imp-go"]');
+    await until(q, () => Object.values(window.__PFLOW_DB__.dump()).some(v => v.amount === 77.7), null, 'relevé : importé');
+    const di = await dbq();
+    check(!Object.entries(di).some(([k, v]) => /\/entries\//.test(k) && (v.amount === 321 || v.amount === 123)), 'relevé : aucun remboursement compté deux fois');
+    check(di[U + 'pointages/w4'].passee === true, 'relevé : remboursement « pas encore passé » maintenant passé (sinon retiré deux fois du compte prévu)');
+    noErr(p.errors, 'revue des dettes');
+    await p.ctx.close();
+  }
+
   // 8. Restaurer une sauvegarde dans un compte où les dettes manquent ; sans dette, aucune carte
   const sans = Object.fromEntries(Object.entries(fx.docs).filter(([k]) => !k.includes('/dettes')));
   let o = await open(cfg, fx.docs, { date: E._date }); await waitApp(o.page); await reglages(o.page, 'donnees');
@@ -1952,6 +2007,14 @@ async function scenarioPatch10(cfg, fx, tag) {
 
 const fixtures = readdirSync(join(ROOT, 'tests/fixtures')).filter(f => f.endsWith('.json')).sort((a, b) => { const A = verKey(a), B = verKey(b); for (let i = 0; i < Math.max(A.length, B.length); i++) if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) - (B[i] || 0); return a.localeCompare(b); });
 // Patch 6 : catégories, fixe chaque semaine, brouillon du +, didacticiel, rappel du solde, import (tableau et relevé).
+// « Annuler le dernier import » : deux touchers. Un rendu encore en attente (données de l'import) peut remettre le bouton
+// à zéro entre les deux sur une machine chargée : on attend que tout soit redessiné, puis on vérifie la confirmation.
+async function impUndo(page) {
+  await page.waitForTimeout(800);
+  await page.click('[data-act="imp-undo"]');
+  await until(page, () => document.querySelector('[data-act="imp-undo"]').classList.contains('armed'), null, 'annuler l\'import : confirmation demandée');
+  await page.click('[data-act="imp-undo"]');
+}
 async function scenarioPatch6(cfg, fx, tag) {
   const E = fx.expect, U = 'users/uid-test/';
   let { ctx, page, errors } = await open(cfg, fx.docs, { date: E._date });
@@ -2093,7 +2156,7 @@ async function scenarioPatch6(cfg, fx, tag) {
   await until(page, () => /Rien à ajouter/.test(document.querySelector('[data-act="imp-go"]').textContent), null, 'réimport du même fichier : rien à ajouter');
   await page.click('#panel-close');
   await until(page, () => !document.getElementById('imp-last').hidden, null, 'Réglages : « Annuler le dernier import »');
-  await page.click('[data-act="imp-undo"]'); await page.click('[data-act="imp-undo"]');
+  await impUndo(page);
   await until(page, () => Object.keys(window.__PFLOW_DB__.dump()).filter(k => /\/entries\/imt/.test(k)).length === 0, null, 'import annulé : opérations retirées');
 
   // 8. Relevé de banque (OFX) : loyer déjà compté par le fixe, Netflix repéré comme fixe, solde noté
@@ -2121,7 +2184,7 @@ async function scenarioPatch6(cfg, fx, tag) {
   check(db[U + 'urssaf/2026-01'] && db[U + 'urssaf/2026-01'].payee === true && db[U + 'urssaf/2026-01'].montant === 95.37, 'relevé : URSSAF de janvier payée');
   // Annuler : ce qui existait avant l'import est remis tel quel, le reste est retiré.
   await until(page, () => !document.getElementById('imp-last').hidden, null, 'relevé : « Annuler le dernier import »');
-  await page.click('[data-act="imp-undo"]'); await page.click('[data-act="imp-undo"]');
+  await impUndo(page);
   await until(page, () => !Object.values(window.__PFLOW_DB__.dump()).some(v => v.label === 'Netflix'), null, 'relevé annulé : fixe Netflix retiré');
   db = await dump(page);
   check(JSON.stringify(db[U + 'pointages/e3']) === JSON.stringify({ passee: false, createdAt: 1773216000000 }), 'relevé annulé : pointage du Remboursement remis (' + JSON.stringify(db[U + 'pointages/e3']) + ')');

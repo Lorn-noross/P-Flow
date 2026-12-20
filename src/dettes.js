@@ -31,7 +31,8 @@ export const mensPour = (total, n) => Math.ceil(Math.round(total * 100) / n - 1e
 // Un remboursement en plus passe avant la mensualité du même jour et raccourcit la dette (mensualité inchangée). La
 // dernière mensualité prend ce qui reste. fin = date du dernier paiement (ou de la clôture à la main) ; trop = plus de 50 ans.
 export function echeancier(d, versements) {
-  const vs = (versements || []).filter(v => versementOk(v) && v.dette === d.id)
+  // Close à la main : un remboursement prévu après la clôture ne compte plus (il revient si la dette est reprise).
+  const vs = (versements || []).filter(v => versementOk(v) && v.dette === d.id && !(d.soldee && v.date > d.soldee))
     .sort((a, b) => a.date.localeCompare(b.date) || (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
   const lignes = [], vers = [];
   let R = r2(d.total), k = 0, n = 0;
