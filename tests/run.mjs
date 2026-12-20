@@ -891,6 +891,8 @@ async function scenarioDemandes(cfg, fx, tag) {
   await until(o.page, () => { const d = window.__PFLOW_DB__.dump(); return 'allowlist/ami@example.invalid' in d && !('demandes/ami@example.invalid' in d); }, null, 'Accepter : ajouté à la liste, demande retirée');
   await reglages(o.page, 'admin');
   await until(o.page, () => document.getElementById('req-list').textContent.includes('autre@example.invalid'), null, 'Administration : demande restante listée');
+  // Retour sur l'APK 152 : « Accepter » et « Refuser » étaient collés dans la liste (règle « rien ne se touche »).
+  check(await o.page.evaluate(() => { const [a, b] = document.querySelectorAll('#req-list .acts button'), A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); return B.left - A.right >= 8 || B.top - A.bottom >= 8; }), 'Administration : boutons Accepter et Refuser espacés');
   const ref = o.page.locator('#req-list [data-act="req-refuse"][data-email="autre@example.invalid"]');
   await ref.click();
   check('demandes/autre@example.invalid' in (await dump(o.page)), 'Refuser demande une confirmation');

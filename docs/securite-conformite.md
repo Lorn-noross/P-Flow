@@ -47,6 +47,8 @@ Points à surveiller :
 | Empreinte, visage, code du téléphone | Restent dans le téléphone (Android) : l'appli reçoit seulement « réussi » ou « non » | Verrou (patch 9) | Jamais copiés |
 | Téléchargement des mises à jour | GitHub (releases) | Mises à jour | — |
 
+**Demandes d'accès inconnues** (20/12/2026) : une adresse « prénomnom.5 chiffres@gmail.com » avec un message sans sens, le jour où une APK est analysée, vient sans doute d'un robot de test de Google (même forme que ceux du rapport de pré-lancement). La refuser. Sans accord, une personne connectée ne peut écrire que sa propre demande (`firestore.rules`).
+
 À vérifier dans la console Firebase : région d'hébergement de Firestore (à indiquer dans la politique de confidentialité).
 
 ## À faire
