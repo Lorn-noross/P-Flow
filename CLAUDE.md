@@ -112,7 +112,7 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
 
 ### Patch 11 (visuel « liquid glass ») : publié dans la 0.1.9 bêta le 17/12/2026 (détail : `docs/historique-patchs.md`)
 
-### Patch 12 (0.2.1 bêta) : comprendre son argent (repères + graphiques au choix, 17/12/2026 ; budgets, buts d'épargne et note du mois, 20/12/2026 ; idées validées par le propriétaire) : **patch en cours, commencé le 22/12/2026** ; images montrées au propriétaire le 22/12/2026, **pas encore validées : ne rien coder avant**
+### Patch 12 (0.2.1 bêta) : comprendre son argent (repères + graphiques au choix, 17/12/2026 ; budgets, buts d'épargne et note du mois, 20/12/2026 ; idées validées par le propriétaire) : **patch en cours, commencé le 22/12/2026** ; images validées le 22/12/2026, codé sur la branche `patch-12`, APK de test 162 compilée le 22/12/2026, **en attente de son retour**
 - **Images proposées le 22/12/2026 (en attente de sa validation)** : `docs/maquettes/patch12/` (compte fictif `donnees.mjs`, ajouts de style `maquette.css`, dessin `page.js`, captures `images.mjs` ; point de départ du code, jamais chargé par l'appli). Choix faits par Claude, à confirmer par lui :
   - **Budgets** : carte `#bg-card` sous la cascade (« reste 31,60 € », barre, « 268,40 € sur 300 € ») ; dépassé = « 12,40 € de plus », seul le dépassement est en couleur des dépenses. Fenêtre « Budget » : catégorie, montant, moyenne des 3 derniers mois (« D'habitude »), « Tous les mois / Seulement octobre » (comme l'objectif).
   - **But d'épargne** : dans la carte Épargne, « sur 1 500 € » et barre violette sous le compte (comme les dettes), « 75 €/mois jusqu'en juin 2027 » avec une date (mois comptés à partir du mois suivant). Compte sans but : inchangé.
