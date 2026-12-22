@@ -2731,6 +2731,8 @@ async function scenarioCheckup(cfg, fx) {
   const U = 'users/uid-test/', E = fx.expect, m = E._date.slice(0, 7), d = Object.assign({}, fx.docs), op = (id, amount, day) => ({ op: id, label: 'Livret test', amount, date: m + '-' + day, month: m, createdAt: 1 });
   // Solde d'épargne noté le 5, versement automatique le 7 : il compte (avant : avalé par le solde).
   Object.assign(d, { [U + 'epargne/ck']: op('solde', 500, '05'), [U + 'periodiques/ck']: { type: 'epargne', label: 'Livret test', amount: 40, urssaf: false, freq: 'mois', start: '2026-01', end: null, createdAt: 1 }, [U + 'jours/ck']: { jour: 7, createdAt: 1 },
+    [U + 'budgets/logement']: { montant: 600, createdAt: 1 }, [U + 'budgets/courses']: { montant: 80, createdAt: 1 }, [U + 'budgets/autres']: { montant: 50, createdAt: 1 },
+    [U + 'budgets/banque']: { montant: 1, createdAt: 1 }, [U + 'entries/ckb']: { type: 'depense', label: 'Frais bancaires', amount: 9, urssaf: false, date: m + '-03', month: m, createdAt: 1 },
     [U + 'hebdo/ck']: { type: 'depense', label: 'Marché', amount: 10, wday: 1, start: '2026-01-05', end: null, urssaf: false, createdAt: 1 } });
   let { ctx, page, errors } = await open(cfg, d, { date: E._date });
   await waitApp(page);
@@ -2744,6 +2746,16 @@ async function scenarioCheckup(cfg, fx) {
   await page.evaluate(() => document.querySelector('#dt-card [data-act="dette-open"]').click());
   await until(page, () => !document.getElementById('panel-bg').hidden, null, 'fenêtre d\'une dette');
   check(await page.evaluate(() => { const t = document.createElement('i'); t.style.color = 'var(--c-fixes)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return getComputedStyle(document.querySelector('.dt-bar i')).backgroundColor === c; }), 'dette : même couleur de barre dans la carte et la fenêtre');
+  await page.keyboard.press('Escape'); await until(page, () => document.getElementById('panel-bg').hidden, null, 'fenêtre fermée');
+  // Idée A : en clair, champs blancs dans les fenêtres ; le sombre ne change pas. Idée B : budgets aux couleurs de l'anneau.
+  await page.evaluate(() => [...document.querySelectorAll('[data-act="add"]')].find(e => e.checkVisibility()).click());
+  await until(page, () => document.querySelector('.sheet .input') && [...document.querySelectorAll('.sheet .input')].some(e => e.checkVisibility()), null, 'fenêtre d\'ajout');
+  const champ = await page.evaluate(() => getComputedStyle([...document.querySelectorAll('.sheet .input')].find(e => e.checkVisibility())).backgroundColor);
+  check((champ === 'rgb(255, 255, 255)') === (cfg.colorScheme !== 'dark'), 'fenêtre : champs blancs en clair seulement (' + champ + ')');
+  await page.keyboard.press('Escape');
+  const teintes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#bg-card .bg-row')].map(e => [e.dataset.k, [(e.className.match(/\bk(\d)\b/) || [])[1], getComputedStyle(e.querySelector('.sw')).backgroundColor === getComputedStyle(e.querySelector('.bar i')).backgroundColor]])));
+  check(teintes.logement[0] === '1' && teintes.courses[0] === '3' && teintes.banque[0] === '8' && teintes.autres[0] === '0' && Object.values(teintes).every(t => t[1]), 'budgets : couleurs de l\'anneau, pastille et barre pareilles (' + JSON.stringify(teintes) + ')');
+  check(await page.evaluate(() => /gradient/.test(getComputedStyle(document.querySelector('.bg-row.k8.over .bar i+i')).backgroundImage)), 'budgets : dépassement hachuré pour la catégorie déjà rouge');
   noErr(errors, 'check-up'); await ctx.close();
 
   // Tailles d'écran, montants ordinaires puis très grands : rien ne sort de sa colonne, lignes alignées sur le titre.

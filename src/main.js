@@ -2306,12 +2306,13 @@ function renderBudgetCard(m, d, ok) {
   const was = !el.hidden && bgShown === m;
   el.hidden = !rows.length;
   if (el.hidden) { bgShown = ok ? m : bgShown; return; }
-  const cats = monthCats(d), mo = MONTHS[pYM(m).m - 1];
+  // Mêmes couleurs que l'anneau « Où part l'argent » (idée B, validée sur images le 22/12/2026).
+  const cats = monthCats(d), mo = MONTHS[pYM(m).m - 1], col = couleursAnneau(rows.map(r => r.k).filter(k => k !== 'autres'));
   el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Budgets</h3>' + infoBtn('bg-card', 'Budgets') + '</span>' + (S.readOnly ? '' : '<button type="button" class="link" data-act="bg-open" data-k="">Ajouter</button>') + '</div>' +
     infoBubble('bg-card', 'Ce que tu prévois par mois, et ce qu\'il en reste. Tes charges fixes comptent dans leur catégorie.') +
     '<div>' + rows.map(({ k, label, b }) => {
       const v = cats[k] || 0, over = v > b.max, diff = eurC(Math.abs(b.max - v));
-      return '<button type="button" class="bg-row' + (over ? ' over' : '') + '" data-act="bg-open" data-k="' + k + '"' + (S.readOnly ? ' disabled' : '') + '><span class="l">' + esc(label) + '</span>' +
+      return '<button type="button" class="bg-row k' + (col[k] || 0) + (over ? ' over' : '') + '" data-act="bg-open" data-k="' + k + '"' + (S.readOnly ? ' disabled' : '') + '><span class="l"><i class="sw"></i>' + esc(label) + '</span>' +
         '<span class="a">' + (over ? '<b>' + esc(diff) + '</b> de plus' : 'reste <b>' + esc(diff) + '</b>') + '</span>' +
         '<span class="bar"><i style="width:' + ((over ? b.max / v : v / b.max) * 100).toFixed(1) + '%"></i>' + (over ? '<i></i>' : '') + '</span>' +
         '<span class="m">' + esc(eurC(v) + ' sur ' + eurC(b.max)) + (b.own ? ' · seulement en ' + esc(mo) : '') + '</span></button>';

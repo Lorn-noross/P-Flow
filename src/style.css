@@ -656,6 +656,11 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
   -webkit-backdrop-filter:blur(20px) saturate(1.25);backdrop-filter:blur(20px) saturate(1.25)}
 @supports (color:color-mix(in srgb,red,blue)){.sheet{background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 7%,transparent) 0%,transparent 40%),var(--pop-glass)}}
 .sheet .input,.sheet .suggest{background:var(--pop-fill)} /* boutons à choix : fond d'origine, pour garder le contraste du choix */
+/* Idée A (validée sur images le 22/12/2026) : en clair, fenêtre presque blanche et champs blancs au fin contour (avant :
+   gris sur gris). Le thème sombre ne change pas. */
+:root[data-scheme="light"] .sheet{--pop-glass:rgba(247,249,253,.94);--pop-fill:#fff;--surface-2:rgba(15,23,34,.055)}
+:root[data-scheme="light"] .sheet .input:not(:focus){border-color:rgba(15,23,34,.10)}
+:root[data-scheme="light"] .grab{background:rgba(15,23,34,.2)}
 .sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sheet-head h2{font-family:var(--f-display);font-size:calc(21*var(--u));font-weight:700;letter-spacing:-.015em}
 .amount-wrap{display:flex;align-items:baseline;gap:8px;border-bottom:2px solid var(--line);padding-bottom:2px}
@@ -1227,11 +1232,14 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 /* Budgets : une ligne touchable par catégorie (nom | ce qu'il reste, barre, dépensé sur prévu). */
 .bg-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 8px;text-align:left;border-radius:14px}
 .bg-row .l{font-weight:580;overflow-wrap:anywhere}
+.bg-row .sw{width:12px;height:12px;border-radius:4px;background:var(--k);margin-right:9px}
 .bg-row .a{font-family:var(--f-data);font-size:calc(14*var(--u));font-variant-numeric:tabular-nums;white-space:nowrap}
 .bg-row .a b{font-weight:650}
 .bg-row .bar{height:8px;border-radius:4px;display:flex;gap:2px}
-.bg-row .bar i{flex:none;background:var(--accent);border-radius:4px}
+.bg-row .bar i{flex:none;background:var(--k);border-radius:4px}
 .bg-row.over .bar i+i{flex:1;background:var(--c-dep)}
+/* Catégorie déjà rouge dans l'anneau : dépassement hachuré (comme « Il manque »), pour le voir quand même. */
+.bg-row.k8.over .bar i+i{background:repeating-linear-gradient(135deg,var(--c-dep) 0 5px,var(--neg-soft) 5px 9px)}
 .bg-row .m{grid-column:1/-1;font-size:calc(12.5*var(--u));color:var(--muted)}
 /* But d'épargne : la barre des dettes, en violet. */
 .but-item .bar i{background:var(--c-ep)}
