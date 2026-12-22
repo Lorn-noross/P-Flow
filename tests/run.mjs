@@ -1472,7 +1472,7 @@ async function scenarioPatch5(cfg, fx, tag) {
   await waitApp(page);
   // 1. Gros chiffre en premier, puis les boutons, puis un seul bloc URSSAF ; une seule ligne sous le gros chiffre
   check(await page.evaluate(() => { const h = document.querySelector('#v-mois .hero'); return !h.previousElementSibling && h.nextElementSibling && h.nextElementSibling.id === 'urssaf-block'; }), 'rien au-dessus du gros chiffre ; bloc URSSAF juste sous les boutons d\'ajout');
-  check(clean(await page.locator('#urssaf-line').innerText()) === 'URSSAFdemars' + eur(P.dueMars) + 'Àpayeravantle30avril', 'bloc URSSAF : « URSSAF de mars · ' + eur(P.dueMars) + ' · À payer avant le 30 avril » (' + clean(await page.locator('#urssaf-line').innerText()) + ')');
+  check(clean(await page.locator('#urssaf-line').innerText()) === 'URSSAFdemars' + eur(P.dueMars) + 'Àpayerd\'icile30avril', 'bloc URSSAF : « URSSAF de mars · ' + eur(P.dueMars) + ' · À payer d\'ici le 30 avril » (' + clean(await page.locator('#urssaf-line').innerText()) + ')');
   check(await page.locator('#hero-sub > span').count() === 1, 'une seule ligne sous le gros chiffre');
   check(!clean(await page.locator('#hero-sub').innerText()).includes('parrapport'), 'la comparaison des dépenses n\'est plus sous le gros chiffre');
   check(await page.evaluate(() => { const c = document.querySelector('#legend .cmp'); return !c || c.closest('#legend > div').textContent.includes('Dépenses'); }), 'comparaison avec le mois d\'avant sous la ligne Dépenses du calcul');
@@ -2028,7 +2028,7 @@ async function scenarioPatch6(cfg, fx, tag) {
   const cats = () => page.$$eval('#lists .row', rs => rs.map(r => [r.querySelector('.row-label').firstChild.textContent.trim(), (r.querySelector('.row-meta .cat') || {}).textContent || '']));
   let cs = await cats();
   const catOf = l => (cs.find(c => c[0] === l) || [])[1];
-  check(catOf('Loyer') === 'Logement' && catOf('Courses') === 'Courses' && catOf('Assurance habitation') === 'Assurances', 'catégories devinées (' + JSON.stringify(cs) + ')');
+  check(catOf('Loyer') === 'Logement' && catOf('Courses') === '' && catOf('Assurance habitation') === 'Assurances', 'catégories devinées, sauf si c\'est le même mot (' + JSON.stringify(cs) + ')');
   check(!catOf('Facture client A'), 'pas de catégorie pour un revenu');
   await page.locator('#lists .row[data-act="edit-entry"]', { hasText: 'Courses' }).first().click();
   await until(page, () => !document.getElementById('f-cat-field').hidden && document.getElementById('f-cat-txt').textContent === 'Courses · auto', null, 'fenêtre : catégorie « Courses · auto »');
@@ -2748,13 +2748,14 @@ async function scenarioCheckup(cfg, fx) {
 
   // Tailles d'écran, montants ordinaires puis très grands : rien ne sort de sa colonne, lignes alignées sur le titre.
   const gros = Object.assign({}, d, { [U + 'soldes/ck']: { montant: 1234567.89, date: E._date, createdAt: 9e12 }, [U + 'entries/ck']: { type: 'revenu', label: 'Vente', amount: 987654.32, urssaf: true, date: m + '-02', month: m, createdAt: 1 } });
-  for (const [w, h] of cfg.isMobile ? [[320, 640], [800, 1200], [1024, 768]] : [[700, 800], [1024, 700], [1180, 820], [1920, 1080]]) for (const [nom, docs] of [['', d], [', gros montants', gros]]) {
+  for (const [w, h] of cfg.isMobile ? [[320, 640], [360, 740], [800, 1200], [1024, 768]] : [[700, 800], [1024, 700], [1180, 820], [1920, 1080]]) for (const [nom, docs] of [['', d], [', gros montants', gros]]) {
     ({ ctx, page, errors } = await open(Object.assign({}, cfg, { viewport: { width: w, height: h } }), docs, { date: E._date }));
-    await waitApp(page); await page.waitForTimeout(500);
+    await waitApp(page); if (w === 360) { await page.click('[data-act="next-month"]'); await page.click('[data-act="prev-month"]'); } await page.waitForTimeout(500);
     const de = await page.evaluate(() => {
       const out = [], R = e => e.getBoundingClientRect(), vus = [...document.querySelectorAll('#v-mois .card, #v-mois .hero')].filter(e => e.checkVisibility() && !e.parentElement.closest('.card'));
       for (let i = 0; i < vus.length; i++) for (let j = i + 1; j < vus.length; j++) { const a = R(vus[i]), b = R(vus[j]); if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push((vus[i].id || vus[i].className) + ' × ' + (vus[j].id || vus[j].className)); }
       const g = document.createRange(); g.selectNodeContents(document.getElementById('hero-amount')); if (R(g).width > R(document.querySelector('.hero')).width + 1) out.push('gros chiffre trop large');
+      const mt = document.querySelector('#ctx h1'); if (mt.scrollWidth > mt.clientWidth + 5) out.push('titre du mois coupé');
       if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page plus large que l\'écran');
       for (const c of document.querySelectorAll('#ep-card, #dt-card, #bg-card, #fin-card')) { const t = c.querySelector('h3'), l = c.querySelector('.row-ico, .bg-row .l'); if (t && l && l.checkVisibility() && Math.abs(R(t).left - R(l).left) > 1.5) out.push(c.id + ' : lignes décalées du titre'); }
       return out;

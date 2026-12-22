@@ -74,9 +74,9 @@ const PRESETS = [['#2453c4', 'Bleu'], ['#7da3ff', 'Bleu clair'], ['#0e9aa7', 'Tu
 const isHex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 // Couleurs d'accentuation (réglage facultatif `accent` du compte, patch 2) : identifiant, nom, couleur claire, couleur sombre.
 // Les teintes sont dans style.css (:root[data-accent=…]) ; « bleu » = couleurs par défaut.
-const ACCENTS = [['bleu', 'Bleu', '#2A5BD7', '#7DA3FF'], ['violet', 'Violet', '#6B4BE0', '#A992FF'], ['rose', 'Rose', '#C5367C', '#F48CC0'],
-  ['rouge', 'Rouge', '#C8372F', '#FF7A70'], ['orange', 'Orange', '#C9561A', '#FF9A5C'], ['ambre', 'Ambre', '#A86A00', '#F2B84B'],
-  ['vert', 'Vert', '#13865A', '#4DC48B'], ['turquoise', 'Turquoise', '#0A8794', '#45C8D6'], ['graphite', 'Graphite', '#3A4656', '#B9C4D2']];
+const ACCENTS = [['bleu', 'Bleu', '#2A5BD7', '#7DA3FF'], ['violet', 'Violet', '#6B4BE0', '#A992FF'], ['rose', 'Rose', '#BD3477', '#F48CC0'],
+  ['rouge', 'Rouge', '#C4362E', '#FF7A70'], ['orange', 'Orange', '#B24C17', '#FF9A5C'], ['ambre', 'Ambre', '#965E00', '#F2B84B'],
+  ['vert', 'Vert', '#117A52', '#4DC48B'], ['turquoise', 'Turquoise', '#097681', '#45C8D6'], ['graphite', 'Graphite', '#3A4656', '#B9C4D2']];
 const isAccent = v => ACCENTS.some(([k]) => k === v);
 // Pastilles de Réglages → Apparence : reconstruites seulement quand le thème change (teintes claires / sombres),
 // sinon simple mise à jour de la pastille cochée (garde le focus et l'animation de la coche).
@@ -702,11 +702,11 @@ function comptes(upTo) {
   for (const e of S.epargne) if (e.label && DATE_RE.test(e.date || '') && OPS.includes(e.op) && e.date.slice(0, 7) <= lim) get(e.label).ev.push({ d: e.date, t: Number(e.createdAt) || 0, op: e.op, a: Number(e.amount) || 0 });
   for (const p of S.periodiques) {
     if (p.type !== 'epargne' || !p.label || !perStep(p) || !YM_RE.test(p.start || '')) continue;
-    const c = get(p.label); c.autos.push(p);
+    const c = get(p.label), j = jourOf(p.id) || 1; c.autos.push(p);
     for (let m = p.start, i = 0; m <= lim && i < 1200; m = addM(m, perStep(p)), i++) {
       if (p.end && m > p.end) break;
       // À son vrai jour (check-up 0.2.1) : un solde noté le 5 ne doit pas avaler le versement du 7.
-      c.ev.push({ d: fixeDate(p, m), t: -1, op: 'depot', a: Number(p.amount) || 0 });
+      c.ev.push({ d: m + '-' + pad(j > 28 ? Math.min(j, dimOf(m)) : j), t: -1, op: 'depot', a: Number(p.amount) || 0 });
     }
   }
   const out = [];
@@ -1727,7 +1727,7 @@ function renderCtx() {
   let h;
   // Pilules en verre : le titre (avec ses flèches) et, dans une sous-page des réglages, le retour.
   if (S.view === 'mois') {
-    h = '<div class="pill"><button class="icon-btn" data-act="prev-month" aria-label="Mois précédent">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="month-cal" aria-haspopup="dialog" aria-expanded="' + (CAL.open ? 'true' : 'false') + '" aria-label="' + esc(cap(mLabel(S.month))) + ', ouvrir le calendrier du mois">' + esc(cap(mLabel(S.month))) + '</button></h1><button class="icon-btn" data-act="next-month" aria-label="Mois suivant">' + ico('right') + '</button>' + ER_MORE + '</div>';
+    h = '<div class="pill"><button class="icon-btn" data-act="prev-month" aria-label="Mois précédent">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="month-cal" aria-haspopup="dialog" aria-expanded="' + (CAL.open ? 'true' : 'false') + '" aria-label="' + esc(cap(mLabel(S.month))) + ', ouvrir le calendrier du mois" data-court="' + esc(cap(mShort(S.month))) + '"><span>' + esc(cap(mLabel(S.month))) + '</span></button></h1><button class="icon-btn" data-act="next-month" aria-label="Mois suivant">' + ico('right') + '</button>' + ER_MORE + '</div>';
   } else if (S.view === 'annee') {
     h = '<div class="pill"><button class="icon-btn" data-act="prev-year" aria-label="Année précédente">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="year-pick" aria-haspopup="dialog" aria-expanded="' + (YP.open ? 'true' : 'false') + '" aria-label="' + S.year + ', choisir une autre année">' + S.year + '</button></h1><button class="icon-btn" data-act="next-year" aria-label="Année suivante">' + ico('right') + '</button>' + ER_MORE + '</div>';
   } else if (S.view === 'reglages' && S.sub && !setWide()) {
@@ -3174,7 +3174,7 @@ function renderAnnee() {
         '<button type="button" data-act="hero-mode" data-v="compte">Sur mon compte</button><button type="button" data-act="hero-mode" data-v="reste">Reste de l\'année</button></div>');
       seg = $('#y-mode', k);
     }
-    $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'compte') === yCpt))); segInit(seg);
+    $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'compte') === yCpt)));
   } else if (seg) { seg.remove(); seg = null; }
   const put = html => { while (seg ? seg.nextSibling : k.firstChild) (seg ? seg.nextSibling : k.firstChild).remove(); k.insertAdjacentHTML('beforeend', html); };
   if (yCpt && !YC) {
@@ -3194,7 +3194,7 @@ function renderAnnee() {
     if (ok) { fitBig($('#kpis .big'), Math.abs(T.reste)); rollNumber($('#kpis .big'), 'annee', Math.abs(T.reste)); }
   }
   const gt = $('#y-chart-type'), courbe = yCpt && GR.annee === 'courbe'; // patch 12 : barres ou courbe du compte
-  gt.hidden = !yCpt; segPress('#y-chart-type', courbe ? 'courbe' : 'barres'); if (yCpt) segInit(gt);
+  gt.hidden = !yCpt; segPress('#y-chart-type', courbe ? 'courbe' : 'barres');
   $('#chart-title').textContent = yCpt ? 'Sur ton compte à la fin de chaque mois' : 'Reste de chaque mois';
   if (yCpt) {
     const f = YC ? YC.v.findIndex(x => x != null) : -1, futur = YC && YC.v.some((x, i) => x != null && ym(y, i + 1) > CUR);
@@ -3217,6 +3217,9 @@ function renderAnnee() {
 let yearLater = 0, yShown = null, yWait = null; // patch 6 : année affichée avec ses données / en attente de ses données
 function renderAnneeBottom(yd, ok, pro, on) {
   const y = yd.months[0].m.slice(0, 4), T = yd.T;
+  // Fonds des deux sélecteurs du haut : créés après l'arrivée de l'écran (avant : deux mises en page de plus au toucher).
+  if ($('#y-mode')) segInit($('#y-mode'));
+  if (yCpt) segInit($('#y-chart-type'));
   let rows = '';
   // Patch 3 : colonne Épargne = total sur les comptes à la fin du mois, avec le mouvement du mois en petit.
   const epTot = m => r2(comptes(m).reduce((a, c) => a + c.solde, 0));

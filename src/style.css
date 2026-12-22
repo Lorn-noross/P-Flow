@@ -21,7 +21,7 @@
      net du même bleu en plus clair, autres revenus en turquoise), ce qui part en couleurs chaudes (URSSAF orange,
      dépenses rouge), fixes en gris, épargne en violet, reste en vert. En sombre, mêmes teintes plus claires (lisibles
      sur le fond sombre : texte ≥ 4,5:1). Une couleur choisie dans Réglages reste prioritaire. */
-  --c-brut:#1F4FC0; --c-autres:#0E8C99; --c-fixes:#6A7D90; --c-urssaf:#D9622B; --c-net:#2E7BE0; --c-dep:#C23B35; --c-reste:var(--pos); --c-ep:var(--ep);
+  --c-brut:#1F4FC0; --c-autres:#0D7F8B; --c-fixes:#6A7D90; --c-urssaf:#D9622B; --c-net:#2E7BE0; --c-dep:#C23B35; --c-reste:var(--pos); --c-ep:var(--ep);
   /* verre liquide des fenêtres maison (calendriers, listes de choix, teinte) : translucide + flou, reflet clair */
   --pop-glass:rgba(255,255,255,.80); --pop-fill:rgba(15,23,34,.05); --pop-rim:inset 0 1px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,255,255,.35);
   /* Patch 4 : une seule police, Figtree (chiffres tabulaires pour les montants) ; les trois rôles restent nommés. */
@@ -87,12 +87,12 @@
 /* Couleurs d'accentuation (Réglages → Apparence ; réglage `accent` du compte). Bleu = couleurs ci-dessus.
    Fonds teintés translucides : ils restent justes sur toutes les surfaces, noir absolu compris. */
 :root[data-accent="violet"]{--accent:#6B4BE0;--accent-soft:rgba(107,75,224,.13);--glow:rgba(107,75,224,.20);--glow-2:rgba(197,54,124,.09)}
-:root[data-accent="rose"]{--accent:#C5367C;--accent-soft:rgba(197,54,124,.12);--glow:rgba(197,54,124,.18);--glow-2:rgba(107,75,224,.09)}
-:root[data-accent="rouge"]{--accent:#C8372F;--accent-soft:rgba(200,55,47,.12);--glow:rgba(200,55,47,.17);--glow-2:rgba(201,86,26,.09)}
-:root[data-accent="orange"]{--accent:#C9561A;--accent-soft:rgba(201,86,26,.13);--glow:rgba(201,86,26,.18);--glow-2:rgba(197,54,124,.08)}
-:root[data-accent="ambre"]{--accent:#A86A00;--accent-soft:rgba(168,106,0,.14);--glow:rgba(214,150,30,.20);--glow-2:rgba(201,86,26,.08)}
-:root[data-accent="vert"]{--accent:#13865A;--accent-soft:rgba(19,134,90,.13);--glow:rgba(19,134,90,.18);--glow-2:rgba(10,135,148,.09)}
-:root[data-accent="turquoise"]{--accent:#0A8794;--accent-soft:rgba(10,135,148,.13);--glow:rgba(10,135,148,.19);--glow-2:rgba(42,91,215,.09)}
+:root[data-accent="rose"]{--accent:#BD3477;--accent-soft:rgba(197,54,124,.12);--glow:rgba(197,54,124,.18);--glow-2:rgba(107,75,224,.09)}
+:root[data-accent="rouge"]{--accent:#C4362E;--accent-soft:rgba(200,55,47,.12);--glow:rgba(200,55,47,.17);--glow-2:rgba(201,86,26,.09)}
+:root[data-accent="orange"]{--accent:#B24C17;--accent-soft:rgba(201,86,26,.13);--glow:rgba(201,86,26,.18);--glow-2:rgba(197,54,124,.08)}
+:root[data-accent="ambre"]{--accent:#965E00;--accent-soft:rgba(168,106,0,.14);--glow:rgba(214,150,30,.20);--glow-2:rgba(201,86,26,.08)}
+:root[data-accent="vert"]{--accent:#117A52;--accent-soft:rgba(19,134,90,.13);--glow:rgba(19,134,90,.18);--glow-2:rgba(10,135,148,.09)}
+:root[data-accent="turquoise"]{--accent:#097681;--accent-soft:rgba(10,135,148,.13);--glow:rgba(10,135,148,.19);--glow-2:rgba(42,91,215,.09)}
 :root[data-accent="graphite"]{--accent:#3A4656;--accent-soft:rgba(58,70,86,.12);--glow:rgba(58,70,86,.14);--glow-2:rgba(58,70,86,.07)}
 :root[data-accent="violet"][data-scheme="dark"]{--accent:#A992FF;--accent-soft:rgba(169,146,255,.17);--glow:rgba(169,146,255,.24);--glow-2:rgba(244,140,192,.12)}
 :root[data-accent="rose"][data-scheme="dark"]{--accent:#F48CC0;--accent-soft:rgba(244,140,192,.16);--glow:rgba(244,140,192,.22);--glow-2:rgba(169,146,255,.12)}
@@ -149,7 +149,9 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .pill.solo{padding-inline:12px}
 .ctx{flex:0 1 auto;min-width:0;margin-right:auto;display:flex;align-items:center;gap:8px}
 .ctx h1{font-family:var(--f-display);font-weight:700;font-size:calc(18*var(--u));letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-inline:4px}
-@media (max-width:359px){.ctx h1{font-size:calc(15.5*var(--u))}}
+/* Petit téléphone, ou grand texte : le mois ou le titre reste entier. */
+@media (max-width:899px){.ctx h1{font-size:min(calc(18*var(--u)),4.9vw)}}
+@media (max-width:355px){.mtitle[data-court] span{display:none} .mtitle[data-court]::before{content:attr(data-court)}}
 .ctx .back{flex:none;width:44px;padding:0;justify-content:center;color:var(--accent)}
 .ctx .back svg.i{width:22px;height:22px;stroke-width:2.2}
 .pill .icon-btn{border-radius:50%}
@@ -247,7 +249,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:calc(13*var(--u));font-weight:600;color:var(--accent);transition:transform .15s var(--ease)}
 .hint{font-size:calc(13*var(--u));color:var(--muted)}
 /* Pas de mot seul en fin de paragraphe (sans effet sur les vieux navigateurs). */
-p,small,.hint,.row-meta,.note-txt,.cexp{text-wrap:pretty}
+p,.hint,.note-txt{text-wrap:pretty}
 .field-label{font-size:calc(13*var(--u));color:var(--muted);font-weight:500}
 .empty{padding:16px 6px;color:var(--muted);font-size:calc(14*var(--u))}
 .empty b{color:var(--ink)}
@@ -1258,7 +1260,7 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .seg.g-vue{margin-bottom:10px}
 .pop .seg.g-vue{margin:4px 0 8px}
 .card-head .mini-legend{order:1;flex-basis:100%}
-@container main (min-width:680px){.card-head h3+.mini-legend{order:0;flex:1}}
+@container main (min-width:940px){.card-head h3+.mini-legend{order:0;flex:1}}
 /* Anneau */
 .ring-wrap{position:relative;display:grid;place-items:center;margin:14px 0 6px}
 .ring{overflow:visible;max-width:100%}
