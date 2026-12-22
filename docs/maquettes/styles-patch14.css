@@ -1,6 +1,6 @@
 /* Maquettes des styles du patch 14 (22/12/2026) : habillage posé par-dessus l’appli 0.2.0 pour faire les images.
-   Point de départ du code, pas du code final ; jamais chargé par l’appli. Relief et Calculette : validés. Bulle (ex-Bonbon) : formes validées,
-   couleurs à choisir (data-pal). Pop : proposé, sans réponse. Cahier : refusé, retiré (voir l’historique git).
+   Point de départ du code, pas du code final ; jamais chargé par l’appli. Relief, Bulle (quatre couleurs, data-pal ; ciel par défaut)
+   et Calculette : validés. Pop : laissé de côté. Cahier : refusé, retiré (voir l’historique git).
    Calculette : chiffres en DSEG7 Classic Bold (paquet npm « dseg », licence SIL OFL, 5 Ko), LCDFONT = adresse de la police. */
 
 /* Maquette « Relief » : habillage seul, posé par-dessus l'appli réelle (rien dans le dépôt). */
