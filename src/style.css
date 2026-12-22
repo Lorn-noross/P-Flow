@@ -259,6 +259,8 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
    .main), pas l'appareil ni l'écran : une colonne en dessous de ~680 px (téléphone, petite tablette), deux dès ~680 px
    (tablette en portrait, petite fenêtre de PC), trois au-delà de ~1300 px (grand écran). Même code pour l'APK et le web. */
 .col-ab{display:grid;gap:14px;min-width:0;align-content:start}
+/* Patch 12 : dans la 2e colonne, .col-r (calcul, budgets) et .col-d (épargne, dettes, note) ne comptent qu'en 2 colonnes. */
+.col-r,.col-d{display:contents}
 /* Patch 7 (point 13) : en 2 colonnes, à gauche le gros chiffre, l'URSSAF, la fin du mois et l'épargne ; à droite la
    cascade puis les listes. Plus rien de collé (la colonne de gauche dépassait l'écran). Mêmes éléments qu'au téléphone
    (aucun déplacement dans la page) : les blocs sont placés dans la grille. La 4e rangée (1fr) prend la hauteur des
@@ -266,16 +268,20 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 @container main (min-width:680px){
   .month-grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-rows:auto auto auto 1fr;gap:14px 20px;align-items:start}
   .month-grid>.col-ab,.col-ab>.col-b{display:contents}
+  .col-r,.col-d{display:grid;gap:14px;min-width:0;align-content:start}
   .col-ab>.col-a{grid-column:1;grid-row:1/3}
-  .col-b>.ep-card{grid-column:1;grid-row:3}
-  .col-b>.dt-card{grid-column:1;grid-row:4} body:not(.ep-on) .col-b>.dt-card{grid-row:3}
-  .col-b>.casc-card{grid-column:2;grid-row:1}
+  .col-b>.col-d{grid-column:1;grid-row:3}
+  .col-b>.col-r{grid-column:2;grid-row:1}
   .month-grid>.col-c{grid-column:2;grid-row:2/5}
+  /* Patch 12 : colonne de droite plus haute que celle de gauche (budgets) : l'épargne remonte sous le repère, sans trou. */
+  .month-grid.a-court .col-a{grid-row:1} .month-grid.a-court .col-d{grid-row:2/5}
+  .month-grid.a-court .col-r{grid-row:1/3} .month-grid.a-court>.col-c{grid-row:3/5}
 }
 @container main (min-width:1300px){
   .month-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:none;gap:22px;max-width:2000px;margin-inline:auto;width:100%}
   .col-ab>.col-b{display:grid}
-  .col-ab>.col-a,.col-b>.ep-card,.col-b>.dt-card,body:not(.ep-on) .col-b>.dt-card,.col-b>.casc-card,.month-grid>.col-c{grid-column:auto;grid-row:auto}
+  .col-r,.col-d{display:contents}
+  .col-ab>.col-a,.month-grid>.col-c,.month-grid.a-court .col-a,.month-grid.a-court>.col-c{grid-column:auto;grid-row:auto}
   .month-grid>.col-ab>.col{position:sticky;top:calc(96px + var(--sat))}
 }
 /* Navigateurs sans requêtes de conteneur (très vieux WebView) : ancienne règle sur la largeur de l'écran. */
@@ -283,10 +289,10 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
   @media (min-width:1040px){
     .month-grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-rows:auto auto auto 1fr;gap:14px 22px;align-items:start}
     .month-grid>.col-ab,.col-ab>.col-b{display:contents}
+    .col-r,.col-d{display:grid;gap:14px;min-width:0;align-content:start}
     .col-ab>.col-a{grid-column:1;grid-row:1/3}
-    .col-b>.ep-card{grid-column:1;grid-row:3}
-    .col-b>.dt-card{grid-column:1;grid-row:4} body:not(.ep-on) .col-b>.dt-card{grid-row:3}
-    .col-b>.casc-card{grid-column:2;grid-row:1}
+    .col-b>.col-d{grid-column:1;grid-row:3}
+    .col-b>.col-r{grid-column:2;grid-row:1}
     .month-grid>.col-c{grid-column:2;grid-row:2/5}
   }
 }
@@ -438,7 +444,10 @@ td .prev-l{display:block;font-size:calc(11*var(--u));color:var(--accent);font-we
 .meters-note{margin-top:12px}
 .period{font-size:calc(13*var(--u));color:var(--muted)}
 .chart-card{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.chart-head h3{flex:1;min-width:0}
+.chart-head .chart-legend{flex-basis:100%}
+@container main (min-width:680px){.chart-head h3{flex:none} .chart-head .chart-legend{flex:1;order:1} .chart-head .g-type{order:2}}
 .chart-legend,.mini-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:calc(12*var(--u));color:var(--muted)}
 .chart-legend span,.mini-legend span{display:inline-flex;align-items:center;gap:6px}
 .chart-legend .dash{width:16px;height:0;border-top:2px dashed var(--ink);opacity:.6}
@@ -463,6 +472,7 @@ td .prev-l{display:block;font-size:calc(11*var(--u));color:var(--accent);font-we
 .bubble .l span:last-child{font-family:var(--f-data);font-variant-numeric:tabular-nums}
 .bubble .link{color:var(--accent);text-decoration:none;justify-self:start;margin-top:4px}
 .two{display:grid;gap:14px}
+.y-side{display:grid;gap:14px;min-width:0;align-content:start}
 @container main (min-width:760px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
 @supports not (container-type:inline-size){@media (min-width:1040px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}}
 /* Patch 5 (point 30) : grand écran, l'Année tient sur une page : gros chiffre et cases sur une ligne ; dessous, le
@@ -473,8 +483,9 @@ td .prev-l{display:block;font-size:calc(11*var(--u));color:var(--accent);font-we
   #v-annee>.chart-card{grid-column:1/3;grid-row:2}
   #v-annee .two,#v-annee .two>.stack{display:contents}
   #v-annee .two>.card{grid-column:3;grid-row:2/4}
-  #v-annee .two>.stack>.card{grid-row:3}
-  body:not(.pro) #v-annee .two>.stack>.card{grid-column:1/3}
+  #v-annee .two>.stack>.card,#v-annee .two>.stack>.y-side{grid-row:3}
+  #v-annee.no-side .two>.stack>.card{grid-column:1/3}
+  #y-chart-type{margin-block:-8px}
   .year-hero{grid-template-columns:minmax(280px,auto) minmax(0,1fr);column-gap:36px;justify-items:start;text-align:left;align-items:center;padding-top:6px}
   .year-hero>*{grid-column:1}
   .year-hero>.minis{grid-column:2;grid-row:1/span 4;margin-top:0;grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
@@ -518,7 +529,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 .top-list{display:grid;margin-top:8px}
 .top-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 4px;border-bottom:1px solid var(--line);width:100%;text-align:left;border-radius:10px}
 .top-row:last-child{border-bottom:0}
-@media (hover:hover){.top-row:hover{background:var(--surface-2)}}
+@media (hover:hover){.top-row:hover,.bg-row:hover:not(:disabled),.ring-row:hover{background:var(--surface-2)}}
 .top-row .l{font-weight:580;overflow-wrap:anywhere}
 .top-row .l small{color:var(--muted);font-weight:500;margin-left:6px}
 .top-row .a{font-family:var(--f-data);font-size:calc(13.5*var(--u));font-variant-numeric:tabular-nums}
@@ -580,8 +591,8 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 .rate-row .input{font-family:var(--f-data);text-align:right}
 .unit{color:var(--muted)}
 .calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.out{font-size:calc(14.5*var(--u));padding:12px 14px;border-radius:14px;background:var(--surface-2)}
-.out b{font-family:var(--f-data);font-weight:500}
+.calc-out{font-size:calc(14.5*var(--u));padding:12px 14px;border-radius:14px;background:var(--surface-2)}
+.calc-out b{font-family:var(--f-data);font-weight:500}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--surface-2);border-radius:999px;padding:4px;gap:4px}
 .seg button{min-height:40px;border-radius:999px;font-weight:620;color:var(--muted);padding:0 6px;line-height:1.15;transition:background-color .2s var(--ease),color .2s var(--ease)}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.14)}
@@ -865,9 +876,9 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
    par le réglage système « réduire les animations » (règles plus haut). Ressort = léger dépassement, effet liquide. */
 :root{--spring:cubic-bezier(.3,1.6,.5,1)}
 /* Appui : on s'enfonce vite, on revient en rebond. */
-.btn,.row,.chip,.set-list button,.chips button,.acc-chips button,.icon-btn,.toggle-mini,.top-row,.color-head,.uc-line,.choice button{
+.btn,.row,.chip,.set-list button,.chips button,.acc-chips button,.icon-btn,.toggle-mini,.top-row,.bg-row,.ring-row,.note-card,.color-head,.uc-line,.choice button{
   transition:transform .42s var(--spring),background-color .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease),opacity .2s var(--ease)}
-.btn:active,.row:active,.chip:active,.set-list button:active,.chips button:active,.acc-chips button:active,.icon-btn:active,.toggle-mini:active,.top-row:active,.color-head:active,.uc-line:active,.choice button:active{transform:scale(.96);transition-duration:.09s}
+.btn:active,.row:active,.chip:active,.set-list button:active,.chips button:active,.acc-chips button:active,.icon-btn:active,.toggle-mini:active,.top-row:active,.bg-row:active,.ring-row:active,.note-card:active,.color-head:active,.uc-line:active,.choice button:active{transform:scale(.96);transition-duration:.09s}
 /* Boutons à choix : seul leur fond bouge (main.js), sans effet d'appui en plus (patch 5). */
 .fab:active{transform:scale(.88)}
 /* Barre du bas : l'icône s'enfonce au toucher et rebondit quand l'onglet devient actif. */
@@ -1178,3 +1189,86 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 :root{--glass-lg:rgba(255,255,255,.68)}
 :root[data-scheme="dark"]{--glass-lg:rgba(22,29,39,.66)}
 :root[data-scheme="dark"][data-noir]{--glass-lg:rgba(12,14,18,.66)}
+
+/* ---------- patch 12 : comprendre son argent ---------- */
+/* Couleurs des parts de l'anneau (une par catégorie, voir reperes.js) : palette vérifiée pour le daltonisme, clair et sombre. */
+:root{--k0:#A9B4C2; --k1:#257DE0; --k2:#F47230; --k3:#00B894; --k4:#F2A600; --k5:#EE7FAC; --k6:#008A17; --k7:#6A4CE2; --k8:#EC4647; --heat-ink:#fff}
+:root[data-scheme="dark"]{--k0:#5B6878; --k1:#338CED; --k2:#E76624; --k3:#00A888; --k4:#D28E05; --k5:#E24D8B; --k6:#0AAC23; --k7:#9887EF; --k8:#EB6263; --heat-ink:#0A0E14}
+.k0{--k:var(--k0)} .k1{--k:var(--k1)} .k2{--k:var(--k2)} .k3{--k:var(--k3)} .k4{--k:var(--k4)} .k5{--k:var(--k5)} .k6{--k:var(--k6)} .k7{--k:var(--k7)} .k8{--k:var(--k8)}
+
+/* Budgets : une ligne touchable par catégorie (nom | ce qu'il reste, barre, dépensé sur prévu). */
+.bg-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 8px;width:100%;text-align:left;border-radius:14px}
+.bg-row .l{font-weight:580;overflow-wrap:anywhere}
+.bg-row .a{font-family:var(--f-data);font-size:calc(14*var(--u));font-variant-numeric:tabular-nums;white-space:nowrap}
+.bg-row .a b{font-weight:650}
+.bg-row .bar{height:8px;border-radius:4px;display:flex;gap:2px}
+.bg-row .bar i{flex:none;background:var(--accent);border-radius:4px}
+.bg-row.over .bar i+i{flex:1;background:var(--c-dep)}
+.bg-row .m{grid-column:1/-1;font-size:calc(12.5*var(--u));color:var(--muted)}
+/* But d'épargne : la barre des dettes, en violet. */
+.but-item .bar i{background:var(--c-ep)}
+/* Note du mois */
+.note-card{display:grid;gap:8px;width:100%;text-align:left}
+.note-txt{white-space:pre-line;overflow-wrap:anywhere}
+textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-height:132px;padding:12px 14px;line-height:1.45;resize:none}
+.note-count{justify-self:end}
+/* Repères : barre avec un trait à la valeur du repère. */
+.rp-card{display:grid;gap:12px}
+.rp-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+.rp-line b{font-weight:650}
+.rp-line .v{font-family:var(--f-display);font-weight:700;font-size:calc(22*var(--u));letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.rp-bar{position:relative;padding-bottom:calc(21*var(--u))}
+.rp-bar .bar{height:8px;border-radius:4px}
+.rp-bar .bar i{background:var(--accent);border-radius:4px}
+.rp-bar .tick{position:absolute;top:-3px;height:14px;width:2px;border-radius:1px;background:var(--ink);transform:translateX(-1px)}
+.rp-bar .tl{position:absolute;top:14px;transform:translateX(-50%);font-size:calc(12*var(--u));color:var(--muted);white-space:nowrap}
+/* Type de graphique : petit bouton à choix, deux icônes, à droite du titre. */
+.seg.g-type{grid-template-columns:42px 42px;padding:3px;gap:2px;flex:none}
+.seg.g-type button{min-height:30px;display:grid;place-items:center;padding:0;position:relative}
+.seg.g-type button::before{content:"";position:absolute;inset:-6px 0}
+.seg.g-type svg.i{width:18px;height:18px}
+.seg.g-type button[aria-pressed="true"]{color:var(--accent)}
+.seg.g-vue{margin-bottom:10px}
+.pop .seg.g-vue{margin:4px 0 8px}
+.card-head .mini-legend{order:1;flex-basis:100%}
+@container main (min-width:680px){.card-head h3+.mini-legend{order:0;flex:1}}
+/* Anneau */
+.ring-wrap{position:relative;display:grid;place-items:center;margin:14px 0 6px}
+.ring{overflow:visible;max-width:100%}
+.ring circle{fill:none;stroke:var(--k);stroke-width:26;cursor:pointer}
+.ring-c{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:1px;pointer-events:none}
+.ring-c b{font-family:var(--f-display);font-size:calc(23*var(--u));font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ring-c span{font-size:calc(12.5*var(--u));color:var(--muted)}
+.ring-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto calc(44*var(--u));gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line);width:100%;text-align:left;border-radius:10px}
+.ring-row:last-child{border-bottom:0}
+.ring-row .sw{width:12px;height:12px;border-radius:4px;background:var(--k)}
+.ring-row .l{font-weight:580;overflow-wrap:anywhere}
+.ring-row .a{font-family:var(--f-data);font-size:calc(13.5*var(--u));font-variant-numeric:tabular-nums}
+.ring-row .p{text-align:right;font-weight:650;font-size:calc(13.5*var(--u))}
+/* Courbe du compte */
+.courbe{--ln:var(--c-reste)} .courbe .neg{--ln:var(--neg)}
+.ln{fill:none;stroke:var(--ln);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.ln.fut{stroke-dasharray:2 6;stroke-opacity:.75}
+.ln-a{fill:var(--ln);fill-opacity:.10} .ln-a.fut{fill-opacity:.05}
+.ln-d{fill:var(--c-reste);stroke:var(--surface);stroke-width:2.5} .ln-d.neg{fill:var(--neg)}
+.ln-v{fill:var(--ink);font-family:var(--f-data);font-size:12.5px;font-weight:700}
+.chart-legend .dash.prevu{border-color:var(--c-reste);opacity:1}
+/* Face à l'an dernier : une barre pleine (cette année), une pâle (l'an dernier). */
+.an-leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:calc(12*var(--u));color:var(--muted);padding:2px 0 4px}
+.an-leg span{display:inline-flex;align-items:center;gap:6px}
+.an-leg .sw{background:var(--ink)} .an-leg .sw.pale{opacity:.32}
+.cascade.an .b2{margin-top:-1px} .cascade.an .b2 i{opacity:.36}
+.cascade.an dd{text-align:right}
+.cascade.an dd small{display:block;font-size:calc(11.5*var(--u));font-weight:450;color:var(--muted)}
+/* Calendrier des dépenses : quatre teintes de la couleur des dépenses. */
+.hq1{--q:.13} .hq2{--q:.28} .hq3{--q:.46} .hq4{--q:1}
+.mcal.heat{gap:4px}
+.mcal.heat .cal-d{position:relative;isolation:isolate;min-height:46px;border-radius:12px;gap:4px}
+.mcal.heat .cal-d::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--c-dep);opacity:var(--q,0)}
+.mcal.heat .cal-d small{font-size:calc(11*var(--u));font-weight:600;height:1em;line-height:1}
+.mcal.heat .cal-d.today:not(.sel){box-shadow:inset 0 0 0 1.5px var(--accent);color:inherit}
+.mcal.heat .cal-d.sel{background:none;box-shadow:inset 0 0 0 2px var(--ink);color:inherit}
+.mcal.heat .cal-d.hq4,.mcal.heat .cal-d.hq4.sel,.mcal.heat .cal-d.hq4.today:not(.sel){color:var(--heat-ink)}
+.heat-leg{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;margin:10px 6px 2px;font-size:calc(12*var(--u));color:var(--muted)}
+.heat-leg b{color:var(--ink);font-weight:650}
+.heat-leg .sc{display:inline-flex;align-items:center;gap:4px} .heat-leg .sc i{width:16px;height:10px;border-radius:3px;background:var(--c-dep);opacity:var(--q)}

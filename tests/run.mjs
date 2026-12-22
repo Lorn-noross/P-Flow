@@ -484,7 +484,7 @@ async function scenarioSauvegardes(cfg, fx, tag) {
   const file = join(OUT, tag.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '-sauvegarde.json');
   await dl.saveAs(file);
   const bk = JSON.parse(readFileSync(file, 'utf8'));
-  check(bk.app === 'P-Flow' && bk.format === 6 && bk.dataVersion === (Number(fx.docs['users/uid-test/meta/settings'].dataVersion) || 1) && bk.entries.length === NB.entries && bk.recurring.length === NB.recurring, 'export : toutes les opérations et tous les fixes');
+  check(bk.app === 'P-Flow' && bk.format === 7 && bk.dataVersion === (Number(fx.docs['users/uid-test/meta/settings'].dataVersion) || 1) && bk.entries.length === NB.entries && bk.recurring.length === NB.recurring, 'export : toutes les opérations et tous les fixes');
   // Patch 4 : format 4, avec les paiements de l'URSSAF (liste vide s'il n'y en a pas).
   check(Array.isArray(bk.urssaf) && bk.urssaf.length === (NB.urssaf || 0), 'export : paiements de l\'URSSAF (' + (NB.urssaf || 0) + ')');
   check(bk.periodiques.length === (NB.periodiques || 0) && bk.epargne.length === (NB.epargne || 0), 'export : fixes non mensuels et épargne (' + bk.periodiques.length + ', ' + bk.epargne.length + ')');
@@ -1675,7 +1675,7 @@ async function scenarioPatch7(cfg, fx, tag) {
   const inner = await page.evaluate(() => { const m = document.querySelector('.main'), cs = getComputedStyle(m); return m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); });
   const R = await page.evaluate(() => {
     const r = s => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top + scrollY), b: Math.round(b.bottom + scrollY) }; };
-    return { hero: r('#v-mois .hero'), urs: r('#urssaf-block'), fin: r('#fin-card'), casc: r('#v-mois .casc-card'), ep: r('#ep-card'), lists: r('#lists'), pos: getComputedStyle(document.querySelector('.col-a')).position };
+    return { hero: r('#v-mois .hero'), urs: r('#urssaf-block'), fin: r(document.querySelector('#rp-card').hidden ? '#fin-card' : '#rp-card'), casc: r('#v-mois .casc-card'), ep: r('#ep-card'), lists: r('#lists'), pos: getComputedStyle(document.querySelector('.col-a')).position };
   });
   check(R.hero && R.urs && R.fin && R.casc && R.ep && R.lists, 'Mois : tous les blocs affichés (' + JSON.stringify(R) + ')');
   if (R.hero && R.urs && R.fin && R.casc && R.ep && R.lists) {
@@ -2248,11 +2248,12 @@ async function scenarioPatch8(cfg, fx, tag) {
   await until(page, () => /Seront effacés/.test((document.getElementById('er-body') || {}).textContent || ''), null, 'Effacer mars : récapitulatif chiffré');
   const recap = clean(await page.locator('#er-body').innerText());
   const DVT = userKeys.some(k => k.includes('/dettes-versements/')) ? '1remboursementdedette,' : ''; // patch 10
-  check(recap.includes('3opérations,' + DVT + '4mouvementsd\'épargneet2soldesnotés') && recap.includes('Lesfixesrestent'), 'récapitulatif : 3 opérations, 4 mouvements d\'épargne, 2 soldes ; les fixes restent (' + recap.slice(0, 120) + ')');
+  const NVT = userKeys.some(k => k.includes('/notes/')) ? ',2soldesnotéset1note' : 'et2soldesnotés'; // patch 12
+  check(recap.includes('3opérations,' + DVT + '4mouvementsd\'épargne' + NVT) && recap.includes('Lesfixesrestent'), 'récapitulatif : 3 opérations, 4 mouvements d\'épargne, 2 soldes ; les fixes restent (' + recap.slice(0, 120) + ')');
   const w0 = await page.evaluate(() => window.__PFLOW_DB__.writes());
   await page.waitForTimeout(400);
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === w0, 'rien n\'est effacé avant « Effacer »');
-  const MARS = ['entries/e1', 'entries/e2', 'entries/e3', 'epargne/ep2', 'epargne/ep3', 'epargne/ep5', 'epargne/ep6', 'soldes/s1', 'soldes/s2', 'pointages/e3'].concat(DVT ? ['dettes-versements/dv1'] : []).map(k => U + k);
+  const MARS = ['entries/e1', 'entries/e2', 'entries/e3', 'epargne/ep2', 'epargne/ep3', 'epargne/ep5', 'epargne/ep6', 'soldes/s1', 'soldes/s2', 'pointages/e3'].concat(DVT ? ['dettes-versements/dv1'] : [], userKeys.some(k => k.includes('/notes/')) ? ['notes/2026-03'] : []).map(k => U + k);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, MARS, 'mars effacé');
   db = await dump(page);
@@ -2282,8 +2283,8 @@ async function scenarioPatch8(cfg, fx, tag) {
   await page.click('#ctx [data-act="er-menu"]');
   await page.click('.pop [role="option"][data-v="er"]');
   await until(page, () => /Seront effacés/.test((document.getElementById('er-body') || {}).textContent || ''), null, 'Effacer 2026 : récapitulatif');
-  check(clean(await page.locator('#er-body').innerText()).includes('6opérations,' + DVT + '6mouvementsd\'épargne,2soldesnotéset2paiementsURSSAF'), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
-  const Y = userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements)\//.test(k));
+  check(clean(await page.locator('#er-body').innerText()).includes('6opérations,' + DVT + '6mouvementsd\'épargne,2soldesnotés' + (NVT.includes('note') && NVT.includes('1note') ? ',2paiementsURSSAFet1note' : 'et2paiementsURSSAF')), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
+  const Y = userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements|notes)\//.test(k));
   await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, Y, '2026 effacée');
   db = await dump(page);
@@ -2508,6 +2509,220 @@ async function scenarioPatch11(cfg, fx, tag) {
   await ctx.close();
 }
 
+// Patch 12 : budgets, but d'épargne, note du mois, quatre graphiques, repères (jeu 0.2.1).
+async function scenarioPatch12(cfg, fx, tag) {
+  const U = 'users/uid-test/', E = fx.expect, vue = (p, v) => p.locator('[data-act="view"][data-view="' + v + '"]:visible').click();
+  const docs = Object.assign({}, fx.docs, {
+    // Données abîmées ou piégées : ignorées, jamais exécutées.
+    [U + 'budgets/transport']: { montant: 'beaucoup', createdAt: 1 },
+    [U + 'budgets/inconnue']: { montant: 50, createdAt: 1 },
+    [U + 'buts/abime']: { montant: 50, createdAt: 9e12 },
+    [U + 'buts/piege']: { compte: 'LDDS', montant: -5, createdAt: 9e12 },
+    [U + 'notes/2026-02']: { texte: 42, createdAt: 1 },
+    // Mars 2025, hors de la fenêtre chargée : lu à part pour « Face à 2025 ».
+    [U + 'entries/an1']: { type: 'depense', label: 'Courses', amount: 200, urssaf: false, date: '2025-03-04', month: '2025-03', createdAt: 1 },
+    [U + 'entries/an2']: { type: 'revenu', label: 'Prime 2025', amount: 1000, urssaf: false, date: '2025-03-05', month: '2025-03', createdAt: 1 },
+  });
+  const { ctx, page, errors } = await open(cfg, docs, { date: E._date });
+  await waitApp(page);
+  const db = () => dump(page), txt12 = sel => page.locator(sel).innerText().then(clean), writes = () => page.evaluate(() => window.__PFLOW_DB__.writes());
+  const opened = t => until(page, x => !document.getElementById('panel-bg').hidden && document.getElementById('panel-title').textContent.trim() === x, t, 'fenêtre « ' + t + ' »');
+  const closed = () => until(page, () => document.getElementById('panel-bg').hidden, null, 'fenêtre refermée');
+  const same = (a, b) => JSON.stringify(a, Object.keys(a || {}).sort()) === JSON.stringify(b, Object.keys(b || {}).sort());
+  const undo = async (k, v0, label) => { await until(page, k => !(k in window.__PFLOW_DB__.dump()), k, label + ' : retiré'); await page.click('#toast .toast-undo'); await until(page, k => k in window.__PFLOW_DB__.dump(), k, label + ' : remis'); check(JSON.stringify((await db())[k]) === JSON.stringify(v0), label + ' : remis à l\'identique'); };
+  const menu = async t => { await page.evaluate(() => scrollTo(0, 0)); await page.click('#ctx [data-act="er-menu"]'); await page.locator('.pop [role="option"]', { hasText: t }).click(); };
+
+  // 1. Cartes
+  let c = await txt12('#bg-card');
+  check(c.includes('Logement80€deplus680€sur600€') && c.includes('Courses25,40€deplus105,40€sur80€·seulementenmars') && c.includes('Assurancesreste400€0€sur400€'), 'budgets : reste, dépassement, fixes comptés, mars à part (' + c + ')');
+  check(!c.includes('Transport') && await page.locator('#bg-card .bg-row').count() === 3, 'budgets : donnée abîmée ou catégorie inconnue ignorée');
+  c = await txt12('#ep-card');
+  check(c.includes('sur2000€') && c.includes('But:87€/moisjusqu\'endécembre2026') && c.includes('sur5000€') && c.includes('Butatteint') && !/LDDS.*sur/.test(c), 'épargne : buts, par mois, atteint, but abîmé ignoré (' + c + ')');
+  check(await page.locator('#ep-card .but-item .bar i').first().evaluate(e => e.style.width).then(w => w === '100%' || w === '61%'), 'épargne : barre du but');
+  check((await txt12('#note-card')).includes('Devis<b>210€</b>') && await page.locator('#note-card b').count() === 0, 'note : texte affiché tel quel, jamais exécuté');
+  await page.click('#ctx [data-act="prev-month"]');
+  await until(page, () => document.getElementById('note-card').hidden && /60 € sur 100|reste 100/.test(document.getElementById('bg-card').innerText.replace(/[\u00a0\u202f]/g, ' ')), null, 'février : pas de note, budget Courses de tous les mois (100 €)');
+  await page.click('#back-today');
+
+  // 2. Budget : ajout par « ⋯ », modification, retrait
+  await menu('Ajouter un budget'); await opened('Budget');
+  await page.click('[data-act="bg-save"]');
+  check((await page.locator('#bg-error').innerText()).includes('catégorie'), 'budget : catégorie demandée');
+  await page.click('[data-act="bg-cat"]'); await page.locator('.pop [role="option"]', { hasText: 'Loisirs' }).click();
+  await page.click('[data-act="bg-save"]');
+  check((await page.locator('#bg-error').innerText()).includes('montant'), 'budget : montant demandé');
+  await page.fill('#bg-amount', '120,50'); await page.click('[data-act="bg-save"]'); await closed();
+  let b = (await db())[U + 'budgets/loisirs'];
+  check(b && b.montant === 120.5 && b.createdAt > 0 && Object.keys(b).length === 2, 'budget : document exact (' + JSON.stringify(b) + ')');
+  await page.click('#bg-card [data-k="logement"]'); await opened('Budget');
+  check(await page.inputValue('#bg-amount') === '600' && (await txt12('#panel-body')).includes('D\'habitude:500€parmois'), 'budget : montant et moyenne des 3 mois d\'avant');
+  await page.click('[data-act="bg-scope"][data-v="mois"]'); await page.fill('#bg-amount', '700'); await page.click('[data-act="bg-save"]'); await closed();
+  b = (await db())[U + 'budgets/logement'];
+  check(b.montant === 600 && b.mois['2026-03'] === 700 && b.champFutur === 'budget à conserver', 'budget : un seul mois changé, champ inconnu gardé (' + JSON.stringify(b) + ')');
+  await page.click('#bg-card [data-k="courses"]'); await opened('Budget');
+  check(await page.locator('[data-act="bg-scope"][data-v="mois"]').getAttribute('aria-pressed') === 'true', 'budget : « Seulement mars » déjà choisi');
+  await page.click('[data-act="bg-scope"][data-v="tous"]'); await page.fill('#bg-amount', '90'); await page.click('[data-act="bg-save"]'); await closed();
+  b = (await db())[U + 'budgets/courses'];
+  check(b.montant === 90 && b.mois['2026-03'] === null, 'budget : tous les mois, mars reprend ce montant');
+  const a0 = (await db())[U + 'budgets/assurances'];
+  await page.click('#bg-card [data-k="assurances"]'); await opened('Budget');
+  await page.click('[data-act="bg-del"]'); check(U + 'budgets/assurances' in (await db()), 'budget : confirmation demandée'); await page.click('[data-act="bg-del"]');
+  await undo(U + 'budgets/assurances', a0, 'budget');
+  await page.click('#bg-card [data-k="logement"]'); await opened('Budget');
+  await page.click('[data-act="bg-del"]'); await page.click('[data-act="bg-del"]');
+  await until(page, k => window.__PFLOW_DB__.dump()[k].mois['2026-03'] === null, U + 'budgets/logement', 'budget de mars retiré : celui de tous les mois reste');
+  check((await db())[U + 'budgets/logement'].montant === 600, 'budget : 600 € tous les mois gardés');
+
+  // 3. But d'épargne
+  await page.locator('#ep-card .row', { hasText: 'LDDS' }).click(); await opened('LDDS');
+  await page.click('[data-act="bt-open"]'); await opened('But · LDDS');
+  await page.click('[data-act="bt-save"]');
+  check((await page.locator('#bt-error').innerText()).includes('montant'), 'but : montant demandé');
+  await page.fill('#bt-amount', '1000');
+  check((await txt12('#bt-info')) === 'Ilmanque660€.', 'but : ce qu\'il manque, sans date (' + await txt12('#bt-info') + ')');
+  await page.click('[data-act="bt-date"]'); await page.locator('.pop .cal-m', { hasText: /^Sept/ }).click();
+  check((await txt12('#bt-info')) === 'Ilmanque660€:110€parmoisjusqu\'enseptembre2026.', 'but : 110 € par mois pendant 6 mois (' + await txt12('#bt-info') + ')');
+  await page.click('[data-act="bt-save"]'); await closed();
+  const bk = Object.entries(await db()).filter(([k, v]) => k.startsWith(U + 'buts/') && v.compte === 'LDDS' && v.montant > 0);
+  check(bk.length === 1 && bk[0][1].montant === 1000 && bk[0][1].date === '2026-09', 'but : document exact (' + JSON.stringify(bk) + ')');
+  await page.locator('#ep-card .row', { hasText: 'Livret A' }).click(); await opened('Livret A');
+  await page.click('[data-act="bt-open"]'); await opened('But · Livret A');
+  await page.click('[data-act="bt-nodate"]'); await page.fill('#bt-amount', '1500'); await page.click('[data-act="bt-save"]'); await closed();
+  const b1 = (await db())[U + 'buts/b1'];
+  check(b1.montant === 1500 && b1.date === null && b1.champFutur === 'but à conserver' && Object.keys(await db()).filter(k => k.startsWith(U + 'buts/')).length === 5, 'but : celui du compte est modifié, jamais un deuxième (' + JSON.stringify(b1) + ')');
+  await page.locator('#ep-card .row', { hasText: 'Livret A' }).click(); await opened('Livret A');
+  await page.click('[data-act="bt-open"]'); await opened('But · Livret A');
+  await page.click('[data-act="bt-del"]'); await page.click('[data-act="bt-del"]');
+  await undo(U + 'buts/b1', b1, 'but');
+
+  // 4. Note du mois
+  await page.click('#note-card'); await opened('Note de mars');
+  check((await page.inputValue('#nt-text')).startsWith('Révision') && /^\d+\/500$/.test(await txt12('#nt-count')), 'note : texte et compteur');
+  await page.fill('#nt-text', 'x'.repeat(700));
+  check((await page.inputValue('#nt-text')).length === 500 || (await page.evaluate(() => document.getElementById('nt-text').maxLength)) === 500, 'note : 500 caractères au plus');
+  await page.fill('#nt-text', 'Pneus à changer'); await page.click('[data-act="nt-save"]'); await closed();
+  const n0 = (await db())[U + 'notes/2026-03'];
+  check(n0.texte === 'Pneus à changer' && n0.champFutur === 'note à conserver' && n0.createdAt === fx.docs[U + 'notes/2026-03'].createdAt, 'note : modifiée, champ inconnu gardé');
+  await menu('Modifier la note'); await opened('Note de mars');
+  await page.click('[data-act="nt-del"]'); await page.click('[data-act="nt-del"]');
+  await undo(U + 'notes/2026-03', n0, 'note');
+
+  // 5. Rien d'autre n'a bougé, et les graphiques n'écrivent rien
+  const D1 = await db(), autres = o => Object.fromEntries(Object.entries(o).filter(([k]) => !/\/(budgets|buts|notes)\//.test(k) && k.startsWith('users/')));
+  check(same(autres(D1), autres(docs)) && Object.keys(autres(docs)).every(k => JSON.stringify(D1[k]) === JSON.stringify(docs[k])), 'opérations, fixes, épargne et réglages : identiques');
+  const W0 = await writes();
+
+  // 6. Face à l'an dernier : mars 2025 lu à part
+  await until(page, () => !document.getElementById('casc-mode').hidden, null, 'interrupteur « Face à 2025 » affiché');
+  await page.evaluate(() => { window.__seg = document.getElementById('casc-mode'); window.__ind = window.__seg.querySelector('.seg-ind'); });
+  await page.click('#casc-mode [data-v="an"]');
+  await until(page, () => document.getElementById('legend').classList.contains('an'), null, 'comparaison affichée');
+  c = await txt12('#legend');
+  check(c.includes('Revenusnets' + '238€deplus' + eur(1238) + eur(1000)) && c.includes('Dépenses495€deplus' + eur(875.4) + eur(380)), 'mars 2026 face à mars 2025 (' + c + ')');
+  check((await txt12('#an-leg')).includes('mars2026,encours') && (await txt12('#an-leg')).includes('mars2025'), 'comparaison : les deux mois nommés, le mois en cours signalé');
+  check(await page.evaluate(() => window.__seg.isConnected && window.__seg.querySelector('.seg-ind') === window.__ind), 'interrupteur : même élément, même fond (animation)');
+  await page.click('#ctx [data-act="next-month"]');
+  await until(page, () => document.getElementById('casc-mode').hidden && !document.getElementById('legend').classList.contains('an'), null, 'mois à venir : pas de comparaison');
+  await page.click('#back-today');
+  await until(page, () => document.getElementById('legend').classList.contains('an'), null, 'retour : comparaison gardée');
+  await page.click('#casc-mode [data-v="mois"]');
+  await until(page, () => /URSSAF/.test(document.getElementById('legend').innerText), null, 'retour au calcul du mois');
+
+  // 7. Calendrier des dépenses
+  await page.click('[data-act="month-cal"]');
+  await until(page, () => !!document.querySelector('.pop-mcal .dots'), null, 'calendrier : opérations par défaut');
+  await page.evaluate(() => { window.__mc = document.getElementById('mc-mode'); });
+  await page.click('#mc-mode [data-v="dep"]');
+  await until(page, () => !!document.querySelector('.mcal.heat .hq4') && window.__mc === document.getElementById('mc-mode'), null, 'calendrier : dépenses, même interrupteur');
+  check((await txt12('.heat-leg')).includes(eur(E.mars.dep) + 'enmars'), 'calendrier : total = dépenses du mois (' + await txt12('.heat-leg') + ')');
+  check(clean(await page.locator('.mcal [data-d="5"]').innerText()) === '5530', 'calendrier : le 5, loyer et crédit = 530 € (' + clean(await page.locator('.mcal [data-d="5"]').innerText()) + ')');
+  await page.locator('.pop-mcal [data-mc="prev"]').click();
+  await until(page, () => /février/i.test(document.querySelector('.pop-mcal .cal-title').textContent) && !!document.querySelector('.mcal.heat') && window.__mc === document.getElementById('mc-mode'), null, 'calendrier : février, toujours en dépenses');
+  await page.click('#mc-mode [data-v="ops"]'); await until(page, () => !document.querySelector('.mcal.heat'), null, 'calendrier : retour aux opérations');
+  await page.keyboard.press('Escape'); await until(page, () => !document.querySelector('.pop-mcal'), null, 'calendrier refermé');
+  await page.click('#back-today');
+
+  // 8. Année : anneau et courbe
+  await vue(page, 'annee');
+  await until(page, () => !!document.querySelector('#y-top .top-row'), null, 'Année : barres par défaut');
+  await page.click('#y-top-type [data-v="anneau"]');
+  await until(page, () => document.querySelectorAll('#y-top .ring circle').length > 1 && document.querySelector('#y-top-mode [data-v="cat"]').getAttribute('aria-pressed') === 'true', null, 'anneau : passe « Par catégorie »');
+  const ring = await page.evaluate(() => { const R = document.querySelectorAll('#y-top .ring-row'), C = document.querySelectorAll('#y-top .ring circle'); return { n: R.length, c: C.length, coul: new Set(Array.from(C, x => getComputedStyle(x).stroke)).size, tour: Array.from(C).reduce((a, x) => a + parseFloat(x.getAttribute('stroke-dasharray')) + 3, 0) / (2 * Math.PI * 84), tot: document.querySelector('.ring-c b').textContent }; });
+  check(ring.n === ring.c && ring.n <= 7 && ring.coul === ring.c && Math.abs(ring.tour - 1) < 0.02, 'anneau : 7 parts au plus, une couleur chacune, tour complet (' + JSON.stringify(ring) + ')');
+  check(clean(ring.tot) === clean(new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(E.annee2026.dep + E.annee2026.urssaf)), 'anneau : total des dépenses et de l\'URSSAF (' + ring.tot + ')');
+  await page.locator('#y-top .ring-row').first().click(); await opened('Logement'); await page.keyboard.press('Escape'); await closed();
+  if (await page.locator('#y-top .ring-row[data-k="reste"]').count()) { await page.click('#y-top .ring-row[data-k="reste"]'); await opened('Autres'); check(await page.locator('#panel-body .top-row').count() > 1, 'anneau : détail d\'« Autres »'); await page.keyboard.press('Escape'); await closed(); }
+  await page.click('#y-top-mode [data-v="lib"]');
+  await until(page, () => !!document.querySelector('#y-top .top-row') && document.querySelector('#y-top-type [data-v="barres"]').getAttribute('aria-pressed') === 'true', null, '« Par libellé » : barres');
+  await page.click('#y-top-mode [data-v="cat"]');
+  await until(page, () => !!document.querySelector('#y-top .ring'), null, '« Par catégorie » : l\'anneau choisi revient');
+  await page.evaluate(() => { window.__gt = document.getElementById('y-chart-type'); });
+  await page.click('#y-chart-type [data-v="courbe"]');
+  await until(page, () => !!document.querySelector('#chart .ln') && !document.querySelector('#chart .b-pos') && window.__gt === document.getElementById('y-chart-type'), null, 'courbe du compte à la place des barres');
+  const v3 = await page.evaluate(() => document.querySelector('#chart .ln-v').textContent), pts = await page.evaluate(() => document.querySelector('#chart .ln.fut').getAttribute('d').split(/[ML]/).length - 1);
+  check(clean(v3) === '973€' && pts === 10, 'courbe : mars à 973 €, prévisions en pointillés jusqu\'en décembre (' + v3 + ', ' + pts + ')');
+  check((await txt12('#y-period')).includes('pointillés') && (await txt12('#chart-legend')).includes('Prévu'), 'courbe : légende');
+  check(await page.evaluate(() => /-\d/.test(document.querySelector('#chart').textContent.replace(/−/g, '-')) === !!document.querySelector('#chart .courbe .neg')), 'courbe : rouge seulement sous 0');
+  await page.locator('#chart .bar-g[data-i="2"] .b-hit').click();
+  await until(page, () => !document.getElementById('bubble').hidden && /Mars 2026/.test(document.getElementById('bubble').textContent), null, 'courbe : la bulle du mois marche');
+  await page.evaluate(() => { const r = document.querySelector('#y-mode [data-v="reste"]'); r.scrollIntoView({ block: 'center' }); }); await page.click('#y-mode [data-v="reste"]');
+  await until(page, () => document.getElementById('y-chart-type').hidden && !!document.querySelector('#chart .b-pos, #chart .b-neg'), null, '« Reste de l\'année » : barres, pas de courbe');
+  await page.click('#y-mode [data-v="compte"]'); await until(page, () => !!document.querySelector('#chart .ln'), null, '« Sur mon compte » : la courbe revient');
+
+  // 9. Repères
+  check((await txt12('#y-rep')).includes('Tonlogement') && !(await page.isHidden('#y-rep')), 'Année : bilan des repères');
+  await vue(page, 'mois');
+  check(!(await page.isHidden('#rp-card')) && await page.locator('#rp-card .rp-line').count() === 1, 'Mois : un seul repère');
+  await page.click('#rp-card [data-act="info"]');
+  await until(page, () => /pas un conseil personnalisé/.test(document.getElementById('rp-card').innerText), null, 'repère : source et « pas un conseil personnalisé »');
+  await page.click('#rp-card [data-act="rep-hide"]');
+  await until(page, () => document.getElementById('rp-card').hidden && localStorage.getItem('pf-reperes') === '2026-03', null, 'repère masqué ce mois-ci');
+  await page.reload(); await waitApp(page);
+  check(await page.isHidden('#rp-card'), 'repère : toujours masqué après rechargement');
+  check(await page.evaluate(() => localStorage.getItem('pf-graphes')) === '{"mois":"mois","cal":"ops","top":"anneau","annee":"courbe"}', 'graphiques : choix gardés sur l\'appareil (' + await page.evaluate(() => localStorage.getItem('pf-graphes')) + ')');
+  await vue(page, 'annee'); await until(page, () => !!document.querySelector('#y-top .ring') && !!document.querySelector('#chart .ln') && !document.getElementById('y-rep').hidden, null, 'Année : anneau, courbe et bilan retrouvés');
+  await reglages(page, 'compte');
+  await page.locator('#rep-toggle').click(); await vue(page, 'annee'); await until(page, () => document.getElementById('y-rep').hidden, null, 'repères coupés dans Réglages');
+  await reglages(page, 'compte'); await page.locator('#rep-toggle').click(); await vue(page, 'mois');
+  await until(page, () => !document.getElementById('rp-card').hidden, null, 'repères remis : la carte revient');
+  // Effacer mars : la note part avec le mois, les budgets et les buts restent.
+  check(await writes() === 0 && W0 > 0, 'graphiques et repères : rien d\'écrit dans le compte');
+  await menu('Effacer'); await until(page, () => /Seront effacés/.test(document.getElementById('panel-body').innerText), null, 'effacer mars : récapitulatif');
+  check((await txt12('#er-body')).includes('1note') && !/budget|but/.test(await txt12('#er-body')), 'effacer mars : la note est annoncée, pas les budgets ni les buts (' + await txt12('#er-body') + ')');
+  await page.keyboard.press('Escape'); await closed();
+  noErr(errors, 'patch 12');
+  await ctx.close();
+
+  // 10. Lecture seule : rien à toucher
+  const o2 = await open(cfg, Object.assign({}, fx.docs, { [U + 'meta/settings']: Object.assign({}, fx.docs[U + 'meta/settings'], { dataVersion: 99 }) }), { date: E._date });
+  await waitApp(o2.page);
+  check(await o2.page.locator('#bg-card [data-act="bg-open"]:not([disabled])').count() === 0 && await o2.page.isDisabled('#note-card'), 'lecture seule : budgets et note visibles, pas modifiables');
+  noErr(o2.errors, 'patch 12, lecture seule');
+  await o2.ctx.close();
+
+  // 11. Copie puis restauration : budgets, buts et note remis à l'identique ; éléments piégés d'un fichier refusés
+  const K = ['budgets/courses', 'buts/b1', 'notes/2026-03'].map(k => U + k), part = Object.assign({}, fx.docs); K.forEach(k => delete part[k]);
+  let o3 = await open(cfg, fx.docs, { date: E._date });
+  await waitApp(o3.page); await reglages(o3.page, 'donnees');
+  const [dl] = await Promise.all([o3.page.waitForEvent('download'), o3.page.click('[data-act="backup-export"]')]);
+  const file = join(OUT, tag.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '-patch12.json'); await dl.saveAs(file); await o3.ctx.close();
+  const bk12 = JSON.parse(readFileSync(file, 'utf8'));
+  check(['budgets', 'buts', 'notes'].every(k => bk12[k].length === E.nb[k]), 'copie : budgets, buts et notes dedans');
+  bk12.budgets.push({ id: 'loisirs', montant: -3 }, { id: '__proto__', montant: 5 }, { id: 'sante', montant: 5, mois: { hier: 3 } }); bk12.buts.push({ id: 'z', compte: '', montant: 5 }, { id: '../x', compte: 'A', montant: 5 });
+  bk12.categories.push({ id: 'courses', cat: 'constructor' }); bk12.notes.push({ id: '2026-01', texte: 'y'.repeat(5000) }, { id: 'partout', texte: 'a' });
+  o3 = await open(cfg, part, { date: E._date }); await waitApp(o3.page); await reglages(o3.page, 'donnees');
+  await o3.page.setInputFiles('#import-file', { name: 'copie.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bk12)) });
+  await until(o3.page, () => !document.getElementById('restore-panel').hidden, null, 'restauration : résumé');
+  const rt = clean(await o3.page.locator('#restore-panel').innerText());
+  check(rt.includes('1budget,1butd\'épargneet1note'), 'restauration : annonce ce qui manque (' + rt.slice(-420) + ')');
+  await o3.page.click('[data-act="restore-go"]');
+  await until(o3.page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => k in d); }, K, 'restauration : remis');
+  const d3 = await dump(o3.page), users = o => Object.keys(o).filter(k => k.startsWith('users/')).sort();
+  check(K.every(k => JSON.stringify(d3[k]) === JSON.stringify(fx.docs[k])) && JSON.stringify(users(d3)) === JSON.stringify(users(fx.docs)), 'restauration : à l\'identique, rien de piégé ajouté (' + users(d3).filter(k => !(k in fx.docs)).join() + ' | ' + K.filter(k => JSON.stringify(d3[k]) !== JSON.stringify(fx.docs[k])).map(k => k + JSON.stringify(d3[k])).join() + ')');
+  noErr(o3.errors, 'patch 12, restauration');
+  await o3.ctx.close();
+}
+
 // --rapide (APK de test) : seulement le jeu de données le plus récent, sur téléphone clair et PC sombre, et un nouveau
 // compte sur téléphone ; le test complet (tous les jeux, tous les écrans) reste obligatoire avant chaque publication.
 const RAPIDE = process.argv.includes('--rapide');
@@ -2559,6 +2774,7 @@ for (const file of fixtures) {
       await go('Patch10', () => scenarioPatch10(cfg, fx, tag));
       await go('Patch11', () => scenarioPatch11(cfg, fx, tag));
       await go('Goutte', () => scenarioGoutte(cfg, fx));
+      await go('Patch12', () => scenarioPatch12(cfg, fx, tag));
     }
     console.log(failures === before ? '   ✓ ok' : '   ✗ ' + (failures - before) + ' échec(s)');
   }

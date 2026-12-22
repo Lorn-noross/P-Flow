@@ -72,6 +72,10 @@
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z"/><path d="M18.5 16v4M16.5 18h4"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
   <symbol id="i-group" viewBox="0 0 24 24"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5.5 19v-6M12 19V6M18.5 19v-9" stroke-width="3.4"/></symbol>
+  <symbol id="i-hbars" viewBox="0 0 24 24"><path d="M5 6.5h14M5 12h9M5 17.5h5" stroke-width="3.2"/></symbol>
+  <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 16.5l5-5.5 4 3 7-8"/></symbol>
+  <symbol id="i-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke-width="3.6"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5h4"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M10 16.5L5.5 12 10 7.5M5.5 12H15"/></symbol>
@@ -229,7 +233,7 @@
               <div class="stack" id="sim" hidden>
                 <p class="hint" id="c-rate"></p>
                 <label class="field"><span>Ce que je facture (brut)</span><input class="input num" id="c-brut" inputmode="decimal" placeholder="Ex. 1 500" autocomplete="off"></label>
-                <p class="out" id="c-out1"></p>
+                <p class="calc-out" id="c-out1"></p>
               </div>
             </div>
           </article>
@@ -243,14 +247,31 @@
           </article>
           <!-- Patch 4 : objectif de fin de mois et épargne possible (rempli par renderFinCard) -->
           <article class="card fin-card" id="fin-card" hidden></article>
+          <!-- Patch 12 : un repère à la fois (rempli par renderRepere) -->
+          <article class="card rp-card" id="rp-card" hidden></article>
         </div>
+        <!-- Patch 12 : deux blocs (.col-r, .col-d), sans effet au téléphone ; en 2 colonnes, .col-d passe à gauche. -->
         <div class="col col-b">
+          <div class="col-r">
           <article class="card casc-card">
+            <!-- Patch 12 : face au même mois un an avant (caché sans rien de noté ce mois-là) -->
+            <div class="seg g-vue" id="casc-mode" role="group" aria-label="Calcul du mois ou comparaison avec l'an dernier" hidden>
+              <button type="button" data-act="casc-mode" data-v="mois">Ce mois-ci</button>
+              <button type="button" data-act="casc-mode" data-v="an">Face à l'an dernier</button>
+            </div>
+            <div class="an-leg" id="an-leg" hidden></div>
             <dl class="cascade" id="legend"></dl>
           </article>
+          <!-- Patch 12 : budgets par catégorie (rempli par renderBudgetCard) -->
+          <article class="card dt-card" id="bg-card" hidden></article>
+          </div>
+          <div class="col-d">
           <article class="card ep-card ep-only" id="ep-card"></article>
           <!-- Patch 10 : dettes en cours (rempli par renderDetteCard) -->
           <article class="card dt-card" id="dt-card" hidden></article>
+          <!-- Patch 12 : note du mois (rempli par renderNote) -->
+          <button type="button" class="card note-card" id="note-card" data-act="note-open" hidden></button>
+          </div>
         </div>
         </div>
         <div class="col col-c">
@@ -272,6 +293,8 @@
       <article class="card chart-card">
         <div class="chart-head">
           <h3 id="chart-title">Reste de chaque mois</h3>
+          <!-- Patch 12 : barres ou courbe (« Sur mon compte » seulement ; choix propre à l'appareil, pf-graphes) -->
+          <div class="seg g-type" id="y-chart-type" role="group" aria-label="Type de graphique" hidden><button type="button" data-act="g-annee" data-v="barres" aria-label="Barres"><svg class="i"><use href="#i-bars"/></svg></button><button type="button" data-act="g-annee" data-v="courbe" aria-label="Courbe"><svg class="i"><use href="#i-line"/></svg></button></div>
           <div class="chart-legend" id="chart-legend"></div>
         </div>
         <div class="chart-wrap"><div id="chart"></div><div class="bubble" id="bubble" role="status" hidden></div></div>
@@ -280,14 +303,20 @@
       <div class="two">
         <article class="card"><h3>Détail par mois</h3><div class="tbl-wrap" id="y-table"></div></article>
         <div class="stack">
-          <article class="card"><div class="card-head"><h3>Où part l'argent</h3><div class="mini-legend" id="y-top-legend"><span><i class="sw s-fixes"></i>fixes</span><span><i class="sw s-dep"></i>ponctuelles</span></div></div>
+          <article class="card"><div class="card-head"><h3>Où part l'argent</h3><div class="mini-legend" id="y-top-legend"><span><i class="sw s-fixes"></i>fixes</span><span><i class="sw s-dep"></i>ponctuelles</span></div>
+              <!-- Patch 12 : barres ou anneau (l'anneau est toujours par catégorie) -->
+              <div class="seg g-type" id="y-top-type" role="group" aria-label="Type de graphique"><button type="button" data-act="g-top" data-v="barres" aria-label="Barres"><svg class="i"><use href="#i-hbars"/></svg></button><button type="button" data-act="g-top" data-v="anneau" aria-label="Anneau"><svg class="i"><use href="#i-ring"/></svg></button></div></div>
             <!-- Patch 6 : par libellé ou par catégorie (choix propre à l'appareil). -->
             <div class="seg y-top-mode" id="y-top-mode" role="group" aria-label="Regrouper les dépenses"><button type="button" data-act="top-mode" data-v="lib">Par libellé</button><button type="button" data-act="top-mode" data-v="cat">Par catégorie</button></div>
             <div class="top-list" id="y-top"></div></article>
+          <div class="y-side" id="y-side">
+          <!-- Patch 12 : bilan des repères (rempli par renderRepAnnee) -->
+          <article class="card rp-card" id="y-rep" hidden></article>
           <article class="card pro-only"><h3>Seuils de la micro-entreprise</h3><div class="meters" id="y-meters"></div>
             <!-- Patch 5 (point 24) : une ligne, le détail dans un ⓘ (rempli par renderAnneeBottom) -->
             <div class="hint meters-note" id="y-meters-note"></div>
           </article>
+          </div>
         </div>
       </div>
     </section>
@@ -336,6 +365,12 @@
           <p class="hint">Ces jours-là, l'appli te demande ton solde.</p>
           <button type="button" class="input pick" id="rappel-pick" data-act="rappel-open" aria-haspopup="dialog" aria-expanded="false"><span id="rappel-txt"></span><svg class="i"><use href="#i-mois"/></svg></button>
         </article>
+        <!-- Patch 12 -->
+        <article class="card stack">
+          <h3>Repères</h3>
+          <label class="check"><span>Afficher les repères<small>Logement, crédits, épargne : où tu en es, dans Mois et Année.</small></span><input type="checkbox" id="rep-toggle"></label>
+          <p class="hint">Réglé pour cet appareil seulement.</p>
+        </article>
         <article class="card stack">
           <h3>Configuration</h3>
           <p class="hint">Revoir les étapes du premier démarrage : profil, revenus et charges fixes, compte en banque, épargne, sauvegarde. Rien de ce que tu as déjà noté n'est supprimé.</p>
@@ -365,7 +400,7 @@
             <label class="field"><span>Net voulu par mois</span><input class="input num" id="c-obj" inputmode="decimal" placeholder="Ex. 2 000" autocomplete="off"></label>
             <label class="field"><span>Taux horaire</span><input class="input num" id="c-th" inputmode="decimal" placeholder="Ex. 40" autocomplete="off"></label>
           </div>
-          <p class="out" id="c-out2" hidden></p>
+          <p class="calc-out" id="c-out2" hidden></p>
           <p class="hint">En micro-entreprise, les frais pro ne sont pas déduits : prévois-les en plus.</p>
         </article>
         <article class="card stack pro-only">
