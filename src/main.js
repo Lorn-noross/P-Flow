@@ -3194,8 +3194,10 @@ function renderAnnee() {
       '<p class="hero-sub"><span>' + (!ok ? 'Chargement…' : n === 0 ? 'L\'année ' + y + ' n\'a pas encore commencé.' : 'soit <b>' + esc(eur(yd.avg)) + '</b> par mois en moyenne, sur ' + n + ' mois') + '</span></p>' + minis);
     if (ok) { fitBig($('#kpis .big'), Math.abs(T.reste)); rollNumber($('#kpis .big'), 'annee', Math.abs(T.reste)); }
   }
-  const gt = $('#y-chart-type'), courbe = yCpt && GR.annee === 'courbe'; // patch 12 : barres ou courbe du compte
-  gt.hidden = !yCpt; segPress('#y-chart-type', courbe ? 'courbe' : 'barres');
+  // Patch 12 : barres ou courbe, pour le compte comme pour le reste de chaque mois (même choix) ; rien sans aucune donnée.
+  const gt = $('#y-chart-type'), courbe = GR.annee === 'courbe';
+  if (ok) gt.hidden = !yCpt && !yd.months.some(d => d.reste);
+  segPress('#y-chart-type', courbe ? 'courbe' : 'barres');
   $('#chart-title').textContent = yCpt ? 'Sur ton compte à la fin de chaque mois' : 'Reste de chaque mois';
   if (yCpt) {
     const f = YC ? YC.v.findIndex(x => x != null) : -1, futur = YC && YC.v.some((x, i) => x != null && ym(y, i + 1) > CUR);
@@ -3203,8 +3205,9 @@ function renderAnnee() {
     const rouge = '<span><i class="sw" style="background:var(--neg)"></i>À découvert</span>';
     $('#chart-legend').innerHTML = '<span><i class="sw s-reste"></i>Sur ton compte</span>' + (courbe ? (futur ? '<span><i class="dash prevu"></i>Prévu</span>' : '') + (YC && YC.v.some(x => x < 0) ? rouge : '') : rouge);
   } else {
-    $('#y-period').textContent = !ok || n === 0 ? '' : n === 12 ? 'Année ' + y + ' complète.' : 'De janvier à ' + MONTHS[n - 1] + ' ' + y + '. Les mois suivants sont des prévisions (fixes seulement), en pâle.';
-    $('#chart-legend').innerHTML = '<span><i class="sw s-reste"></i>Reste</span><span><i class="sw" style="background:var(--neg)"></i>Manque</span>' + (ok && yd.n ? '<span><i class="dash"></i>Reste moyen ' + esc(eur0(yd.avg)) + '</span>' : '');
+    $('#y-period').textContent = !ok || n === 0 ? '' : n === 12 ? 'Année ' + y + ' complète.' : 'De janvier à ' + MONTHS[n - 1] + ' ' + y + '. Les mois suivants sont des prévisions (fixes seulement), en ' + (courbe ? 'pointillés.' : 'pâle.');
+    const manque = !courbe || (ok && yd.months.some(d => d.reste < 0));
+    $('#chart-legend').innerHTML = '<span><i class="sw s-reste"></i>Reste</span>' + (courbe && ok && yd.months.some(d => d.fut) ? '<span><i class="dash prevu"></i>Prévu</span>' : '') + (manque ? '<span><i class="sw" style="background:var(--neg)"></i>Manque</span>' : '') + (ok && yd.n ? '<span><i class="dash"></i>Reste moyen ' + esc(eur0(yd.avg)) + '</span>' : '');
   }
   lastChartW = 0; renderChart();
   if (switched || arrived) { if (courbe) fadeIn($('#chart')); else growBars($$('#chart .b-pos, #chart .b-neg')); }
@@ -3220,7 +3223,7 @@ function renderAnneeBottom(yd, ok, pro, on) {
   const y = yd.months[0].m.slice(0, 4), T = yd.T;
   // Fonds des deux sélecteurs du haut : créés après l'arrivée de l'écran (avant : deux mises en page de plus au toucher).
   if ($('#y-mode')) segInit($('#y-mode'));
-  if (yCpt) segInit($('#y-chart-type'));
+  if (!$('#y-chart-type').hidden) segInit($('#y-chart-type'));
   let rows = '';
   // Patch 3 : colonne Épargne = total sur les comptes à la fin du mois, avec le mouvement du mois en petit.
   const epTot = m => r2(comptes(m).reduce((a, c) => a + c.solde, 0));
@@ -3309,7 +3312,7 @@ function openCat(k) {
     g.labels.map(c => '<button class="top-row" data-act="top-open" data-k="' + esc(c.k) + '"><span class="l">' + esc(c.label) + (c.rec ? '<small>fixe</small>' : '') + '</span><span class="a">' + eur(c.total) + '</span></button>').join('') +
     (g.urssaf ? '<div class="top-row static"><span class="l">URSSAF</span><span class="a">' + eur(g.urssaf) + '</span></div>' : '') + '</div>');
 }
-// Patch 12 : compte mois par mois en courbe. Trait plein jusqu'au mois en cours, pointillés pour les prévisions, en rouge
+// Patch 12 : mois par mois en courbe (compte ou reste). Trait plein jusqu'au mois en cours, pointillés pour les prévisions, en rouge
 // sous 0 (le même tracé dessiné deux fois, coupé à la ligne du zéro). Les touches restent sur les mois (`.bar-g`).
 function courbeSvg(all, g) {
   const pts = all.filter(Boolean); if (!pts.length) return '';
@@ -3319,7 +3322,16 @@ function courbeSvg(all, g) {
   const f2 = fut.length ? (last ? [last] : []).concat(fut) : [];
   const trace = () => (past.length > 1 ? '<path class="ln-a" d="' + area(past) + '"/><path class="ln" d="' + line(past) + '"/>' : '') + (f2.length > 1 ? '<path class="ln-a fut" d="' + area(f2) + '"/><path class="ln fut" d="' + line(f2) + '"/>' : '');
   const neg = pts.some(p => p.v < 0), mark = last || pts[pts.length - 1], t = eur0(mark.v), half = t.length * 3.7;
-  const tx = Math.max(g.pl + half, Math.min(g.W - g.pr - half, mark.x)), ty = mark.y - 14 < g.pt + 8 ? mark.y + 22 : mark.y - 14;
+  // Montant près du point : la place où il gêne le moins (courbe, moyenne, bords), au-dessus de préférence.
+  const cx = x => Math.max(g.pl + half, Math.min(g.W - g.pr - half, x));
+  const gene = ([x, y]) => {
+    const x0 = x - half - 3, x1 = x + half + 3, h = y - 13, b = y + 5;
+    let n = (h < 0 || b > g.H - g.pb ? 99 : 0) + (g.moy != null && g.moy > h && g.moy < b ? 9 : 0);
+    for (let i = 1; i < pts.length; i++) for (let t = 0, p = pts[i - 1], q = pts[i]; t <= 1; t += 0.05) { const X = p.x + (q.x - p.x) * t, Y = p.y + (q.y - p.y) * t; if (X > x0 && X < x1 && Y > h && Y < b) n++; }
+    return n;
+  };
+  const c = half + 11, ou = [[0, -14], [0, 22], [-c, 4], [c, 4], [-c, -10], [c, -10], [-c, 20], [c, 20], [0, -34], [0, 42]].map(p => [cx(mark.x + p[0]), mark.y + p[1]]);
+  const notes = ou.map(gene), [tx, ty] = ou[notes.indexOf(Math.min(...notes))];
   return '<g class="courbe" pointer-events="none">' + (neg
     ? '<clipPath id="ln-up"><rect x="0" y="0" width="' + g.W + '" height="' + f(g.y0) + '"/></clipPath><clipPath id="ln-dn"><rect x="0" y="' + f(g.y0) + '" width="' + g.W + '" height="' + f(Math.max(0, g.H - g.y0)) + '"/></clipPath>' +
       '<g clip-path="url(#ln-up)">' + trace() + '</g><g class="neg" clip-path="url(#ln-dn)">' + trace() + '</g>' : trace()) +
@@ -3359,7 +3371,7 @@ function renderChart() {
     s += '<line class="' + (Math.abs(v) < 1e-9 ? 'gl0' : 'gl') + '" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + yy + '" y2="' + yy + '"/>';
     s += '<text class="ax" x="' + (pl - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + axLabel(v) + '</text>';
   }
-  const y0 = Y(0), courbe = !!cpt && GR.annee === 'courbe';
+  const y0 = Y(0), courbe = GR.annee === 'courbe' && (!!cpt || vals.some(v => v));
   yd.months.forEach((d, i) => {
     const x0 = pl + i * gw, cx = x0 + gw / 2, v = vals[i] == null ? 0 : vals[i];
     const top = Y(Math.max(0, v)), h = vals[i] == null ? 0 : Math.max(v === 0 ? 0 : 1.5, Math.abs(Y(v) - y0));
@@ -3372,7 +3384,7 @@ function renderChart() {
     const ya = Math.round(Y(yd.avg)) + 0.5;
     s += '<line class="avg-line" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ya + '" y2="' + ya + '"/>';
   }
-  if (courbe) s += courbeSvg(vals.map((v, i) => (v == null ? null : { x: pl + i * gw + gw / 2, y: Y(v), v, fut: yd.months[i].fut })), { y0, pt, W, H, pl, pr });
+  if (courbe) s += courbeSvg(vals.map((v, i) => (v == null ? null : { x: pl + i * gw + gw / 2, y: Y(v), v, fut: yd.months[i].fut })), { y0, pt, W, H, pl, pr, pb, moy: hasAvg ? Y(yd.avg) : null });
   host.innerHTML = s + '</svg>';
   chartGeo = { pl, gw, Y, W };
 }

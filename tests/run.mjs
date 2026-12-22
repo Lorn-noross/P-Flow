@@ -2669,7 +2669,15 @@ async function scenarioPatch12(cfg, fx, tag) {
   await page.locator('#chart .bar-g[data-i="2"] .b-hit').click();
   await until(page, () => !document.getElementById('bubble').hidden && /Mars 2026/.test(document.getElementById('bubble').textContent), null, 'courbe : la bulle du mois marche');
   await page.evaluate(() => { const r = document.querySelector('#y-mode [data-v="reste"]'); r.scrollIntoView({ block: 'center' }); }); await page.click('#y-mode [data-v="reste"]');
-  await until(page, () => document.getElementById('y-chart-type').hidden && !!document.querySelector('#chart .b-pos, #chart .b-neg'), null, '« Reste de l\'année » : barres, pas de courbe');
+  // Retour du 22/12/2026 : le choix du graphique existe aussi pour « Reste de chaque mois » (même élément, même choix).
+  await until(page, () => /^Reste/.test(document.getElementById('chart-title').textContent) && !document.getElementById('y-chart-type').hidden && window.__gt === document.getElementById('y-chart-type') && !!document.querySelector('#chart .ln') && !!document.querySelector('#chart .avg-line'), null, '« Reste de chaque mois » : courbe et reste moyen');
+  check((await txt12('#y-period')).includes('pointillés') && (await txt12('#chart-legend')).includes('Restemoyen'), 'courbe du reste : légende');
+  await page.click('#y-chart-type [data-v="barres"]');
+  await until(page, () => !!document.querySelector('#chart .b-pos, #chart .b-neg') && !document.querySelector('#chart .ln'), null, '« Reste de chaque mois » : barres');
+  await page.click('#y-chart-type [data-v="courbe"]'); await until(page, () => !!document.querySelector('#chart .ln'), null, '« Reste de chaque mois » : courbe de nouveau');
+  await page.click('[data-act="prev-year"]');
+  await until(page, () => /2025/.test(document.querySelector('#ctx h1').textContent) && !document.getElementById('y-mode') && !document.getElementById('y-chart-type').hidden && !!document.querySelector('#chart .ln'), null, '2025, sans aucun solde noté : le choix du graphique est là, en courbe');
+  await page.click('[data-act="next-year"]'); await until(page, () => /2026/.test(document.querySelector('#ctx h1').textContent) && !!document.getElementById('y-mode'), null, 'retour en 2026');
   await page.click('#y-mode [data-v="compte"]'); await until(page, () => !!document.querySelector('#chart .ln'), null, '« Sur mon compte » : la courbe revient');
 
   // 9. Repères
