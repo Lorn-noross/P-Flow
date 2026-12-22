@@ -715,7 +715,9 @@ function comptes(upTo) {
     let bal = 0;
     for (const e of c.ev) { if (e.op === 'solde') bal = e.a; else if (e.op === 'retrait') bal -= e.a; else bal += e.a; }
     if (!c.ev.length && upTo) continue; // compte pas encore ouvert à cette date
-    out.push({ key: c.key, label: c.label, solde: r2(bal), autos: c.autos.filter(p => !p.end || p.end >= lim) });
+    // Versements en cours ; ceux qui commencent plus tard seulement s'il n'y en a pas (le suivant remplace celui qui s'arrête).
+    const vifs = c.autos.filter(p => !p.end || p.end >= lim), la = vifs.filter(p => p.start <= lim);
+    out.push({ key: c.key, label: c.label, solde: r2(bal), autos: la.length ? la : vifs });
   }
   return out.sort((a, b) => b.solde - a.solde || a.label.localeCompare(b.label));
 }
@@ -2370,8 +2372,9 @@ function delBudget(t) {
   if (blocked()) return;
   if (!BG.armed) { BG.armed = true; t.classList.add('armed'); t.textContent = 'Confirmer'; return; }
   const { k, m } = BG, old = S.budgets.find(x => x.id === k); closePanel(); if (!old) return;
-  const ref = doc(ucol('budgets'), k), b = budgetOf(k, m), reste = montantOk(old.montant) || Object.keys(old.mois || {}).some(x => x !== m && montantOk(old.mois[x]));
-  write(b && b.own && reste ? setDoc(ref, { mois: { [m]: null } }, { merge: true }) : deleteDoc(ref));
+  const ref = doc(ucol('budgets'), k), b = budgetOf(k, m), own = !!(b && b.own), reste = (own && montantOk(old.montant)) || Object.keys(old.mois || {}).some(x => x !== m && montantOk(old.mois[x]));
+  // Le mois affiché ou « tous les mois », jamais les autres mois réglés à part (comme l'objectif).
+  write(!reste ? deleteDoc(ref) : setDoc(ref, own ? { mois: { [m]: null } } : { montant: null }, { merge: true }));
   toastUndo('Budget retiré', () => { if (!blocked()) write(setDoc(ref, plain(old)), 'Remis comme avant'); });
 }
 
@@ -2381,6 +2384,12 @@ function delBudget(t) {
 const butOk = b => !!b && typeof b.compte === 'string' && !!b.compte.trim() && b.compte.length <= 500 && montantOk(b.montant) && (b.date == null || YM_RE.test(b.date));
 const butsDe = key => S.buts.filter(b => butOk(b) && norm(b.compte) === key).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0) || String(a.id).localeCompare(String(b.id)));
 const butOf = key => butsDe(key)[0] || null;
+// Compte d'épargne renommé : son but le suit, quand plus rien d'autre ne porte l'ancien nom.
+function butSuit(o, label) {
+  const k = norm(o.label || ''), n = norm(label), b = k && k !== n ? butOf(k) : null;
+  if (!b || butOf(n) || S.epargne.concat(S.periodiques.filter(p => p.type === 'epargne')).some(x => x.id !== o.id && norm(x.label || '') === k)) return;
+  write(setDoc(doc(ucol('buts'), b.id), { compte: label }, { merge: true }));
+}
 // « 75 €/mois jusqu'en juin 2027 », « But atteint », ou rien (pas de date, mois passé).
 function butTxt(b, solde, m) {
   if (r2(solde) >= b.montant) return 'But atteint';
@@ -2494,8 +2503,9 @@ function ensureAn(m) {
   if (AN.unsub && AN.from === from && AN.to === to) return;
   anStop();
   Object.assign(AN, { from, to });
-  AN.unsub = onSnapshot(query(ucol('entries'), where('month', '>=', from), where('month', '<=', to)), snap => {
-    if (AN.from !== from || AN.to !== to) return;
+  AN.unsub = onSnapshot(query(ucol('entries'), where('month', '>=', from), where('month', '<=', to)), { includeMetadataChanges: true }, snap => {
+    // Vide et venu de l'appareil (hors ligne) : on ne sait pas encore, on attend la réponse du serveur.
+    if (AN.from !== from || AN.to !== to || metaOnly(snap, AN.ok) || (snap.metadata.fromCache && !snap.docs.length && !AN.ok)) return;
     AN.ents = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); AN.ok = true;
     calcReset(); renderSoon();
   }, () => { /* pas de comparaison, le reste de l'écran marche */ });
@@ -2545,11 +2555,11 @@ const REP_TXT = {
   credits: { t: 'Tes crédits', l: 'limite : 35 %', u: 'de tes revenus', v: r => Math.round(r.v * 100) + ' %', i: p => 'Tes mensualités sur tes revenus nets, ' + p + '. 35 %, assurance comprise : la limite des banques pour un prêt immobilier (HCSF, 2026).' },
   precaution: { t: 'Ton épargne', l: 'vise 2 mois ou plus', u: 'de revenus', v: r => NUM.format(Math.floor(r.v * 10) / 10) + ' mois', i: p => 'Ton épargne, en mois de revenus nets (' + p + '). De 2 à 6 mois de côté aident à payer un imprévu (Institut national de la consommation).' },
 };
-// Repères sur ces mois-là (seulement ceux qui ont des revenus) ; épargne à la fin du dernier.
+// Repères sur ces mois-là (un mois sans revenu compte s'il a des dépenses ; un mois vide, non) ; épargne à la fin du dernier.
 function reperesDe(ms) {
-  const ds = ms.filter(entCovered).map(monthData).filter(d => d.net > 0);
-  if (!ds.length) return [];
-  const last = ds[ds.length - 1].m;
+  const vus = ms.filter(entCovered), ds = vus.map(monthData).filter(d => d.net > 0 || d.dep > 0);
+  if (!ds.some(d => d.net > 0)) return [];
+  const last = vus[vus.length - 1];
   return calculeReperes(ds.map(d => ({ net: d.net, logement: monthCats(d).logement || 0, credits: sumOf(d.dets) })), epOn() ? r2(comptes(last).reduce((a, c) => a + c.solde, 0)) : null).map(r => Object.assign(r, { n: ds.length }));
 }
 const repHtml = r => '<div class="rp-line"><b>' + REP_TXT[r.k].t + '</b><span class="v">' + esc(REP_TXT[r.k].v(r)) + '<small>' + REP_TXT[r.k].u + '</small></span></div>' +
@@ -2562,7 +2572,7 @@ function renderRepere(m, ok) {
   el.hidden = !r; rpShown = !!r;
   if (!r) return;
   el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Ton équilibre</h3>' + infoBtn('rep', 'Ton équilibre') + '</span><button type="button" class="link" data-act="rep-hide">Masquer</button></div>' +
-    infoBubble('rep', () => REP_TXT[r.k].i(r.n > 1 ? 'moyenne des ' + r.n + ' derniers mois' : 'le mois dernier') + REP_FIN) + '<div>' + repHtml(r) + '</div>';
+    infoBubble('rep', () => REP_TXT[r.k].i(r.n === 3 ? 'moyenne des 3 derniers mois' : r.n > 1 ? 'moyenne sur ' + r.n + ' mois' : 'sur un mois') + REP_FIN) + '<div>' + repHtml(r) + '</div>';
   if (!was && repAsk) riseIn(el);
   repAsk = false;
 }
@@ -3291,7 +3301,7 @@ function anneauHtml(cats, tot, yd) {
   const arcs = parts.map(p => { const len = p.v / tot * C, h = '<circle class="' + p.c + '" data-act="cat-open" data-k="' + p.k + '" cx="110" cy="110" r="' + R + '" stroke-dasharray="' + Math.max(1, len - gap).toFixed(2) + ' ' + C.toFixed(2) + '" stroke-dashoffset="' + (-at).toFixed(2) + '" transform="rotate(-90 110 110)"/>'; at += len; return h; }).join('');
   const per = yd.n === 12 ? 'en ' + yd.months[0].m.slice(0, 4) : yd.n === 1 ? 'en janvier' : 'depuis janvier';
   return '<div class="ring-wrap"><svg class="ring" width="220" height="220" viewBox="0 0 220 220" aria-hidden="true">' + arcs + '</svg><div class="ring-c"><b>' + esc(eur0(tot)) + '</b><span>' + per + '</span></div></div>' +
-    parts.map(p => '<button type="button" class="ring-row" data-act="cat-open" data-k="' + p.k + '"><i class="sw ' + p.c + '"></i><span class="l">' + esc(p.l) + '</span><span class="a">' + esc(eur0(p.v)) + '</span><span class="p">' + Math.round(p.v / tot * 100) + ' %</span></button>').join('');
+    parts.map(p => '<button type="button" class="ring-row" data-act="cat-open" data-k="' + p.k + '"><i class="sw ' + p.c + '"></i><span class="l">' + esc(p.l) + '</span><span class="a">' + esc(eur0(p.v)) + '</span><span class="p">' + Math.round(p.v / tot * 100) + '\u00a0%</span></button>').join('');
 }
 // Patch 6 : dépenses de l'année par catégorie (libellés regroupés), plus l'URSSAF pour un auto-entrepreneur.
 function yearCats(yd, pro) {
@@ -4355,6 +4365,7 @@ form.addEventListener('submit', e => {
     // Déplacée à une autre date : si elle tombe avant le dernier solde noté, demander si elle était déjà passée.
     if (date !== o.date) askPassed({ id: o.id, kind: 'entry', type, label, amount, date, createdAt: o.createdAt || 0, moved: true });
   } else if (mode === 'edit-ep') {
+    butSuit(o, label);
     write(setDoc(doc(ucol('epargne'), o.id), Object.assign(plain(o), { op: F.op, label, amount, date, month, createdAt: o.createdAt || Date.now() })), 'Modifié');
     if (date !== o.date && F.op !== 'solde' && epOn()) askPassed({ id: o.id, op: F.op, label, amount, date, createdAt: o.createdAt || 0, moved: true });
   } else if (mode === 'edit-heb') {
@@ -4436,7 +4447,7 @@ const opTxt = e => esc(e.label) + ' · ' + esc(dShort(e.date)) + ' · ' + (e.op 
 const hideToast = () => { const t = $('#toast'); if (!toastUndoFn && !t.hidden) { clearTimeout(toastT); hideToastSoft(); } };
 function askPending(list, d) {
   hideToast();
-  openPanel('Déjà passées sur ton compte ?', '<p class="hint">Ces opérations n\'étaient pas encore passées sur ton compte. Le sont-elles au ' + esc(dShort(d)) + ' ?</p>' +
+  openPanel('Déjà passées sur ton compte ?', '<p class="hint">Ces opérations n\'étaient pas encore passées sur ton compte. Le sont-elles au ' + esc(dShort(d)) + '\u00a0?</p>' +
     '<div class="pt-list">' + list.map(e => '<div class="pt-row" data-id="' + esc(e.id) + '"><span>' + opTxt(e) + '</span><span class="btn-row"><button type="button" class="btn ghost sm" data-act="pt" data-v="1" data-id="' + esc(e.id) + '">Oui</button><button type="button" class="btn ghost sm" data-act="pt" data-v="0" data-id="' + esc(e.id) + '">Pas encore</button></span></div>').join('') + '</div>');
 }
 // Question après l'ajout (ou le déplacement) d'une opération datée avant ou le jour du dernier solde.
@@ -4484,6 +4495,20 @@ function saveFixe(o, src, f, vals, cm, jour) {
   const withFreq = (d, ff) => { if (dst === 'periodiques') d.freq = ff; else delete d.freq; return d; };
   const oldRef = doc(ucol(src), o.id);
   if (!moved) {
+    if (vals.type === 'epargne') butSuit(o, vals.label);
+    // Versement d'épargne dont seul le jour change (0.2.1) : les versements passés gardent leur jour, sinon ils passeraient
+    // de l'autre côté d'un solde déjà noté (comptés deux fois ou perdus). Le nouveau jour part du prochain versement.
+    if (!startChanged && !valueChanged && vals.type === 'epargne' && (j || 1) !== (jourOf(o.id) || 1)) {
+      const de = cm > CUR ? cm : fixeDate(o, CUR) <= TODAY ? addM(CUR, 1) : CUR, ns = firstDue(o.start, f, de);
+      if (ns > o.start && (!o.end || o.end >= ns)) {
+        const b = writeBatch(db), nref = doc(ucol(dst));
+        b.set(oldRef, Object.assign(plain(o), { label: vals.label, end: addM(ns, -1) }));
+        b.set(nref, withFreq(Object.assign(plain(o), vals, { start: ns, end: o.end || null, createdAt: Date.now() }), f));
+        setJour(b, nref.id);
+        write(b.commit(), 'Nouveau jour ' + aPartir(ns));
+        return;
+      }
+    }
     if (!startChanged && valueChanged && started) {
       const ns = dst === 'recurring' ? cm : firstDue(o.start, f, cm);
       const b = writeBatch(db), nref = doc(ucol(dst));

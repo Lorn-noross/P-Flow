@@ -14,7 +14,7 @@ export const REPERES = {
   precaution: { min: 2, max: 6 },
 };
 
-// mois : [{ net, logement, credits }] (mois finis, avec des revenus) ; epargne : total des comptes, null = pas suivie.
+// mois : [{ net, logement, credits }] (mois finis, avec des revenus ou des dépenses) ; epargne : total des comptes, null = pas suivie.
 // Renvoie [{ k, v, ok, pct, tick }] : valeur, dans le repère ou non, longueur de la barre et place du trait (0 à 100).
 export function calculeReperes(mois, epargne) {
   const n = mois.length, net = mois.reduce((a, x) => a + x.net, 0);

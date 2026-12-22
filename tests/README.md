@@ -28,6 +28,7 @@ Pour chaque jeu de données de `fixtures/` (format d'une ancienne version, donn�
 - patch 10, dettes (jeu `v0.2.0-beta`, scénario `Patch10` ; calcul seul : `node tests/dettes.mjs`) : carte du mois, mensualité dans les charges fixes, le solde prévu et l'année, ajout (mensualité ↔ durée, doublon d'un fixe, brouillon), remboursement en plus, mensualité changée en cours de route sans toucher au passé, « C'est soldé », reprise, suppression et « Annuler » à l'identique, sauvegarde et restauration, données abîmées ignorées ;
 - patch 12 (jeu `v0.2.1-beta`, scénario `Patch12` ; calcul seul : `node tests/reperes.mjs`) : budgets (fixes comptés, un mois à part, dépassement), but d'épargne (un seul par compte, par mois), note (texte jamais exécuté), « Annuler » à l'identique, face à l'an dernier (mois lu à part), calendrier des dépenses (total = dépenses du mois), anneau et courbe (interrupteurs gardés d'un rendu à l'autre), repères masqués et coupés, rien d'écrit par les graphiques, copie et restauration, fichier piégé refusé, lecture seule ;
 - patch 10 (scénario `MajAndroid`, téléphone et tablette) : appli Android simulée (`android: true`), bandeau « Télécharger » qui ouvre la page dans le navigateur, adresse fixe, rien de téléchargé ni installé par l'appli ; `SHOT=1` pour les captures ;
+- relecture de la 0.2.1 (scénario `Relecture`) : équilibre avec des mois sans revenu, jour d'un versement d'épargne changé, compte renommé (le but suit), budget retiré sans toucher aux mois réglés à part, hors ligne sans comparaison à 0 € ;
 - aucune erreur dans la console.
 
 L'appli est construite avec un faux Firebase en mémoire (`fakes/`, `vite.config.js`) et Internet est simulé (version publiée, bibliothèque Google, Google Drive) : aucun accès au vrai projet, aucune donnée réelle. Ces fichiers ne sont jamais inclus dans l'appli publiée.
@@ -41,9 +42,10 @@ npx playwright install chromium
 node tests/run.mjs
 ```
 
-Deux niveaux (demande du propriétaire du 26/10/2026 : moins de temps et de consommation pour les APK de test) :
-- **APK de test** : `node tests/run.mjs --rapide` (depuis le patch 7, le jeu le plus récent n'est plus le 0.1.4 : ajouter `FX=v0.1.4 ONLY='Patch5|Patch6'` si l'écran Mois, Année ou la saisie change) (ou `npm run test:rapide`) : le jeu de données le plus récent, sur téléphone clair et PC sombre, plus un nouveau compte sur téléphone (quelques minutes). Si un changement touche un écran précis, ajouter seulement le scénario concerné (`ONLY=…`).
-- **Avant chaque publication** : `node tests/run.mjs` complet (tous les jeux 0.1.0 → dernier, tous les écrans), obligatoire (règle n°1).
+Trois niveaux (demandes du propriétaire du 26/10/2026 et du 22/12/2026 : contrôler ce qui a un rapport avec les changements) :
+- **APK de test** : `node tests/run.mjs --rapide` (ou `npm run test:rapide`) : dernier jeu de données, téléphone clair et PC sombre (~8 min) ;
+- **Publication** : `node tests/run.mjs --cible=mois,epargne` : les zones touchées sur tous les écrans, et toujours les données de tous les jeux 0.1.0 → dernier (règle n°1). Zones : `ZONES` dans `run.mjs` ; un nouveau scénario s'ajoute à sa zone ;
+- **Complet** : `node tests/run.mjs`, seulement pour un gros changement (format ou écriture des données, sauvegarde, import, bibliothèques, refonte visuelle) et avant un lancement public.
 
 Autre Chromium : `CHROME_PATH=/chemin/vers/chromium CHROME_ARGS="--no-sandbox" node tests/run.mjs`.
 Une partie seulement : `FX=0.1.2` (jeu de données), `CFG=PC` (appareil), `ONLY=Epargne` (scénario), `--no-build` (réutiliser la construction), `DEBUG=1` (détail d'un échec).

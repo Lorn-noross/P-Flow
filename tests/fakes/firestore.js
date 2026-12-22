@@ -58,6 +58,8 @@ function snapFor(ref) {
     if (ref.filters && !ref.filters.every(f => match(d, f))) continue;
     docs.push({ id, data: () => clone(d) });
   }
+  // `__PFLOW_VIDE__` : hors ligne, une recherche jamais faite sur l'appareil revient vide, « du cache ».
+  if (window.__PFLOW_VIDE__ && ref.filters && window.__PFLOW_VIDE__(ref.filters)) return { docs: [], size: 0, metadata: { hasPendingWrites: false, fromCache: true } };
   return { docs, size: docs.length, metadata };
 }
 export async function getDoc(ref) { return snapFor(ref); }
