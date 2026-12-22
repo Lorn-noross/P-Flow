@@ -149,6 +149,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .pill.solo{padding-inline:12px}
 .ctx{flex:0 1 auto;min-width:0;margin-right:auto;display:flex;align-items:center;gap:8px}
 .ctx h1{font-family:var(--f-display);font-weight:700;font-size:calc(18*var(--u));letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-inline:4px}
+@media (max-width:359px){.ctx h1{font-size:calc(15.5*var(--u))}}
 .ctx .back{flex:none;width:44px;padding:0;justify-content:center;color:var(--accent)}
 .ctx .back svg.i{width:22px;height:22px;stroke-width:2.2}
 .pill .icon-btn{border-radius:50%}
@@ -245,6 +246,8 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:calc(13*var(--u));font-weight:600;color:var(--accent);transition:transform .15s var(--ease)}
 .hint{font-size:calc(13*var(--u));color:var(--muted)}
+/* Pas de mot seul en fin de paragraphe (sans effet sur les vieux navigateurs). */
+p,small,.hint,.row-meta,.note-txt,.cexp{text-wrap:pretty}
 .field-label{font-size:calc(13*var(--u));color:var(--muted);font-weight:500}
 .empty{padding:16px 6px;color:var(--muted);font-size:calc(14*var(--u))}
 .empty b{color:var(--ink)}
@@ -254,11 +257,11 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 
 /* ---------- mois ---------- */
 .month-grid{display:grid;gap:14px;will-change:auto}
-.col{display:grid;gap:14px;min-width:0;align-content:start}
+.col{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;align-content:start}
 /* Patch 5 (points 28 et 30) : la mise en page suit la place réelle de la zone de contenu (requête de conteneur sur
    .main), pas l'appareil ni l'écran : une colonne en dessous de ~680 px (téléphone, petite tablette), deux dès ~680 px
    (tablette en portrait, petite fenêtre de PC), trois au-delà de ~1300 px (grand écran). Même code pour l'APK et le web. */
-.col-ab{display:grid;gap:14px;min-width:0;align-content:start}
+.col-ab{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;align-content:start}
 /* Patch 12 : dans la 2e colonne, .col-r (calcul, budgets) et .col-d (épargne, dettes, note) ne comptent qu'en 2 colonnes. */
 .col-r,.col-d{display:contents}
 /* Patch 7 (point 13) : en 2 colonnes, à gauche le gros chiffre, l'URSSAF, la fin du mois et l'épargne ; à droite la
@@ -268,7 +271,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 @container main (min-width:680px){
   .month-grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-rows:auto auto auto 1fr;gap:14px 20px;align-items:start}
   .month-grid>.col-ab,.col-ab>.col-b{display:contents}
-  .col-r,.col-d{display:grid;gap:14px;min-width:0;align-content:start}
+  .col-r,.col-d{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;align-content:start}
   .col-ab>.col-a{grid-column:1;grid-row:1/3}
   .col-b>.col-d{grid-column:1;grid-row:3}
   .col-b>.col-r{grid-column:2;grid-row:1}
@@ -277,8 +280,10 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
   .month-grid.a-court .col-a{grid-row:1} .month-grid.a-court .col-d{grid-row:2/5}
   .month-grid.a-court .col-r{grid-row:1/3} .month-grid.a-court>.col-c{grid-row:3/5}
 }
+/* Check-up 0.2.1 : tablette, petite fenêtre : deux colonnes égales (celle de gauche était trop serrée). */
+@container main (min-width:680px) and (max-width:840px){.month-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @container main (min-width:1300px){
-  .month-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:none;gap:22px;max-width:2000px;margin-inline:auto;width:100%}
+  .month-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:none;gap:22px;max-width:2000px;width:100%}
   .col-ab>.col-b{display:grid}
   .col-r,.col-d{display:contents}
   .col-ab>.col-a,.month-grid>.col-c,.month-grid.a-court .col-a,.month-grid.a-court>.col-c{grid-column:auto;grid-row:auto}
@@ -297,10 +302,13 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
   }
 }
 #v-mois{touch-action:pan-y pinch-zoom}
-.hero{display:grid;justify-items:center;text-align:center;padding:14px 4px 6px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);container-type:inline-size;justify-items:center;text-align:center;padding:14px 4px 6px}
 .hero-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
 .eyebrow{font-size:calc(14*var(--u));color:var(--muted);font-weight:550}
 .big{font-family:var(--f-display);font-weight:750;font-size:clamp(calc(44*var(--u)),13vw,calc(64*var(--u)));line-height:1.02;letter-spacing:-.04em;margin:8px 0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Check-up 0.2.1 : dans une colonne étroite (tablette) ou avec un très gros montant, le chiffre rétrécit au lieu de
+   passer sur la carte d'à côté. --n = nombre de caractères (fitBig, main.js). */
+.hero .big{font-size:min(clamp(calc(44*var(--u)),13vw,calc(64*var(--u))),calc(100cqi / (var(--n,10)*.53)))}
 /* Le montant qui défile (compteur) ne doit recalculer et repeindre que lui-même à chaque image. */
 .big{justify-self:stretch;width:100%;contain:layout paint}
 .big.pos{color:var(--c-reste)} .big.neg{color:var(--neg)} .big.fut{color:var(--muted)}
@@ -369,14 +377,18 @@ p .cinfo{margin-left:6px}
 .offer{display:flex;gap:14px;align-items:flex-start}
 .offer-ico{width:44px;height:44px;border-radius:14px;background:var(--surface-2);background:color-mix(in srgb,var(--c-ep) 16%,transparent);color:var(--c-ep);display:grid;place-items:center;flex:none}
 /* Patch 10 : dettes (carte, détail, choix dans le +) : mêmes éléments que l'épargne, couleur des charges fixes. */
-.dt-item .bar{margin:4px 8px 8px 56px}
-.dt-item .bar i,.dt-bar i{background:var(--c-fixes)}
+.dt-item .bar{margin:4px 0 8px 48px}
+/* Check-up 0.2.1 : dans une carte ou une fenêtre, les lignes s'alignent sur le titre et sur le total (leur fond au toucher
+   déborde de 8 px de chaque côté, comme dans les listes du mois). */
+.fin-card>.row,.ep-card .row,.dt-card .row,.bg-row,.panel-body .row{width:calc(100% + 16px);margin-inline:-8px}
+.top-row,.ring-row,.color-head{width:calc(100% + 8px);margin-inline:-4px}
+.dt-item .bar i,.dt-bar.bar i{background:var(--c-fixes)}
 .dt-bar.bar{height:8px;border-radius:4px}
 .dt-top{display:grid;gap:8px}
 .dt-top .big{margin:0}
 .ep-card,.fin-card,.dt-card{display:grid;gap:10px}
 /* Patch 4 : « Fin du mois » (objectif, épargne possible) et « URSSAF payée ? » : mêmes éléments que la carte Épargne et l'offre d'épargne. */
-.fin-ep{display:grid;gap:6px;padding:0 8px}
+.fin-ep{display:grid;gap:6px}
 .fin-ep b{color:var(--ink);font-weight:600}
 .fin-ep .neg,.fin-ep .neg b{color:var(--neg)}
 .offer-ico.urs{background:color-mix(in srgb,var(--c-urssaf) 16%,transparent);color:var(--c-urssaf)}
@@ -435,13 +447,22 @@ td .prev-l{display:block;font-size:calc(11*var(--u));color:var(--accent);font-we
 
 /* ---------- année ---------- */
 .year-hero{padding-bottom:4px}
-.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,45%),1fr));gap:8px;width:100%;margin-top:16px;text-align:left}
-.mini{background:var(--card);border:1px solid var(--card-line);box-shadow:var(--card-hi);border-radius:16px;padding:10px 12px;display:grid;gap:2px;min-width:0}
+/* Check-up 0.2.1 : des rangées toujours pleines (n3 à n6 = nombre de cases), textes à la même hauteur. */
+.minis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;margin-top:16px;text-align:left}
+.mini:last-child:nth-child(odd){grid-column:1/-1}
+@container main (min-width:520px){
+  .minis{grid-template-columns:repeat(3,minmax(0,1fr))} .mini:last-child:nth-child(odd){grid-column:auto}
+  .minis.n2{grid-template-columns:repeat(2,minmax(0,1fr))} .minis.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .minis.n5 .mini:last-child{grid-column:span 2}
+}
+@container main (min-width:760px){.minis.n5{grid-template-columns:repeat(5,minmax(0,1fr))} .minis.n5 .mini:last-child{grid-column:auto}}
+@container main (min-width:900px){.minis.n6{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.mini{background:var(--card);border:1px solid var(--card-line);box-shadow:var(--card-hi);border-radius:16px;padding:10px 12px;display:grid;gap:2px;min-width:0;align-content:start}
 .mini span{font-size:calc(12*var(--u));color:var(--muted);display:flex;align-items:center;gap:6px}
 .mini span .sw{width:8px;height:8px}
 .mini b{font-family:var(--f-data);font-weight:500;font-size:calc(14*var(--u));font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mini small{font-size:calc(11.5*var(--u));color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meters-note{margin-top:12px}
+.mini small{font-size:calc(11.5*var(--u));color:var(--muted);font-variant-numeric:tabular-nums}
+.meters-note{margin-top:12px} .meters-note .cinfo{margin-left:6px}
 .period{font-size:calc(13*var(--u));color:var(--muted)}
 .chart-card{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px 14px;flex-wrap:wrap}
@@ -478,7 +499,7 @@ td .prev-l{display:block;font-size:calc(11*var(--u));color:var(--accent);font-we
 /* Patch 5 (point 30) : grand écran, l'Année tient sur une page : gros chiffre et cases sur une ligne ; dessous, le
    graphique (deux tiers) avec « Où part l'argent » et les seuils en dessous, et le tableau des 12 mois à droite. */
 @container main (min-width:1100px){
-  #v-annee{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:18px;align-items:start;max-width:2000px;margin-inline:auto;width:100%}
+  #v-annee{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:18px;align-items:start;max-width:2000px;width:100%}
   #v-annee>.year-hero{grid-column:1/-1}
   #v-annee>.chart-card{grid-column:1/3;grid-row:2}
   #v-annee .two,#v-annee .two>.stack{display:contents}
@@ -488,18 +509,18 @@ td .prev-l{display:block;font-size:calc(11*var(--u));color:var(--accent);font-we
   #y-chart-type{margin-block:-8px}
   .year-hero{grid-template-columns:minmax(280px,auto) minmax(0,1fr);column-gap:36px;justify-items:start;text-align:left;align-items:center;padding-top:6px}
   .year-hero>*{grid-column:1}
-  .year-hero>.minis{grid-column:2;grid-row:1/span 4;margin-top:0;grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+  .year-hero>.minis{grid-column:2;grid-row:1/span 4;margin-top:0}
   #kpis .hero-mode{margin:0 0 6px}
 }
 .tbl-wrap{overflow-x:auto;margin-top:8px}
 /* Patch 5 (point 30) : Fixes, deux blocs (téléphone : l'un sous l'autre, séparés comme deux groupes ; grand écran :
    charges | revenus, épargne, à venir et terminés). Réglages : la liste à gauche, la page choisie à droite. */
 .fx-c2>.group:first-child{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
-#v-fixes{max-width:1500px;width:100%;margin-inline:auto}
+#v-fixes{max-width:1500px;width:100%}
 @container main (min-width:1000px){
   #fix-list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:32px;align-items:start}
   .fx-c2>.group:first-child{margin-top:0;border-top:0;padding-top:0}
-  #v-reglages{grid-template-columns:minmax(300px,380px) minmax(0,760px);column-gap:28px;align-items:start;justify-content:center}
+  #v-reglages{grid-template-columns:minmax(300px,380px) minmax(0,760px);column-gap:28px;align-items:start;justify-content:start}
   #v-reglages>.set-home{grid-column:1;grid-row:1;position:sticky;top:calc(96px + var(--sat))}
   #v-reglages>.set-sub{grid-column:2;grid-row:1;max-width:none}
   /* page choisie : comme l'onglet choisi du menu (.nav), fond d'accent léger */
@@ -516,7 +537,7 @@ caption{caption-side:bottom;text-align:left;font-size:calc(12*var(--u));color:va
 }
 th{font-size:calc(12*var(--u));font-weight:600;color:var(--muted);text-align:right;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:9px 6px;text-align:right;border-bottom:1px solid var(--line);font-family:var(--f-data);font-size:calc(13*var(--u));font-variant-numeric:tabular-nums;white-space:nowrap}
-th:first-child,td:first-child{text-align:left;padding-left:4px}
+th:first-child,td:first-child{text-align:left;padding-left:0} th:last-child,td:last-child{padding-right:0}
 td:first-child{font-family:var(--f-body);font-size:calc(14*var(--u))}
 td .tag{margin-left:4px}
 tr.go{cursor:pointer}
@@ -527,8 +548,10 @@ td.pos{color:var(--c-reste)} td.neg{color:var(--neg)}
 tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 .cell-btn{font-weight:inherit;text-align:left}
 .top-list{display:grid;margin-top:8px}
-.top-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 4px;border-bottom:1px solid var(--line);width:100%;text-align:left;border-radius:10px}
-.top-row:last-child{border-bottom:0}
+.top-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 4px;text-align:left;border-radius:10px}
+/* Trait droit entre deux lignes (avant : une bordure courbée par l'arrondi du bouton). */
+.top-row,.ring-row{position:relative}
+.top-row:not(:last-child)::after,.ring-row:not(:last-child)::after{content:"";position:absolute;left:4px;right:4px;bottom:0;height:1px;background:var(--line)}
 @media (hover:hover){.top-row:hover,.bg-row:hover:not(:disabled),.ring-row:hover{background:var(--surface-2)}}
 .top-row .l{font-weight:580;overflow-wrap:anywhere}
 .top-row .l small{color:var(--muted);font-weight:500;margin-left:6px}
@@ -564,12 +587,12 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 @media (hover:hover){.set-foot .btn:hover{background:var(--glass-solid)}}
 .sl{flex:1;min-width:0;display:grid;gap:1px}
 .sl b{font-weight:620}
-.sl small{font-size:calc(12.5*var(--u));color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sl small{font-size:calc(12.5*var(--u));color:var(--muted);overflow-wrap:anywhere}
 .set-list .chev{width:18px;height:18px;color:var(--muted)}
 .field{display:grid;gap:6px}
 .field>span,.field>label{font-size:calc(13*var(--u));color:var(--muted);font-weight:500}
 .colors{display:grid;gap:2px}
-.color-head{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 4px;text-align:left;border-radius:12px;font-weight:560}
+.color-head{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 4px;text-align:left;border-radius:12px;font-weight:560}
 @media (hover:hover){.color-head:hover{background:var(--surface-2)}}
 .color-head .sw{width:18px;height:18px;border-radius:6px}
 .color-head small{margin-left:auto;color:var(--muted);font-size:calc(12.5*var(--u));font-weight:400}
@@ -651,6 +674,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 .error:empty{display:none}
 .sheet-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .sheet-actions .primary{flex:1 1 180px}
+.sheet-actions:has(#f-stop:not([hidden])) .btn{flex:1 1 auto} .sheet-actions:has(#f-stop:not([hidden])) .primary{flex-basis:100%}
 #panel:focus{outline:none}
 .panel-body{display:grid;gap:12px}
 .panel-body h2{font-family:var(--f-display);font-size:calc(18*var(--u));font-weight:700;margin-top:4px}
@@ -752,6 +776,8 @@ body:not(.native) .native-only{display:none!important}
 .ob-step>p{color:var(--muted)}
 .ob-actions{display:flex;gap:8px;flex-wrap:wrap}
 .ob-actions .primary{flex:1 1 160px}
+.ob-actions:has(#ob-back:not([hidden])):has(#ob-skip:not([hidden])) .ghost{flex:1 1 0}
+.ob .seg{background:var(--quick);border:1px solid var(--glass-line)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{height:38px;padding:0 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:600;font-size:calc(14*var(--u));transition:transform .15s var(--ease)}
 .chips button:active{transform:scale(.96)}
@@ -1197,7 +1223,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .k0{--k:var(--k0)} .k1{--k:var(--k1)} .k2{--k:var(--k2)} .k3{--k:var(--k3)} .k4{--k:var(--k4)} .k5{--k:var(--k5)} .k6{--k:var(--k6)} .k7{--k:var(--k7)} .k8{--k:var(--k8)}
 
 /* Budgets : une ligne touchable par catégorie (nom | ce qu'il reste, barre, dépensé sur prévu). */
-.bg-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 8px;width:100%;text-align:left;border-radius:14px}
+.bg-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 8px;text-align:left;border-radius:14px}
 .bg-row .l{font-weight:580;overflow-wrap:anywhere}
 .bg-row .a{font-family:var(--f-data);font-size:calc(14*var(--u));font-variant-numeric:tabular-nums;white-space:nowrap}
 .bg-row .a b{font-weight:650}
@@ -1217,6 +1243,7 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .rp-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
 .rp-line b{font-weight:650}
 .rp-line .v{font-family:var(--f-display);font-weight:700;font-size:calc(22*var(--u));letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.rp-line .v small{font-family:var(--f-body);font-size:calc(12.5*var(--u));font-weight:450;letter-spacing:0;color:var(--muted);margin-left:6px}
 .rp-bar{position:relative;padding-bottom:calc(21*var(--u))}
 .rp-bar .bar{height:8px;border-radius:4px}
 .rp-bar .bar i{background:var(--accent);border-radius:4px}
@@ -1239,8 +1266,7 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .ring-c{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:1px;pointer-events:none}
 .ring-c b{font-family:var(--f-display);font-size:calc(23*var(--u));font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .ring-c span{font-size:calc(12.5*var(--u));color:var(--muted)}
-.ring-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto calc(44*var(--u));gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line);width:100%;text-align:left;border-radius:10px}
-.ring-row:last-child{border-bottom:0}
+.ring-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto calc(44*var(--u));gap:10px;align-items:center;padding:9px 4px;text-align:left;border-radius:10px}
 .ring-row .sw{width:12px;height:12px;border-radius:4px;background:var(--k)}
 .ring-row .l{font-weight:580;overflow-wrap:anywhere}
 .ring-row .a{font-family:var(--f-data);font-size:calc(13.5*var(--u));font-variant-numeric:tabular-nums}

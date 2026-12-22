@@ -118,11 +118,11 @@ async function api(method, url, opts = {}) {
   } catch (e) {
     throw new DriveError('Pas de connexion internet.', 'NETWORK');
   }
-  if (r.status === 401) { forgetToken(); throw new DriveError('L\'autorisation Google a expiré : réessaie.', 'AUTH_EXPIRED'); }
+  if (r.status === 401) { forgetToken(); throw new DriveError('L\'autorisation Google a expiré : réessaie.', 'AUTH_EXPIRED'); }
   if (!r.ok) {
     let m = '';
     try { m = (await r.json()).error.message; } catch (e) { /* réponse sans détail */ }
-    throw new DriveError('Google Drive a refusé la demande (' + r.status + (m ? ' : ' + m : '') + ').', 'HTTP');
+    throw new DriveError('Google Drive a refusé la demande (' + r.status + (m ? ' : ' + m : '') + ').', 'HTTP');
   }
   return opts.text ? r.text() : r.json();
 }

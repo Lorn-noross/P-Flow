@@ -110,7 +110,7 @@
     <button type="submit" class="btn primary block" id="l-submit">Se connecter</button>
     <div class="auth-links">
       <button type="button" class="link" id="l-switch">Créer un compte</button>
-      <button type="button" class="link" id="l-forgot">Mot de passe oublié ?</button>
+      <button type="button" class="link" id="l-forgot">Mot de passe oublié ?</button>
     </div>
     <p class="hint" id="login-version" style="text-align:center"></p>
   </form>
@@ -138,7 +138,7 @@
     <h2>Accès pas encore autorisé</h2>
     <p>Le compte <b id="d-email"></b> n'est pas encore dans la liste des personnes autorisées.</p>
     <div class="card stack" id="req-box">
-      <p id="req-intro">Demande l'accès : la personne qui gère P-Flow recevra ta demande dans l'appli et pourra l'accepter.</p>
+      <p id="req-intro">Demande l'accès : la personne qui gère P-Flow recevra ta demande dans l'appli et pourra l'accepter.</p>
       <label class="field" id="req-msg-field"><span>Petit message (facultatif)</span><input class="input" id="req-msg" maxlength="200" autocomplete="off" placeholder="Ex. C'est Paul, le voisin"></label>
       <button class="btn primary block" id="req-send">Demander l'accès</button>
       <p class="notice" id="req-status" role="status" hidden></p>
@@ -186,12 +186,12 @@
       <div class="sync pill" data-s="connecting" title="Synchronisation" role="img" aria-label="Connexion…"><svg class="i"><use href="#i-cloud"/></svg><span class="txt">Connexion…</span></div>
     </header>
 
-    <div class="update warn" id="outdated" role="alert" hidden><span>Tes données ont été enregistrées avec une version plus récente de P-Flow. Mets l'appli à jour pour les modifier (sur PC : recharge la page). En attendant, tu peux seulement les consulter.</span></div>
+    <div class="update warn" id="outdated" role="alert" hidden><span>Tes données ont été enregistrées avec une version plus récente de P-Flow. Mets l'appli à jour pour les modifier (sur PC : recharge la page). En attendant, tu peux seulement les consulter.</span></div>
     <div class="update" id="update" role="status" hidden></div>
     <div class="update" id="backup-due" hidden><span>C'est le moment de la copie de tes données sur Google Drive.</span><button class="link" data-act="drive-due">Sauvegarder</button></div>
     <div class="update req" id="req-banner" hidden></div>
     <!-- Patch 6 : hors ligne (point 4) et visite guidée proposée une fois aux comptes existants (point 9). -->
-    <div class="update" id="offline" role="status" hidden><span>Pas de réseau : ce que tu notes est gardé ici et partira dès son retour.</span></div>
+    <div class="update" id="offline" role="status" hidden><span>Pas de réseau : ce que tu notes est gardé ici et partira dès son retour.</span></div>
     <!-- Patch 7 : rappel de sauvegarde (comptes sans copie Google Drive automatique). -->
     <div class="update" id="bk-remind" hidden><span>Fais une copie de tes données.</span><span class="acts"><button class="link" data-act="bk-remind-later">Plus tard</button><button class="link" data-act="bk-remind-go">Sauvegarder</button></span></div>
     <div class="update" id="tuto-banner" hidden><span>Découvre P-Flow en 1 minute.</span><span class="acts"><button class="link" data-act="tuto-hide">Plus tard</button><button class="link" data-act="tuto-start">C'est parti</button></span></div>
@@ -240,8 +240,8 @@
           <article class="card offer" id="ep-offer" hidden>
             <div class="offer-ico"><svg class="i"><use href="#i-epargne"/></svg></div>
             <div class="stack-s">
-              <p><b id="ep-offer-title">Nouveau : suis ton épargne</b></p>
-              <p class="hint">Livret A, PEL… Note ce que tu mets de côté : le reste du mois en tient compte.</p>
+              <p><b id="ep-offer-title">Nouveau : suis ton épargne</b></p>
+              <p class="hint">Livret A, PEL… Note ce que tu mets de côté : le reste du mois en tient compte.</p>
               <div class="btn-row"><button class="btn primary sm" data-act="ep-offer" data-v="1">Activer</button><button class="btn ghost sm" data-act="ep-offer" data-v="0">Non merci</button></div>
             </div>
           </article>
@@ -282,7 +282,7 @@
 
     <!-- FIXES -->
     <section class="view" id="v-fixes" hidden>
-      <p class="page-intro">Loyer, abonnements, salaire… comptés tout seuls, chaque mois, trimestre ou année.</p>
+      <p class="page-intro">Loyer, abonnements, salaire… comptés tout seuls, chaque semaine, mois, trimestre ou année.</p>
       <article class="card fix-totals" id="fix-totals"></article>
       <article class="card lists" id="fix-list"></article>
     </section>
@@ -325,7 +325,7 @@
     <section class="view" id="v-reglages" hidden>
       <div class="set-home" id="set-home">
         <nav class="set-list" aria-label="Réglages">
-          <button data-act="sub" data-sub="compte"><span class="si"><svg class="i"><use href="#i-user"/></svg></span><span class="sl"><b>Mon compte et mon profil</b><small id="sh-compte"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
+          <button data-act="sub" data-sub="compte"><span class="si"><svg class="i"><use href="#i-user"/></svg></span><span class="sl"><b>Mon compte</b><small id="sh-compte"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="pro" class="pro-only"><span class="si"><svg class="i"><use href="#i-pro"/></svg></span><span class="sl"><b>Auto-entrepreneur</b><small id="sh-pro"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="apparence"><span class="si"><svg class="i"><use href="#i-palette"/></svg></span><span class="sl"><b>Apparence</b><small id="sh-apparence"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="donnees"><span class="si"><svg class="i"><use href="#i-data"/></svg></span><span class="sl"><b>Mes données</b><small id="sh-donnees"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
@@ -351,7 +351,7 @@
         <article class="card stack">
           <h3>Épargne</h3>
           <label class="check"><span>Suivre mon épargne<small>Livret A, PEL… Ce que tu mets de côté baisse le reste du mois.</small></span><input type="checkbox" id="ep-toggle"></label>
-          <p class="hint" id="ep-toggle-hint" hidden>Désactivée : tes opérations d'épargne restent enregistrées, mais elles ne sont plus affichées ni comptées.</p>
+          <p class="hint" id="ep-toggle-hint" hidden>Désactivée : tes opérations d'épargne restent enregistrées, mais elles ne sont plus affichées ni comptées.</p>
         </article>
         <!-- Patch 6 (point 6) -->
         <!-- Patch 9 : verrou (Android seulement, réglage de l'appareil pf-verrou) -->
@@ -367,13 +367,13 @@
         </article>
         <!-- Patch 12 -->
         <article class="card stack">
-          <h3>Repères</h3>
-          <label class="check"><span>Afficher les repères<small>Logement, crédits, épargne : où tu en es, dans Mois et Année.</small></span><input type="checkbox" id="rep-toggle"></label>
+          <h3>Ton équilibre</h3>
+          <label class="check"><span>Afficher ton équilibre<small>Logement, crédits et épargne face à tes revenus, dans Mois et Année.</small></span><input type="checkbox" id="rep-toggle"></label>
           <p class="hint">Réglé pour cet appareil seulement.</p>
         </article>
         <article class="card stack">
           <h3>Configuration</h3>
-          <p class="hint">Revoir les étapes du premier démarrage : profil, revenus et charges fixes, compte en banque, épargne, sauvegarde. Rien de ce que tu as déjà noté n'est supprimé.</p>
+          <p class="hint">Revoir les étapes du premier démarrage : profil, revenus et charges fixes, compte en banque, épargne, sauvegarde. Rien de ce que tu as déjà noté n'est supprimé.</p>
           <div class="btn-row"><button class="btn ghost" data-act="redo-setup">Refaire la configuration</button><button class="btn ghost" data-act="tuto-start">Revoir le didacticiel</button></div>
         </article>
         <!-- Patch 4 : « Se déconnecter » tout en bas. -->
@@ -384,13 +384,13 @@
         <article class="card stack pro-only">
           <h3>Taux URSSAF</h3>
           <p class="hint">Pourcentage prélevé sur ton chiffre d'affaires, pour toute l'année choisie.</p>
-          <p class="hint rate-help">Artisan (ex. électricien) : tape 21,98 %, sans le versement libératoire (réglé à part). Avec l'ACRE la première année, le taux est réduit : regarde ton espace URSSAF.</p>
+          <p class="hint rate-help">Artisan (ex. électricien) : tape 21,98 %, sans le versement libératoire (réglé à part). Avec l'ACRE la première année, le taux est réduit : regarde ton espace URSSAF.</p>
           <div class="stack" id="rates"></div>
         </article>
         <!-- Patch 8 : versement libératoire de l'impôt, par année (réglage facultatif `vl`), ajouté au taux URSSAF. -->
         <article class="card stack pro-only">
           <h3>Versement libératoire</h3>
-          <p class="hint">Impôt payé avec l'URSSAF, ajouté à ton taux. Déjà compté dans ton taux ? Laisse « Non ».</p>
+          <p class="hint">Impôt payé avec l'URSSAF, ajouté à ton taux. Déjà compté dans ton taux ? Laisse « Non ».</p>
           <div class="stack" id="vl-rates"></div>
         </article>
         <!-- Patch 5 (point 26) : déplacé du bloc URSSAF de l'écran Mois -->
@@ -401,7 +401,7 @@
             <label class="field"><span>Taux horaire</span><input class="input num" id="c-th" inputmode="decimal" placeholder="Ex. 40" autocomplete="off"></label>
           </div>
           <p class="calc-out" id="c-out2" hidden></p>
-          <p class="hint">En micro-entreprise, les frais pro ne sont pas déduits : prévois-les en plus.</p>
+          <p class="hint">En micro-entreprise, les frais pro ne sont pas déduits : prévois-les en plus.</p>
         </article>
         <article class="card stack pro-only">
           <h3>Déclaration URSSAF</h3>
@@ -426,7 +426,7 @@
             <button type="button" data-act="theme" data-t="clair">Clair</button>
             <button type="button" data-act="theme" data-t="sombre">Sombre</button>
           </div>
-          <label class="check"><span>Noir absolu<small>En mode sombre, fond noir avec de légers reflets de couleur : idéal pour les écrans OLED.</small></span><input type="checkbox" id="noir-toggle"></label>
+          <label class="check"><span>Noir absolu<small>En mode sombre, fond noir avec de légers reflets de couleur : idéal pour les écrans OLED.</small></span><input type="checkbox" id="noir-toggle"></label>
           <p class="hint">Réglé pour cet appareil seulement.</p>
         </article>
         <!-- Patch 11 : fond (animé ou uni), réglage de l'appareil pf-fond / pf-teinte ; tuiles remplies par renderFonds() -->
@@ -443,7 +443,7 @@
             <button type="button" data-act="texte" data-t="normal">Normale</button>
             <button type="button" data-act="texte" data-t="grand">Grande</button>
           </div>
-          <label class="check"><span>Effets réduits<small>Moins d'animations et pas de flou : plus léger pour les vieux téléphones.</small></span><input type="checkbox" id="effets-toggle"></label>
+          <label class="check"><span>Effets réduits<small>Moins d'animations et pas de flou : plus léger pour les vieux téléphones.</small></span><input type="checkbox" id="effets-toggle"></label>
         </article>
         <article class="card stack">
           <h3>Couleurs</h3>
@@ -477,7 +477,7 @@
             <label class="btn ghost">Importer un tableau (Excel / CSV)<input type="file" id="imp-table" hidden></label>
             <label class="btn ghost">Importer un relevé de ma banque<input type="file" id="imp-bank" hidden></label>
           </div>
-          <p class="hint">Relevé : exporte au moins 3 mois depuis ton espace bancaire, en CSV ou OFX. Rien n'est envoyé ailleurs.</p>
+          <p class="hint">Relevé : exporte au moins 3 mois depuis ton espace bancaire, en CSV ou OFX. Rien n'est envoyé ailleurs.</p>
           <div class="stack" id="imp-last" hidden></div>
         </article>
         <article class="card stack">
@@ -504,10 +504,10 @@
       <div class="set-sub" id="sub-partage" hidden>
         <article class="card stack">
           <h3>Installer P-Flow</h3>
-          <p><b>Android</b> : ouvre ce lien sur le téléphone, puis installe le fichier.</p>
+          <p><b>Android</b> : ouvre ce lien sur le téléphone, puis installe le fichier.</p>
           <p class="code" id="share-apk"></p>
           <div><button class="btn ghost" data-copy="apk">Copier le lien Android</button></div>
-          <p><b>iPhone et PC</b> : ouvre ce lien. Sur iPhone, dans Safari, touche Partager puis « Sur l'écran d'accueil ».</p>
+          <p><b>iPhone et PC</b> : ouvre ce lien. Sur iPhone, dans Safari, touche Partager puis « Sur l'écran d'accueil ».</p>
           <p class="code" id="share-web"></p>
           <div><button class="btn ghost" data-copy="web">Copier le lien iPhone / PC</button></div>
           <p class="hint">La personne pourra ensuite demander l'accès depuis l'appli.</p>
@@ -577,8 +577,8 @@
       <button type="button" data-type="dette" class="dt">Dette</button>
     </div>
     <div class="seg seg3 ep-op" id="op-seg" hidden>
-      <button type="button" data-op="depot">J'ai mis de côté</button>
-      <button type="button" data-op="retrait">J'ai repris</button>
+      <button type="button" data-op="depot">Mis de côté</button>
+      <button type="button" data-op="retrait">Repris</button>
       <button type="button" data-op="solde">Solde</button>
     </div>
     <label class="field"><span id="f-amount-label">Montant</span>
@@ -595,7 +595,7 @@
       <span class="field-label" id="f-cat-label">Catégorie</span>
       <button type="button" class="input pick" id="f-cat" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="f-cat-label f-cat-txt"><span id="f-cat-txt"></span><svg class="i"><use href="#i-down"/></svg></button>
     </div>
-    <label class="field" id="f-epstart-field" hidden><span>Nouveau compte : combien as-tu déjà dessus ? (facultatif)</span>
+    <label class="field" id="f-epstart-field" hidden><span>Nouveau compte : combien as-tu déjà dessus ? (facultatif)</span>
       <div class="amount-wrap small"><input id="f-epstart" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Montant déjà sur ce compte, en euros"><span>€</span></div>
     </label>
     <div class="field" id="f-freq-field">

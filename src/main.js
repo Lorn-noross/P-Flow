@@ -52,18 +52,18 @@ const eur = n => EUR.format(r2(n)).replace('-', '\u2212');
 const eur0 = n => EUR0.format(Math.round(n) || 0).replace('-', '\u2212');
 const NUM0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const n0 = n => (n < -0.5 ? MINUS : '') + NUM0.format(Math.abs(Math.round(n)) || 0);
-const pctf = n => NUM.format(n) + ' %';
+const pctf = n => NUM.format(n) + ' %';
 const MINUS = '−';
 // Patch 5 : aide du taux URSSAF, identique au premier démarrage et dans Réglages → Auto-entrepreneur (index.html).
 // Patch 8 : le versement libératoire se règle à part (Réglages → Auto-entrepreneur), il n'est plus à inclure dans le taux.
-const RATE_HELP = 'Artisan (ex. électricien) : tape 21,98 %, sans le versement libératoire (réglé à part). Avec l\'ACRE la première année, le taux est réduit : regarde ton espace URSSAF.';
+const RATE_HELP = 'Artisan (ex. électricien) : tape 21,98 %, sans le versement libératoire (réglé à part). Avec l\'ACRE la première année, le taux est réduit : regarde ton espace URSSAF.';
 // Patch 8 : taux du versement libératoire de l'impôt (art. 151-0 du CGI, vérifiés le 03/11/2026), payé avec l'URSSAF.
-const VL_OPTS = [{ v: '0', label: 'Non' }, { v: '1', label: '1 %', hint: 'Vente, hébergement' }, { v: '1.7', label: '1,7 %', hint: 'Services, artisans' }, { v: '2.2', label: '2,2 %', hint: 'Libéral' }];
+const VL_OPTS = [{ v: '0', label: 'Non' }, { v: '1', label: '1 %', hint: 'Vente, hébergement' }, { v: '1.7', label: '1,7 %', hint: 'Services, artisans' }, { v: '2.2', label: '2,2 %', hint: 'Libéral' }];
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const MI = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const VIEWS = ['mois', 'fixes', 'annee', 'reglages'];
-const SUBS = { compte: 'Mon compte et mon profil', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager P-Flow', admin: 'Administration', apropos: 'À propos' };
+const SUBS = { compte: 'Mon compte', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager P-Flow', admin: 'Administration', apropos: 'À propos' };
 // Couleurs personnalisables : clé (variable CSS --c-<clé>), libellé, réservée au profil auto-entrepreneur.
 // Patch 3 : + Autres revenus (sans URSSAF), Fixes (pastilles du calendrier) et Épargne (affichée si l'épargne est suivie) ;
 // nouvelles clés facultatives de `couleurs`, ignorées par les versions d'avant (elles ne lisent que leurs clés).
@@ -705,7 +705,8 @@ function comptes(upTo) {
     const c = get(p.label); c.autos.push(p);
     for (let m = p.start, i = 0; m <= lim && i < 1200; m = addM(m, perStep(p)), i++) {
       if (p.end && m > p.end) break;
-      c.ev.push({ d: m + '-01', t: -1, op: 'depot', a: Number(p.amount) || 0 });
+      // À son vrai jour (check-up 0.2.1) : un solde noté le 5 ne doit pas avaler le versement du 7.
+      c.ev.push({ d: fixeDate(p, m), t: -1, op: 'depot', a: Number(p.amount) || 0 });
     }
   }
   const out = [];
@@ -749,7 +750,7 @@ function authErr(e) {
   const c = (e && e.code) || '';
   if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Email ou mot de passe incorrect.';
   if (c.includes('email-already-in-use')) return 'Un compte existe déjà avec cet email. Connecte-toi.';
-  if (c.includes('weak-password')) return 'Mot de passe trop court : 6 caractères minimum.';
+  if (c.includes('weak-password')) return 'Mot de passe trop court : 6 caractères minimum.';
   if (c.includes('invalid-email')) return 'Cet email n\'est pas valide.';
   if (c.includes('too-many-requests')) return 'Trop d\'essais. Patiente quelques minutes.';
   if (c.includes('network')) return 'Pas de connexion internet.';
@@ -771,7 +772,7 @@ $('#login-form').addEventListener('submit', async e => {
       setLoginMode('login');
       const i = $('#l-info'); i.hidden = false; i.textContent = 'Si un compte existe, un lien de réinitialisation vient d\'être envoyé à ' + email + '.';
     } else if (loginMode === 'signup') {
-      if (pass.length < 6) { err.textContent = 'Mot de passe trop court : 6 caractères minimum.'; return; }
+      if (pass.length < 6) { err.textContent = 'Mot de passe trop court : 6 caractères minimum.'; return; }
       const cred = await createUserWithEmailAndPassword(auth, email, pass);
       try { await sendEmailVerification(cred.user); } catch (x) { /* renvoi possible ensuite */ }
     } else {
@@ -810,7 +811,7 @@ async function nativeGoogle() {
     const code = x && x.code ? String(x.code) : '';
     const msg = code.startsWith('auth/') ? authErr(x) : ((x && x.message) || code || 'erreur inconnue');
     st.className = 'notice err';
-    st.textContent = 'La connexion Google n\'a pas abouti : ' + msg;
+    st.textContent = 'La connexion Google n\'a pas abouti : ' + msg;
     alt.hidden = false;
   }
 }
@@ -827,7 +828,7 @@ $('#google-btn').addEventListener('click', async () => {
 $('#g-alt').addEventListener('click', () => nativeGoogle());
 $('#login-version').textContent = 'P-Flow ' + APP_VERSION;
 // Toute erreur imprévue s'affiche sur l'écran de connexion au lieu de rester invisible.
-function showDiag(m) { if (!$('#s-login').hidden) { const e = $('#l-error'); e.textContent = 'Erreur : ' + m; } }
+function showDiag(m) { if (!$('#s-login').hidden) { const e = $('#l-error'); e.textContent = 'Erreur : ' + m; } }
 window.addEventListener('error', e => showDiag(e.message || 'inconnue'));
 window.addEventListener('unhandledrejection', e => showDiag((e.reason && (e.reason.message || e.reason.code)) || String(e.reason)));
 $('#v-resend').addEventListener('click', async () => {
@@ -901,7 +902,7 @@ function renderReq(msg, kind) {
   const when = sent ? dateFr(tsMs(REQ.sent.at)) : '';
   $('#req-intro').textContent = sent
     ? 'Ta demande est envoyée' + (when ? ' (le ' + when + ')' : '') + '. Dès qu\'elle sera acceptée, P-Flow s\'ouvrira tout seul ici.'
-    : 'Demande l\'accès : la personne qui gère P-Flow recevra ta demande dans l\'appli et pourra l\'accepter.';
+    : 'Demande l\'accès : la personne qui gère P-Flow recevra ta demande dans l\'appli et pourra l\'accepter.';
   $('#req-msg-field').hidden = sent;
   btn.textContent = sent ? 'Renvoyer la demande' : 'Demander l\'accès';
   btn.className = 'btn block ' + (sent ? 'ghost' : 'primary');
@@ -923,7 +924,7 @@ $('#req-send').addEventListener('click', async () => {
   } catch (e) {
     REQ.busy = false;
     const c = (e && e.code) || '';
-    renderReq(c === 'timeout' ? 'Pas de connexion internet : la demande partira dès que tu seras connecté.'
+    renderReq(c === 'timeout' ? 'Pas de connexion internet : la demande partira dès que tu seras connecté.'
       : c === 'permission-denied' ? 'La demande n\'a pas pu être envoyée. Demande directement à la personne qui t\'a donné P-Flow de t\'ajouter.'
         : 'La demande n\'a pas pu être envoyée (' + (c || 'erreur') + '). Réessaie dans un moment.', 'err');
   } finally { clearTimeout(timer); }
@@ -1073,11 +1074,11 @@ function ensureYearSub() {
 }
 function dbError(e) {
   if (e && e.code === 'permission-denied') { toast('Accès refusé par le serveur. Reconnecte-toi.', true); }
-  else toast('Problème de synchronisation : ' + ((e && e.code) || 'inconnu'), true);
+  else toast('Problème de synchronisation : ' + ((e && e.code) || 'inconnu'), true);
 }
 function errText(e) {
   const c = (e && e.code) || '';
-  if (c === 'permission-denied') return 'Enregistrement refusé : accès non autorisé.';
+  if (c === 'permission-denied') return 'Enregistrement refusé : accès non autorisé.';
   if (c === 'resource-exhausted') return 'Limite du serveur atteinte. Réessaie plus tard.';
   return 'Pas enregistré (' + (c || 'erreur') + ').';
 }
@@ -1121,7 +1122,7 @@ function openOnboarding(redo) {
 function obRowHtml(kind, r, i) {
   const ep = kind === 'ep';
   // Patch 3 : plus de listes natives, une pilule de choix et le calendrier maison.
-  const pick = (f, txt, lbl) => '<button type="button" class="input pick" data-ob="' + f + '" aria-haspopup="dialog" aria-expanded="false" aria-label="' + lbl + ' : ' + esc(txt) + '"><span>' + esc(txt) + '</span>' + ico(f === 'start' ? 'mois' : 'down') + '</button>';
+  const pick = (f, txt, lbl) => '<button type="button" class="input pick" data-ob="' + f + '" aria-haspopup="dialog" aria-expanded="false" aria-label="' + lbl + ' : ' + esc(txt) + '"><span>' + esc(txt) + '</span>' + ico(f === 'start' ? 'mois' : 'down') + '</button>';
   const freq = () => pick('freq', FREQ_WORD[r.freq] || FREQ_WORD.mois, 'Fréquence');
   const sm = YM_RE.test(r.start || '') ? r.start : CUR, { y: sy, m: smm } = pYM(sm);
   const startTxt = r.jour ? (Math.min(r.jour, new Date(sy, smm, 0).getDate()) === 1 ? '1er' : Math.min(r.jour, new Date(sy, smm, 0).getDate())) + ' ' + MS[smm - 1] + ' ' + sy : cap(mLabel(sm));
@@ -1130,7 +1131,7 @@ function obRowHtml(kind, r, i) {
     '<input class="input amt" data-f="amount" value="' + esc(r.amount) + '" inputmode="decimal" placeholder="' + (ep ? 'Solde' : '0') + ' €" aria-label="' + (ep ? 'Solde actuel' : 'Montant') + '" autocomplete="off">' +
     '<button type="button" class="icon-btn" data-ob="del" aria-label="Retirer">' + ico('close') + '</button>' +
     (ep
-      ? '<div class="more"><label>Versement automatique (facultatif)<input class="input amt" data-f="auto" value="' + esc(r.auto) + '" inputmode="decimal" placeholder="0 €" autocomplete="off"></label><label>Fréquence' + freq() + '</label></div>'
+      ? '<div class="more"><label>Versement automatique (facultatif)<input class="input amt" data-f="auto" value="' + esc(r.auto) + '" inputmode="decimal" placeholder="0 €" autocomplete="off"></label><label>Fréquence' + freq() + '</label></div>'
       : '<div class="more"><label>Fréquence' + freq() + '</label><label>À partir de' + pick('start', startTxt, 'À partir de') + '</label></div>' +
         (kind === 'rev' && OB.pro ? '<label class="check ob-urssaf"><span>Soumis à l\'URSSAF<small>Ton chiffre d\'affaires. Pas la CAF, une pension ou un salaire.</small></span><input type="checkbox" data-f="urssaf"' + (r.urssaf ? ' checked' : '') + '></label>' : '')) +
     '</div>';
@@ -1138,7 +1139,7 @@ function obRowHtml(kind, r, i) {
 function existingFixes(type) {
   const xs = S.recurring.filter(r => (type === 'revenu' ? r.type === 'revenu' : r.type !== 'revenu') && (!r.end || r.end >= CUR)).map(r => Object.assign({ freq: 'mois' }, r))
     .concat(S.periodiques.filter(p => p.type === type && perStep(p) && (!p.end || p.end >= CUR)));
-  return xs.length ? '<p class="ob-done">Déjà notés : ' + xs.map(x => esc(x.label) + ' (' + esc(eur(x.amount)) + FREQ_UNIT[x.freq] + ')').join(', ') + '.</p>' : '';
+  return xs.length ? '<p class="ob-done">Déjà notés : ' + xs.map(x => esc(x.label) + ' (' + esc(eur(x.amount)) + FREQ_UNIT[x.freq] + ')').join(', ') + '.</p>' : '';
 }
 function obRender(dir) {
   const id = OB_STEPS[OB.step], box = $('#ob-step');
@@ -1159,7 +1160,7 @@ function obRender(dir) {
   } else if (id === 'revenus' || id === 'charges') {
     const k = id === 'revenus' ? 'rev' : 'dep', rows = OB[k];
     h = '<h2>' + (k === 'rev' ? 'Tes revenus fixes' : 'Tes charges fixes') + '</h2>' +
-      '<p>' + (k === 'rev' ? 'Ce qui rentre régulièrement. Touche un bouton, puis tape le montant.' : 'Ce qui part régulièrement. Touche un bouton, puis tape juste le montant.') + ' Les boutons sont des raccourcis : le nom reste modifiable.</p>' +
+      '<p>' + (k === 'rev' ? 'Ce qui rentre régulièrement. Touche un bouton, puis tape le montant.' : 'Ce qui part régulièrement. Touche un bouton, puis tape juste le montant.') + ' Les boutons sont des raccourcis : le nom reste modifiable.</p>' +
       (OB.redo ? existingFixes(k === 'rev' ? 'revenu' : 'depense') : '') +
       '<div class="chips">' + OB_QUICK[k].map(l => '<button type="button" data-ob="add" data-k="' + k + '" data-l="' + esc(l) + '">' + esc(l) + '</button>').join('') +
       '<button type="button" class="add" data-ob="add" data-k="' + k + '" data-l="">+ ' + (k === 'rev' ? 'Autre revenu' : 'Autre charge') + '</button></div>' +
@@ -1167,21 +1168,21 @@ function obRender(dir) {
   } else if (id === 'compte') {
     // Patch 3 : solde du compte courant (facultatif), daté d'aujourd'hui.
     const L = OB.redo ? lastSolde() : null;
-    h = '<h2>Ton compte en banque</h2><p>Combien as-tu sur ton compte en banque aujourd\'hui ? L\'appli prévoira ce qu\'il te restera à la fin du mois. Facultatif : tu peux passer cette étape.</p>' +
-      (L ? '<p class="ob-done">Dernier solde noté : ' + esc(eur(Number(L.montant) || 0)) + ' le ' + esc(dShort(L.date)) + '.</p>' : '') +
+    h = '<h2>Ton compte en banque</h2><p>Combien as-tu sur ton compte en banque aujourd\'hui ? L\'appli prévoira ce qu\'il te restera à la fin du mois. Facultatif : tu peux passer cette étape.</p>' +
+      (L ? '<p class="ob-done">Dernier solde noté : ' + esc(eur(Number(L.montant) || 0)) + ' le ' + esc(dShort(L.date)) + '.</p>' : '') +
       '<div class="sd-row"><div class="seg sd-sign" role="group" aria-label="Signe"><button type="button" data-ob="sign" data-n="0" aria-pressed="' + !OB.soldeNeg + '">+</button><button type="button" data-ob="sign" data-n="1" aria-pressed="' + OB.soldeNeg + '">−</button></div>' +
       '<div class="amount-wrap small"><input id="o-solde" inputmode="decimal" placeholder="0,00" autocomplete="off" value="' + esc(OB.solde) + '" aria-label="Montant sur ton compte, en euros"><span>€</span></div></div>' +
-      '<p class="hint">Au ' + esc(dShort(TODAY) + ' ' + TODAY.slice(0, 4)) + ' (aujourd\'hui). Touche « − » si ton compte est à découvert.</p>';
+      '<p class="hint">Au ' + esc(dShort(TODAY) + ' ' + TODAY.slice(0, 4)) + ' (aujourd\'hui). Touche « − » si ton compte est à découvert.</p>';
   } else if (id === 'epargne') {
-    h = '<h2>Ton épargne</h2><p>Veux-tu suivre ce que tu mets de côté (Livret A, PEL…) ? Ce que tu épargnes est retiré du reste du mois.</p>' +
+    h = '<h2>Ton épargne</h2><p>Veux-tu suivre ce que tu mets de côté (Livret A, PEL…) ? Ce que tu épargnes est retiré du reste du mois.</p>' +
       '<div class="seg"><button type="button" data-ob="ep" data-v="1" aria-pressed="' + (OB.ep === true) + '">Oui, la suivre</button><button type="button" data-ob="ep" data-v="0" aria-pressed="' + (OB.ep === false) + '">Non merci</button></div>' +
       (OB.ep ? '<p class="hint">Ajoute tes comptes avec leur solde actuel. Un versement automatique (facultatif) sera compté tout seul.</p>' +
         '<div class="chips">' + OB_QUICK.ep.map(l => '<button type="button" data-ob="add" data-k="ep" data-l="' + esc(l) + '">' + esc(l) + '</button>').join('') +
         '<button type="button" class="add" data-ob="add" data-k="ep" data-l="">+ Autre compte</button></div>' +
         '<div class="ob-rows">' + OB.comptes.map((r, i) => obRowHtml('ep', r, i)).join('') + '</div>' : '');
   } else {
-    h = '<h2>Sauvegarde</h2><p>Tes données sont déjà enregistrées dans ton compte. Tu peux en plus garder une copie automatique dans ton Google Drive (dossier « P-Flow Sauvegardes ») : P-Flow ne voit que les fichiers qu\'il crée.</p>' +
-      (OB.drive ? '<p class="notice ok">Google Drive connecté : ' + (isNative ? 'une première copie sera faite à l\'ouverture de l\'appli.' : 'à l\'ouverture de l\'appli, un bandeau te proposera la première copie (un seul toucher).') + '</p>'
+    h = '<h2>Sauvegarde</h2><p>Tes données sont déjà enregistrées dans ton compte. Tu peux en plus garder une copie automatique dans ton Google Drive (dossier « P-Flow Sauvegardes ») : P-Flow ne voit que les fichiers qu\'il crée.</p>' +
+      (OB.drive ? '<p class="notice ok">Google Drive connecté : ' + (isNative ? 'une première copie sera faite à l\'ouverture de l\'appli.' : 'à l\'ouverture de l\'appli, un bandeau te proposera la première copie (un seul toucher).') + '</p>'
         : '<div><button type="button" class="btn ghost" data-ob="drive"' + (OB.busy ? ' disabled' : '') + '>Connecter Google Drive</button></div>') +
       (OB.driveMsg ? '<p class="notice err">' + esc(OB.driveMsg) + '</p>' : '') +
       '<p class="hint">Tu peux aussi le faire plus tard dans Réglages → Mes données.</p>';
@@ -1203,9 +1204,9 @@ function obCheckRows(k) {
     if (!r.label.trim()) return k === 'ep' ? 'Donne un nom à chaque compte.' : 'Écris à quoi correspond chaque montant.';
     const a = parseAmount(r.amount);
     if (k === 'ep') {
-      if (String(r.amount).trim() && !(a >= 0)) return 'Solde invalide pour « ' + r.label.trim() + ' » : écris par exemple 1 200.';
+      if (String(r.amount).trim() && !(a >= 0)) return 'Solde invalide pour « ' + r.label.trim() + ' » : écris par exemple 1 200.';
       if (String(r.auto || '').trim() && !(parseAmount(r.auto) > 0)) return 'Versement invalide pour « ' + r.label.trim() + ' ».';
-      if (!String(r.amount).trim() && !String(r.auto || '').trim()) return 'Indique le solde actuel de « ' + r.label.trim() + ' » (ou retire la ligne).';
+      if (!String(r.amount).trim() && !String(r.auto || '').trim()) return 'Indique le solde actuel de « ' + r.label.trim() + ' » (ou retire la ligne).';
     } else if (!(a > 0)) return 'Indique le montant de « ' + r.label.trim() + ' », par exemple 12,50.';
   }
   return '';
@@ -1799,6 +1800,8 @@ function catFor(label) {
 const catDette = label => { catFor(label); const k = catKey(label), c = k && catMap.get(k); return c && (c !== 'pro' || isPro()) ? c : 'banque'; };
 const isDette = it => it.kind === 'det' || it.kind === 'detv';
 const catOf = it => (it && it.type !== 'revenu' && it.label ? (isDette(it) ? catDette(it.label) : catFor(it.label)) : null);
+// Nom de la catégorie sous le libellé, sauf si c'est le même mot (« Courses » sous « Courses »).
+const catTxt = it => { const k = catOf(it), t = k ? CAT_LABEL[k] : null; return t && fold(t) !== fold(it.label) ? t : null; };
 const catOptions = () => CATS.filter(([k]) => k !== 'pro' || isPro()).map(([v, label]) => ({ v, label }));
 
 /* ----- lignes d'opérations ----- */
@@ -1822,7 +1825,7 @@ function rowHtml(it, rate, extraCls) {
   const isFix = it.kind === 'rec' || it.kind === 'per' || it.kind === 'heb' || it.kind === 'det';
   const tag = isFix && !inGroup ? '<span class="tag">fixe</span>' : '';
   // Patch 6 : catégorie de la dépense (devinée d'après le libellé, ou corrigée), en petit sous le libellé.
-  const cat = !isEp && !isRev ? catOf(it) : null;
+  const cat = !isEp && !isRev ? catTxt(it) : null;
   const back = isEp && it.op === 'retrait';
   const sign = isEp ? (it.op === 'solde' ? '' : back ? '+' : MINUS) : isRev ? '+' : MINUS;
   // Patch 4 : icône aux couleurs choisies (comme les pastilles du calendrier) : revenus, revenus sans URSSAF,
@@ -1834,15 +1837,18 @@ function rowHtml(it, rate, extraCls) {
   const ic = '<span class="row-ico ' + icCls + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : isDette(it) ? 'calc' : 'out') + '</span>';
   return '<button class="row' + (extraCls ? ' ' + extraCls : '') + '" data-act="' + ROW_ACT[it.kind] + '" data-id="' + esc(it.id) + '">' + ic +
     '<span class="row-main"><span class="row-label">' + esc(it.label) + tag + '</span>' +
-    (meta.length || cat ? '<span class="row-meta">' + (cat ? '<span class="cat">' + esc(CAT_LABEL[cat]) + '</span>' + (meta.length ? ' · ' : '') : '') + esc(meta.filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
+    (meta.length || cat ? '<span class="row-meta">' + (cat ? '<span class="cat">' + esc(cat) + '</span>' + (meta.length ? ' · ' : '') : '') + esc(meta.filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
     '<span class="row-amt' + (isEp ? ' ep' : isRev ? ' ' + icCls : '') + '">' + sign + eur(it.amount) + '</span></button>';
 }
 const byDate = (a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0);
 
 /* ----- vue Mois ----- */
 let heroVal = null, heroRaf = 0;
+// Nombre de caractères du gros chiffre (`--n`) : au-delà d'une dizaine, il rétrécit au lieu de sortir de sa colonne.
+const fitBig = (el, ...vs) => { if (el) el.style.setProperty('--n', Math.max(...vs.map(v => eur(v).length))); };
 function setHero(v) {
   const el = $('#hero-amount');
+  fitBig(el, v, heroVal || 0);
   cancelAnimationFrame(heroRaf);
   if (heroVal == null || !motionOK() || heroVal === v || $('#v-mois').hidden) { el.textContent = eur(v); heroVal = v; return; }
   const from = heroVal, t0 = performance.now(), D = 460;
@@ -1850,7 +1856,7 @@ function setHero(v) {
   const step = t => {
     const p = Math.min(1, (t - t0) / D), k = 1 - Math.pow(1 - p, 3);
     el.textContent = eur(p < 1 ? from + (v - from) * k : v);
-    if (p < 1) heroRaf = requestAnimationFrame(step);
+    if (p < 1) heroRaf = requestAnimationFrame(step); else fitBig(el, v);
   };
   heroRaf = requestAnimationFrame(step);
 }
@@ -1903,11 +1909,11 @@ function soldeSubHtml(sv, d, m) {
   // Patch 4 (retour sur l'APK 65) : le montant noté porte sa date (« Solde du 23 octobre »), pas « Aujourd'hui ».
   const L = sv.L, noted = r2(Number(L.montant) || 0), notedToday = L.date === TODAY;
   parts.push((notedToday ? 'Solde d\'aujourd\'hui' : 'Solde du ' + dShort(L.date) + (L.date.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + L.date.slice(0, 4) : '')) +
-    ' : <b' + (noted < 0 ? ' class="neg"' : '') + '>' + esc(eur(noted)) + '</b>' +
+    ' : <b' + (noted < 0 ? ' class="neg"' : '') + '>' + esc(eur(noted)) + '</b>' +
     (S.readOnly ? '' : ' · <button type="button" class="link sm" data-act="solde-open">Mettre à jour</button>'));
   if (sv.today !== null && sv.today < 0) parts.push('<span class="warn">Ton compte est à découvert aujourd\'hui</span>');
-  else if (sv.firstNeg) parts.push('<span class="warn">Attention : ton compte passerait sous 0 le ' + esc(dShort(sv.firstNeg)) + '</span>');
-  if (sv.low !== null && sv.low < 0 && sv.lowDate !== end && sv.low < sv.end) parts.push('Point le plus bas : <b class="neg">' + esc(eur(sv.low)) + '</b> le ' + esc(dShort(sv.lowDate)));
+  else if (sv.firstNeg) parts.push('<span class="warn">Attention : ton compte passerait sous 0 le ' + esc(dShort(sv.firstNeg)) + '</span>');
+  if (sv.low !== null && sv.low < 0 && sv.lowDate !== end && sv.low < sv.end) parts.push('Point le plus bas : <b class="neg">' + esc(eur(sv.low)) + '</b> le ' + esc(dShort(sv.lowDate)));
   return parts.map(p => '<span>' + p + '</span>').join('');
 }
 function soldeLinkHtml(m) {
@@ -1927,7 +1933,7 @@ function soldeLinkHtml(m) {
 // ouverte sans relancer le compte à rebours. Même composant pour tous les ⓘ.
 let infoTimer = 0;
 const infoOpen = k => !!(S.info && S.info.k === k);
-const infoBtn = (k, label) => '<button type="button" class="cinfo" data-act="info" data-k="' + esc(k) + '" aria-expanded="' + infoOpen(k) + '" aria-label="Explication : ' + esc(label) + '">' + ico('i') + '</button>';
+const infoBtn = (k, label) => '<button type="button" class="cinfo" data-act="info" data-k="' + esc(k) + '" aria-expanded="' + infoOpen(k) + '" aria-label="Explication : ' + esc(label) + '">' + ico('i') + '</button>';
 // `text` peut être une fonction : la phrase n'est calculée que si la bulle est ouverte.
 const infoBubble = (k, text) => (infoOpen(k) ? '<p class="cexp" data-act="info-close" data-k="' + esc(k) + '">' + esc(typeof text === 'function' ? text() : text) + '<i class="cexp-t" aria-hidden="true"></i></p>' : '');
 const infoDur = text => Math.min(12000, Math.max(6000, 2500 + 350 * String(text).trim().split(/\s+/).filter(Boolean).length));
@@ -1976,17 +1982,17 @@ function casInfoText(k, d, pro) {
   const dl = u ? u.dl.getDate() + ' ' + MONTHS[u.dl.getMonth()] : '';
   const pay = u && u.pay && u.pay.payee ? u.pay : null;
   const T = {
-    brut: 'Ce que tu as facturé ce mois-ci, avant l\'URSSAF : seulement les revenus marqués « soumis à l\'URSSAF ».',
+    brut: 'Ce que tu as facturé ce mois-ci, avant l\'URSSAF : seulement les revenus marqués « soumis à l\'URSSAF ».',
     urssaf: pay ? (isQuarterly() ? 'Ta part de l\'URSSAF du trimestre réellement payée (' + eur(pay.montant) + ' le ' + dShort(pay.date) + '), répartie selon ce que tu as facturé chaque mois. L\'estimation était de ' + eur(d.urssafEst) + ' pour ce mois.'
       : 'Le montant que tu as réellement payé le ' + dShort(pay.date) + '. L\'estimation à ' + pctf(d.rate) + ' était de ' + eur(d.urssafEst) + '.')
-      : 'Ta part URSSAF sur ce chiffre d\'affaires (' + pctf(d.rate) + (d.vl ? ', impôt compris' : '') + '). Elle est retirée dès maintenant, alors qu\'elle se paie' + (dl ? ' avant le ' + dl : ' plus tard') + '.',
-    autres: 'Ce que tu as reçu sans URSSAF : CAF, France Travail, pension, remboursements…',
-    net: pro ? 'Ce qui te reste de tes revenus une fois l\'URSSAF retirée.' : 'Tout ce qui est rentré ce mois-ci : ce que tu as noté et tes revenus fixes.',
-    dep: 'Tout ce qui est sorti ce mois-ci : tes dépenses notées et tes charges fixes.',
-    ep: d.ep < 0 ? 'Ce que tu as repris de ton épargne ce mois-ci, moins ce que tu as mis de côté : cet argent revient dans ton mois.'
-      : 'Ce que tu as mis de côté ce mois-ci, moins ce que tu as repris : cet argent n\'est plus disponible pour le mois.',
-    reste: d.reste < 0 ? 'Ce qu\'il manque pour finir le mois : tes dépenses et ton épargne dépassent tes revenus nets.'
-      : 'Ce qu\'il te reste une fois tout retiré : revenus nets, moins dépenses, moins épargne.',
+      : 'Ta part URSSAF sur ce chiffre d\'affaires (' + pctf(d.rate) + (d.vl ? ', impôt compris' : '') + '). Elle est retirée dès maintenant, alors qu\'elle se paie' + (dl ? ' d\'ici le ' + dl : ' plus tard') + '.',
+    autres: 'Ce que tu as reçu sans URSSAF : CAF, France Travail, pension, remboursements…',
+    net: pro ? 'Ce qui te reste de tes revenus une fois l\'URSSAF retirée.' : 'Tout ce qui est rentré ce mois-ci : ce que tu as noté et tes revenus fixes.',
+    dep: 'Tout ce qui est sorti ce mois-ci : tes dépenses notées et tes charges fixes.',
+    ep: d.ep < 0 ? 'Ce que tu as repris de ton épargne ce mois-ci, moins ce que tu as mis de côté : cet argent revient dans ton mois.'
+      : 'Ce que tu as mis de côté ce mois-ci, moins ce que tu as repris : cet argent n\'est plus disponible pour le mois.',
+    reste: d.reste < 0 ? 'Ce qu\'il manque pour finir le mois : tes dépenses et ton épargne dépassent tes revenus nets.'
+      : 'Ce qu\'il te reste une fois tout retiré : revenus nets, moins dépenses, moins épargne.',
   };
   return T[k] || '';
 }
@@ -2013,7 +2019,7 @@ function cascadeHtml(d, ok, pro, on) {
     R('=', 's-net', 'Revenus nets', d.net, bar('s-net', 0, d.net), 'net', 'sub');
   } else R('', 's-net', 'Revenus', d.brut, bar('s-net', 0, d.brut), 'net');
   // Patch 3 : la ligne dit la part des fixes (la liste dessous ne montre que les dépenses ponctuelles).
-  const fixDep = sumOf(d.recs.concat(d.pers, d.dets).filter(i => i.type !== 'revenu'));
+  const fixDep = sumOf(d.recs.concat(d.pers, d.hebs, d.dets).filter(i => i.type !== 'revenu'));
   // Patch 5 : la comparaison avec le mois d'avant (avant sous le gros chiffre) passe sous cette ligne.
   const cmp = ok ? cmpPart(d, d.m) : '';
   R(MINUS, 's-dep', 'Dépenses', d.dep, bar('s-dep', apresDep, d.net), 'dep', '', fixDep > 0 ? 'dont ' + eur(fixDep) + ' de fixes' : '', cmp ? '<small class="cmp">' + cmp + '</small>' : '');
@@ -2021,7 +2027,7 @@ function cascadeHtml(d, ok, pro, on) {
   const neg = d.reste < 0;
   R('=', neg ? 's-manque' : 's-reste', neg ? 'Il manque' : 'Reste', Math.abs(d.reste), bar(neg ? 's-manque' : 's-reste', 0, d.reste), 'reste', 'tot');
   // Patch 5 : nouveau ⓘ (pastille à la couleur d'accentuation, bulle qui se ferme seule).
-  return rows.map(r => '<div' + (r.cls ? ' class="' + r.cls + '"' : '') + '><dt><span class="op">' + r.op + '</span><i class="sw ' + r.sw + '"></i>' +
+  return rows.map(r => '<div' + (r.cls ? ' class="' + r.cls + '"' : '') + '><dt><span class="op">' + (r.op || '&nbsp;') + '</span><i class="sw ' + r.sw + '"></i>' +
       '<span class="cl">' + esc(r.label) + (r.note && ok ? '<small>' + esc(r.note) + '</small>' : '') + (r.extra || '') + '</span>' +
       infoBtn(r.k, r.label) + '</dt>' +
       '<dd>' + (ok ? eur(r.v) : '…') + '</dd>' + (ok ? r.b : '') +
@@ -2062,10 +2068,10 @@ function renderMois() {
   }
   renderCascade(m, d, ok, pro, on); // patch 12 : cascade, ou face à l'an dernier
   // Patch 4 : l'offre d'épargne perd son « Nouveau » au bout d'un mois, puis se range après quelques ouvertures
-  // (le choix reste dans Réglages → Mon compte et mon profil).
+  // (le choix reste dans Réglages → Mon compte).
   const eo = epOffer();
   $('#ep-offer').hidden = !(ok && S.settings.epargne === null && !on && !S.readOnly && eo.show);
-  $('#ep-offer-title').textContent = eo.fresh ? 'Nouveau : suis ton épargne' : 'Suis ton épargne';
+  $('#ep-offer-title').textContent = eo.fresh ? 'Nouveau : suis ton épargne' : 'Suis ton épargne';
   // Patch 4 : « URSSAF payée ? » et carte « Fin du mois » (objectif, épargne possible).
   // Patch 5 : un seul bloc URSSAF (la ligne du mois et la question « payée ? »).
   if (pro) { renderUrssaf(m, ok); renderUrsAsk(ok); } else $('#urs-ask').hidden = true;
@@ -2086,7 +2092,7 @@ function renderMois() {
   const epI = d.eps.concat(d.autos).sort(byDate);
   let h = '';
   h += '<section class="group"><div class="group-head"><h3>Revenus ponctuels</h3><span class="sum">' + (revs.length ? '+' + eur(sumOf(revs)) : '') + '</span></div>' +
-    (revs.length ? revs.map(i => rowHtml(i, d.rate)).join('') : '<p class="empty">' + (revR.length ? 'Aucun autre revenu noté pour ' + esc(mLabel(m)) + '.' : 'Aucun revenu noté pour ' + esc(mLabel(m)) + '. Ajoute-le avec <b>+</b> puis « Revenu ».') + '</p>') + '</section>';
+    (revs.length ? revs.map(i => rowHtml(i, d.rate)).join('') : '<p class="empty">' + (revR.length ? 'Aucun autre revenu noté pour ' + esc(mLabel(m)) + '.' : 'Aucun revenu noté pour ' + esc(mLabel(m)) + '. Ajoute-le avec <b>+</b> puis « Revenu ».') + '</p>') + '</section>';
   if (revR.length) {
     h += '<section class="group"><button class="group-head" data-act="toggle-fixed-rev" aria-expanded="' + S.showFixedRev + '"><span class="gh-left">' + ico('right', 'chev') + '<span class="h3">Revenus fixes · ' + revR.length + '</span></span><span class="sum">+' + eur(sumOf(revR)) + '</span></button>' +
       (S.showFixedRev ? revR.map(i => rowHtml(i, d.rate, 'in-fixed')).join('') : '') + '</section>';
@@ -2094,7 +2100,7 @@ function renderMois() {
   h += '<section class="group"><div class="group-head"><h3>Dépenses ponctuelles</h3><span class="gh-tools">' +
     (depE.length > 1 ? '<button class="toggle-mini" data-act="group-toggle" aria-pressed="' + S.grouped + '" title="Regrouper par libellé" aria-label="' + (S.grouped ? 'Triées par libellé' : 'Triées par date') + '">' + ico(S.grouped ? 'group' : 'list') + '<span class="tm-t">' + (S.grouped ? 'Par libellé' : 'Par date') + '</span></button>' : '') +
     '<span class="sum">' + (depE.length ? MINUS + eur(sumOf(depE)) : '') + '</span></span></div>' +
-    (depE.length ? (S.grouped ? groupedHtml(depE, d.rate) : depE.map(i => rowHtml(i, d.rate)).join('')) : '<p class="empty">Aucune dépense notée. Ajoute-la avec <b>+</b> : tu écris toi-même à quoi elle correspond.</p>') + '</section>';
+    (depE.length ? (S.grouped ? groupedHtml(depE, d.rate) : depE.map(i => rowHtml(i, d.rate)).join('')) : '<p class="empty">Aucune dépense notée. Ajoute-la avec <b>+</b> : tu écris toi-même à quoi elle correspond.</p>') + '</section>';
   if (depR.length) {
     h += '<section class="group"><button class="group-head" data-act="toggle-fixed" aria-expanded="' + S.showFixed + '"><span class="gh-left">' + ico('right', 'chev') + '<span class="h3">Charges fixes · ' + depR.length + '</span></span><span class="sum">' + MINUS + eur(sumOf(depR)) + '</span></button>' +
       (S.showFixed ? depR.map(i => rowHtml(i, d.rate, 'in-fixed')).join('') : '') + '</section>';
@@ -2119,7 +2125,7 @@ function groupedHtml(items, rate) {
       (open ? g.items.map(i => rowHtml(i, rate, 'child')).join('') : '');
   }).join('');
 }
-// Patch 5 : un seul bloc URSSAF sous les boutons d'ajout : « URSSAF d'octobre · 583 € · À payer avant le
+// Patch 5 : un seul bloc URSSAF sous les boutons d'ajout : « URSSAF d'octobre · 583 € · À payer d'ici le
 // 30 novembre », dépliable (« Je l'ai payée », simulateur). Caché pour un mois à venir sans rien à payer.
 function renderUrssaf(m, ok) {
   const u = urssafPeriod(m), today0 = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
@@ -2132,17 +2138,17 @@ function renderUrssaf(m, ok) {
   const dlTxt = u.dl.getDate() + ' ' + MONTHS[u.dl.getMonth()] + ' ' + u.dl.getFullYear();
   const line = $('#urssaf-line');
   line.innerHTML = '<span class="offer-ico urs">' + ico('calc') + '</span><span class="t"><span class="t1"><b class="ut">' + esc(u.title) + '</b><b class="ua">' + (ok ? eur(u.total) : '…') + '</b></span>' +
-    '<span class="t2">' + (u.sub ? esc(u.sub) + ' · ' : '') + (paid ? 'Payée le ' + esc(dShort(u.pay.date)) : past ? 'Échéance passée' : 'À payer avant le ' + esc(u.dl.getDate() + ' ' + MONTHS[u.dl.getMonth()])) + '</span></span>' + ico('down', 'chev');
+    '<span class="t2">' + (u.sub ? esc(u.sub) + ' · ' : '') + (paid ? 'Payée le ' + esc(dShort(u.pay.date)) : past ? 'Échéance passée' : (u.total > 0 ? 'À payer' : 'À déclarer') + ' d\'ici le ' + esc(u.dl.getDate() + ' ' + MONTHS[u.dl.getMonth()])) + '</span></span>' + ico('down', 'chev');
   line.setAttribute('aria-expanded', String(S.ucOpen));
   $('#urssaf-card').hidden = !S.ucOpen;
   if (!S.ucOpen) return;
   // Patch 4 : payée (date et montant réels, à modifier), ou bouton pour la noter payée. Patch 5 : le montant est
   // déjà sur la ligne juste au-dessus, il n'est plus répété en grand.
-  const est = r2(u.est) !== r2(u.total) ? ' (estimation : ' + eur(u.est) + ')' : '';
+  const est = r2(u.est) !== r2(u.total) ? ' (estimation : ' + eur(u.est) + ')' : '';
   $('#uc-info').innerHTML =
     '<p class="hint">' + (ok ? (paid ? 'Montant réellement payé' + esc(est) : u.base > 0 ? 'Sur ' + eur(u.base) + " de chiffre d'affaires" + (u.rate != null ? ' à ' + pctf(u.rate) : '') : "Aucun chiffre d'affaires noté pour cette période.") : '') + '</p>' +
     (paid ? '<p class="uc-due">Payée le ' + esc(dShort(u.pay.date) + ' ' + u.pay.date.slice(0, 4)) + '</p>'
-      : '<p class="uc-due' + (soon ? ' late' : '') + '">' + (past ? 'Échéance passée : ' : 'À déclarer et payer au plus tard le ') + esc(dlTxt) + '</p>') +
+      : '<p class="uc-due' + (soon ? ' late' : '') + '">' + (past ? 'Échéance passée : ' : 'À déclarer et payer au plus tard le ') + esc(dlTxt) + '</p>') +
     // Seulement pour une période déjà commencée (on ne paie pas l'URSSAF d'un mois à venir).
     (ok && !S.readOnly && started ? '<div><button type="button" class="btn ghost sm" data-act="up-open" data-m="' + esc(m) + '">' + ico('check') + (paid ? 'Modifier le paiement' : 'Je l\'ai payée') + '</button></div>' : '');
   $('#sim').hidden = !S.simOpen; $('#sim-btn').setAttribute('aria-expanded', String(S.simOpen));
@@ -2153,16 +2159,16 @@ function renderEpCard(d, ok) {
   const cs = comptes(d.m), total = r2(cs.reduce((a, c) => a + c.solde, 0));
   const when = epWhen(d.m);
   $('#ep-card').innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Épargne' + (when ? ' <span class="ep-when">' + esc(when) + '</span>' : '') + '</h3>' + infoBtn('ep-card', 'Épargne') + '</span><span class="ep-total">' + (ok ? eur(total) : '…') + '</span></div>' +
-    infoBubble('ep-card', 'Total de tes comptes à la fin du mois : le dernier solde noté, plus ce que tu as mis de côté, moins ce que tu as repris.') +
+    infoBubble('ep-card', 'Total de tes comptes à la fin du mois : le dernier solde noté, plus ce que tu as mis de côté, moins ce que tu as repris.') +
     (cs.length ? '<div>' + cs.map(c => {
       // Patch 12 : but d'épargne, « sur 1 500 € » et barre sous le compte (comme une dette).
       const b = butOf(c.key), bt = b ? butTxt(b, c.solde, d.m) : '';
       const row = '<button class="row" data-act="compte-open" data-k="' + esc(c.key) + '"><span class="row-ico ep">' + ico('epargne') + '</span><span class="row-main"><span class="row-label">' + esc(c.label) + '</span>' +
         (c.autos.length ? '<span class="row-meta">' + esc(c.autos.map(p => eur(p.amount) + ' ' + FREQ_LABEL[p.freq]).join(' · ')) + '</span>' : '') +
-        (bt ? '<span class="row-meta">' + esc((c.autos.length && bt !== 'But atteint' ? 'But : ' : '') + bt) + '</span>' : '') + '</span><span class="row-amt">' + eur(c.solde) + (b ? '<small>sur ' + esc(eurC(b.montant)) + '</small>' : '') + '</span></button>';
+        (bt ? '<span class="row-meta">' + esc((c.autos.length && bt !== 'But atteint' ? 'But : ' : '') + bt) + '</span>' : '') + '</span><span class="row-amt">' + eur(c.solde) + (b ? '<small>sur ' + esc(eurC(b.montant)) + '</small>' : '') + '</span></button>';
       return b ? '<div class="dt-item but-item">' + row + '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, c.solde / b.montant * 100)).toFixed(1) + '%"></i></div></div>' : row;
     }).join('') + '</div>'
-      : '<p class="empty">Aucun compte pour l\'instant : touche <b>Épargne</b> pour noter ce que tu as ou ce que tu mets de côté.</p>');
+      : '<p class="empty">Aucun compte pour l\'instant : touche <b>Épargne</b> pour noter ce que tu as ou ce que tu mets de côté.</p>');
 }
 
 /* ----- carte « Dettes » (patch 10) ----- */
@@ -2196,7 +2202,7 @@ function openDette(id) {
   const btn = (act, txt, cls) => '<div><button type="button" class="btn ' + cls + ' block" data-act="' + act + '" data-id="' + esc(d.id) + '">' + txt + '</button></div>';
   const vers = S.dettesVers.filter(v => versementOk(v) && v.dette === d.id).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
   openPanel(d.label, '<div class="dt-top"><p class="eyebrow">' + esc(r > 0 ? 'Reste à payer' + (when ? ' ' + when : '') : 'Soldée' + (e.fin ? ' le ' + dShort(e.fin) + ' ' + e.fin.slice(0, 4) : '')) + '</p><p class="big">' + esc(eurC(r)) + '</p>' +
-    '<div class="bar dt-bar"><i style="width:' + pct + '%"></i></div>' + line(eurC(paid) + ' payés sur ' + eurC(d.total), pct + ' %') + '</div>' +
+    '<div class="bar dt-bar"><i style="width:' + pct + '%"></i></div>' + line(eurC(paid) + ' payés sur ' + eurC(d.total), pct + ' %') + '</div>' +
     (r > 0 ? line('Mensualité', eurC(mensAt(d, m)) + ', le ' + (j === 1 ? '1er' : j) + ' du mois') + (e.fin ? line('Fini en', mLabel(e.fin.slice(0, 7)) + (left ? ' (' + left + ' mois)' : '')) : '') +
       '<p class="hint">La mensualité est déjà comptée dans tes fixes.</p>' : '') +
     (vers.length ? '<h3>Remboursements en plus</h3><div>' + vers.map(v => '<button class="row" data-act="dv-open" data-id="' + esc(d.id) + '" data-v="' + esc(v.id) + '"' + (edit ? '' : ' disabled') + '><span class="row-ico dt">' + ico('calc') + '</span><span class="row-main"><span class="row-label">' + esc(dShort(v.date) + ' ' + v.date.slice(0, 4)) + '</span>' + (d.soldee && v.date > d.soldee ? '<span class="row-meta">Pas compté</span>' : '') + '</span><span class="row-amt">' + eur(v.montant) + '</span></button>').join('') + '</div>' : '') +
@@ -2240,7 +2246,7 @@ function addVers(d, montant, date, vid) {
 }
 function delVers(t) {
   if (blocked()) return;
-  if (!DV.armed) { DV.armed = true; t.classList.add('armed'); t.textContent = 'Confirmer : retirer ce remboursement'; return; }
+  if (!DV.armed) { DV.armed = true; t.classList.add('armed'); t.textContent = 'Confirmer : retirer ce remboursement'; return; }
   const old = S.dettesVers.find(v => v.id === DV.vid);
   closePanel(); if (!old) return;
   write(deleteDoc(doc(ucol('dettes-versements'), old.id)));
@@ -2250,9 +2256,9 @@ function delVers(t) {
 function detteDone(id) {
   if (blocked()) return;
   const x = dettes().find(y => y.d.id === id); if (!x) return;
-  openPanel('C\'est soldé ?', '<p>Il restait <b>' + esc(eurC(resteAu(x.d, x.e, TODAY))) + '</b> à payer pour ' + esc(x.d.label) + '.</p>' +
+  openPanel('C\'est soldé ?', '<p>Il restait <b>' + esc(eurC(resteAu(x.d, x.e, TODAY))) + '</b> à payer pour ' + esc(x.d.label) + '.</p>' +
     '<div class="btn-row"><button type="button" class="btn primary" data-act="dette-close" data-id="' + esc(id) + '" data-v="1">Je viens de les payer</button><button type="button" class="btn ghost" data-act="dette-close" data-id="' + esc(id) + '" data-v="0">Ne plus compter</button></div>' +
-    '<p class="hint">« Je viens de les payer » : compté dans tes dépenses d\'aujourd\'hui.</p>');
+    '<p class="hint">« Je viens de les payer » : compté dans tes dépenses d\'aujourd\'hui.</p>');
 }
 function detteClose(id, paid) {
   if (blocked()) return;
@@ -2326,12 +2332,12 @@ function budMoyenne(k, m) {
   const ref = m > CUR ? CUR : m, v = [1, 2, 3].map(i => addM(ref, -i)).filter(entCovered).map(monthData).filter(d => d.dep > 0).map(d => monthCats(d)[k] || 0);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
 }
-const budScopeHint = () => (BG.scope === 'mois' ? 'Seulement pour ' + mLabel(BG.m) + ' : les autres mois ne changent pas.' : 'Tes charges fixes comptent aussi.');
+const budScopeHint = () => (BG.scope === 'mois' ? 'Seulement pour ' + mLabel(BG.m) + ' : les autres mois ne changent pas.' : 'Tes charges fixes comptent aussi.');
 function budFormHtml(v) {
   const { k, m } = BG, b = k ? budgetOf(k, m) : null, mo = MONTHS[pYM(m).m - 1], moy = k ? budMoyenne(k, m) : 0;
   return '<div class="field"><span class="field-label">Catégorie</span><button type="button" class="input pick" data-act="bg-cat" aria-haspopup="listbox" aria-expanded="false"><span>' + (k ? esc(CAT_LABEL[k]) : 'Choisir') + '</span>' + ico('down') + '</button></div>' +
     '<div class="field"><span class="field-label">Par mois</span><div class="amount-wrap small"><input id="bg-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Budget par mois, en euros" value="' + esc(v) + '"><span>€</span></div>' +
-    (moy >= 0.5 ? '<p class="hint">D\'habitude : ' + esc(eur0(moy)) + ' par mois.</p>' : '') + '</div>' +
+    (moy >= 0.5 ? '<p class="hint">D\'habitude : ' + esc(eur0(moy)) + ' par mois.</p>' : '') + '</div>' +
     '<div class="field"><span class="field-label">Pour</span><div class="seg" role="group" aria-label="Pour quels mois">' +
     '<button type="button" data-act="bg-scope" data-v="tous" aria-pressed="' + (BG.scope === 'tous') + '">Tous les mois</button>' +
     '<button type="button" data-act="bg-scope" data-v="mois" aria-pressed="' + (BG.scope === 'mois') + '">Seulement ' + esc(mo) + '</button></div>' +
@@ -2388,7 +2394,7 @@ function openBut(key) {
   const b = butOf(key);
   Object.assign(BT, { key, label: c.label, m, solde: c.solde, date: b && b.date || null, armed: false });
   openPanel('But · ' + c.label, '<div class="field"><span class="field-label">À atteindre</span><div class="amount-wrap small"><input id="bt-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Montant à atteindre, en euros" value="' + (b ? esc(amountStr(b.montant)) : '') + '"><span>€</span></div></div>' +
-    '<div class="field"><span class="field-label">Pour quand ? (facultatif)</span><button type="button" class="input pick" data-act="bt-date" aria-haspopup="dialog" aria-expanded="false"><span id="bt-date-txt"></span>' + ico('mois') + '</button>' +
+    '<div class="field"><span class="field-label">Pour quand ? (facultatif)</span><button type="button" class="input pick" data-act="bt-date" aria-haspopup="dialog" aria-expanded="false"><span id="bt-date-txt"></span>' + ico('mois') + '</button>' +
     '<div><button type="button" class="link" id="bt-nodate" data-act="bt-nodate">Sans date</button></div></div>' +
     '<p class="uc-due" id="bt-info" hidden></p>' +
     '<p class="error" id="bt-error" role="alert"></p>' +
@@ -2405,7 +2411,7 @@ function butInfo() {
   el.hidden = !(a > 0);
   if (el.hidden) return;
   const p = parMois(BT.solde, a, BT.m, BT.date);
-  el.innerHTML = left <= 0 ? 'Tu as déjà cette somme.' : 'Il manque ' + esc(eurC(left)) + (p ? (p.n ? ' : <b>' + esc(eur0(p.par)) + ' par mois</b> jusqu\'en ' + esc(mLabel(BT.date)) : ' d\'ici la fin du mois') : '') + '.';
+  el.innerHTML = left <= 0 ? 'Tu as déjà cette somme.' : 'Il manque ' + esc(eurC(left)) + (p ? (p.n ? ' : <b>' + esc(eur0(p.par)) + ' par mois</b> jusqu\'en ' + esc(mLabel(BT.date)) : ' d\'ici la fin du mois') : '') + '.';
 }
 function saveBut() {
   if (blocked()) return;
@@ -2434,7 +2440,7 @@ function renderNote(m, ok) {
   const el = $('#note-card'), t = ok ? noteOf(m) : '', was = !el.hidden && ntShown === m;
   el.hidden = !t; el.disabled = S.readOnly;
   if (t) {
-    el.innerHTML = '<span class="h3">Note du mois</span><span class="note-txt">' + esc(t) + '</span>';
+    el.innerHTML = '<span class="h3">Note du mois</span><span class="note-txt">' + esc(t).replace(/ (?=[€%:;!?»])/g, '\u00a0') + '</span>';
     if (!was && ntShown === m) riseIn(el);
   }
   if (ok) ntShown = m;
@@ -2534,9 +2540,9 @@ function renderCascade(m, d, ok, pro, on) {
 const repOn = () => lsGet('pf-reperes') !== '0';
 const REP_FIN = ' Repère général, pas un conseil personnalisé.';
 const REP_TXT = {
-  logement: { t: 'Ton logement', l: 'un tiers au plus', v: r => Math.round(r.v * 100) + ' %', i: p => 'Tes dépenses de logement sur tes revenus nets, ' + p + '. Un tiers : l\'usage des bailleurs, pas une loi. Les locataires du privé sont à 25 % en moyenne, aides déduites (INSEE, 2024).' },
-  credits: { t: 'Tes crédits', l: '35 % au plus', v: r => Math.round(r.v * 100) + ' %', i: p => 'Tes mensualités sur tes revenus nets, ' + p + '. 35 %, assurance comprise : la limite des banques pour un prêt immobilier (HCSF, 2026).' },
-  precaution: { t: 'Ton épargne', l: 'au moins 2 mois', v: r => NUM.format(Math.floor(r.v * 10) / 10) + ' mois', i: p => 'Ton épargne, en mois de revenus nets (' + p + '). De 2 à 6 mois de côté aident à payer un imprévu (Institut national de la consommation).' },
+  logement: { t: 'Ton logement', l: 'limite : 33 %', u: 'de tes revenus', v: r => Math.round(r.v * 100) + ' %', i: p => 'Tes dépenses de logement sur tes revenus nets, ' + p + '. Un tiers : l\'usage des bailleurs, pas une loi. Les locataires du privé sont à 25 % en moyenne, aides déduites (INSEE, 2024).' },
+  credits: { t: 'Tes crédits', l: 'limite : 35 %', u: 'de tes revenus', v: r => Math.round(r.v * 100) + ' %', i: p => 'Tes mensualités sur tes revenus nets, ' + p + '. 35 %, assurance comprise : la limite des banques pour un prêt immobilier (HCSF, 2026).' },
+  precaution: { t: 'Ton épargne', l: 'vise 2 mois ou plus', u: 'de revenus', v: r => NUM.format(Math.floor(r.v * 10) / 10) + ' mois', i: p => 'Ton épargne, en mois de revenus nets (' + p + '). De 2 à 6 mois de côté aident à payer un imprévu (Institut national de la consommation).' },
 };
 // Repères sur ces mois-là (seulement ceux qui ont des revenus) ; épargne à la fin du dernier.
 function reperesDe(ms) {
@@ -2545,7 +2551,7 @@ function reperesDe(ms) {
   const last = ds[ds.length - 1].m;
   return calculeReperes(ds.map(d => ({ net: d.net, logement: monthCats(d).logement || 0, credits: sumOf(d.dets) })), epOn() ? r2(comptes(last).reduce((a, c) => a + c.solde, 0)) : null).map(r => Object.assign(r, { n: ds.length }));
 }
-const repHtml = r => '<div class="rp-line"><b>' + REP_TXT[r.k].t + '</b><span class="v">' + esc(REP_TXT[r.k].v(r)) + '</span></div>' +
+const repHtml = r => '<div class="rp-line"><b>' + REP_TXT[r.k].t + '</b><span class="v">' + esc(REP_TXT[r.k].v(r)) + '<small>' + REP_TXT[r.k].u + '</small></span></div>' +
   '<div class="rp-bar"><div class="bar"><i style="width:' + r.pct.toFixed(1) + '%"></i></div><i class="tick" style="left:' + r.tick.toFixed(2) + '%"></i><span class="tl" style="left:' + r.tick.toFixed(2) + '%">' + REP_TXT[r.k].l + '</span></div>';
 let rpShown = false;
 function renderRepere(m, ok) {
@@ -2554,7 +2560,7 @@ function renderRepere(m, ok) {
   const r = list.length ? choisitRepere(list, pYM(CUR).m) : null, was = rpShown;
   el.hidden = !r; rpShown = !!r;
   if (!r) return;
-  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Repère</h3>' + infoBtn('rep', 'Repère') + '</span><button type="button" class="link" data-act="rep-hide">Masquer</button></div>' +
+  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Ton équilibre</h3>' + infoBtn('rep', 'Ton équilibre') + '</span><button type="button" class="link" data-act="rep-hide">Masquer</button></div>' +
     infoBubble('rep', () => REP_TXT[r.k].i(r.n > 1 ? 'moyenne des ' + r.n + ' derniers mois' : 'le mois dernier') + REP_FIN) + '<div>' + repHtml(r) + '</div>';
   if (!was && repAsk) riseIn(el);
   repAsk = false;
@@ -2574,8 +2580,8 @@ function renderRepAnnee(yd, ok) {
   $('#y-side').hidden = !list.length && !isPro();
   if (!list.length) return;
   const per = list[0].n > 1 ? 'moyenne ' + (ms.length === 12 ? 'de l\'année' : 'des ' + list[0].n + ' mois finis') : 'sur un mois';
-  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Repères</h3>' + infoBtn('rep-y', 'Repères') + '</span></div>' +
-    infoBubble('rep-y', () => 'Sur tes revenus nets, ' + per + '. Logement : un tiers, usage des bailleurs. Crédits : 35 %, limite des banques pour un prêt immobilier (HCSF). Épargne : 2 à 6 mois de revenus (INC).' + REP_FIN) +
+  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Ton équilibre</h3>' + infoBtn('rep-y', 'Ton équilibre') + '</span></div>' +
+    infoBubble('rep-y', () => 'Sur tes revenus nets, ' + per + '. Logement : un tiers, usage des bailleurs. Crédits : 35 %, limite des banques pour un prêt immobilier (HCSF). Épargne : 2 à 6 mois de revenus (INC).' + REP_FIN) +
     list.map(r => '<div>' + repHtml(r) + '</div>').join('');
 }
 
@@ -2614,7 +2620,7 @@ function renderUrsAsk(ok) {
   el.hidden = !u;
   if (!u) return;
   // Patch 5 : dans le bloc URSSAF, sous la ligne du mois : « Celle d'août (190,80 €) est payée ? ».
-  el.innerHTML = '<p><b>Celle ' + esc(u.short) + ' (' + esc(eur(u.est)) + ') est payée ?</b></p>' +
+  el.innerHTML = '<p><b>Celle ' + esc(u.short) + ' (' + esc(eur(u.est)) + ') est payée ?</b></p>' +
     '<div class="btn-row"><button type="button" class="btn primary sm" data-act="up-open" data-m="' + esc(u.m) + '">Oui, payée</button><button type="button" class="btn ghost sm" data-act="up-later" data-id="' + esc(u.id) + '">Pas encore</button></div>';
 }
 const dayTxt = v => (v === TODAY ? 'Aujourd\'hui, ' : '') + dShort(v) + ' ' + v.slice(0, 4);
@@ -2624,8 +2630,8 @@ function openPay(m) {
   const u = urssafPeriod(m), p = u.pay && u.pay.payee ? u.pay : null, dl = ymd(u.dl);
   Object.assign(UP, { m, id: u.id, armed: false, date: p ? p.date : dl <= TODAY ? dl : TODAY });
   openPanel(u.title + (u.sub ? ' (' + u.sub + ')' : ''),
-    '<p class="hint">Note ce que tu as vraiment payé : ce montant remplace l\'estimation dans tes calculs, l\'écran Année et ce qui est prévu sur ton compte.</p>' +
-    '<p class="hint">Estimation : ' + esc(eur(u.est)) + ' · échéance le ' + esc(dShort(dl) + ' ' + dl.slice(0, 4)) + '</p>' +
+    '<p class="hint">Note ce que tu as vraiment payé : ce montant remplace l\'estimation dans tes calculs, l\'écran Année et ce qui est prévu sur ton compte.</p>' +
+    '<p class="hint">Estimation : ' + esc(eur(u.est)) + ' · échéance le ' + esc(dShort(dl) + ' ' + dl.slice(0, 4)) + '</p>' +
     '<div class="field"><span class="field-label">Montant payé</span><div class="amount-wrap small"><input id="up-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Montant payé, en euros" value="' + esc(amountStr(p ? p.montant : u.est)) + '"><span>€</span></div></div>' +
     '<div class="field"><span class="field-label">Payée le</span><button type="button" class="input pick" data-act="up-date" aria-haspopup="dialog" aria-expanded="false"><span id="up-date-txt">' + esc(dayTxt(UP.date)) + '</span>' + ico('mois') + '</button></div>' +
     '<p class="error" id="up-error" role="alert"></p>' +
@@ -2643,7 +2649,7 @@ function savePay() {
 }
 function delPay(t) {
   if (blocked()) return;
-  if (!UP.armed) { UP.armed = true; t.classList.add('armed'); t.textContent = 'Confirmer : revenir à l\'estimation'; return; }
+  if (!UP.armed) { UP.armed = true; t.classList.add('armed'); t.textContent = 'Confirmer : revenir à l\'estimation'; return; }
   const old = S.urssafPay.find(x => x.id === UP.id);
   closePanel();
   if (!old) return;
@@ -2655,7 +2661,7 @@ function payLater(id) {
   if (!paiementOf(id)) write(setDoc(doc(ucol('urssaf'), id), { payee: false, createdAt: Date.now() }, { merge: true }));
   const ids = ursSnoozed(); ids.add(id);
   lsSet('pf-urs-plus-tard', TODAY + '|' + [...ids].join(','));
-  toast('D\'accord : elle reste mise de côté, je te redemande demain');
+  toast('D\'accord : elle reste mise de côté, je te redemande demain');
   renderMois();
 }
 
@@ -2701,16 +2707,16 @@ function renderFinCard(m, d, sv, ok) {
     const f = finView(m, d, sv), can = Math.floor(f.avail), pro = isPro(), dim = dimOf(m), left = dim - NOW.getDate() + 1;
     const parts = [];
     if (f.compte) {
-      parts.push('Prévu le ' + dShort(m + '-' + pad(dim)) + ' : ' + eur(f.end));
+      parts.push('Prévu le ' + dShort(m + '-' + pad(dim)) + ' : ' + eur(f.end));
       if (f.obj) parts.push('ton objectif ' + eur(f.obj));
       if (f.due) parts.push('URSSAF à payer ' + eur(f.due));
     } else {
-      parts.push('Reste du mois' + (pro ? ' (URSSAF déjà retirée)' : '') + ' : ' + eur(d.reste));
+      parts.push('Reste du mois' + (pro ? ' (URSSAF déjà retirée)' : '') + ' : ' + eur(d.reste));
       if (f.obj) parts.push('ton objectif ' + eur(f.obj));
     }
     const how = parts.join(' − ') + (f.compte && f.byLow && can > 0 ? '. Limité par ton point le plus bas (' + eur(f.low) + ' le ' + dShort(f.lowDate) + ').' : '.');
     const info = infoBtn('fin', 'Fin du mois'), bubble = infoBubble('fin', how);
-    const dispo = v => '<p>Disponible d\'ici le ' + dim + ' : <b>' + esc(eur0(v)) + '</b>' + info + '</p>';
+    const dispo = v => '<p>Disponible d\'ici le ' + dim + ' : <b>' + esc(eur0(v)) + '</b>' + info + '</p>';
     if (!epOn() && obj == null) {
       // Sans objectif ni épargne suivie : seulement ce qu'on peut encore dépenser par jour (comme avant le patch 5).
       if (f.avail > 0) h += '<div class="fin-ep"><p>Tu peux encore dépenser <b>~' + esc(eur0(f.avail / left)) + '</b> ' + (left > 1 ? 'par jour jusqu\'au ' + esc(dShort(m + '-' + pad(dim))) : 'aujourd\'hui') + info + '</p>' + bubble + '</div>';
@@ -2721,7 +2727,7 @@ function renderFinCard(m, d, sv, ok) {
         (epOn() && !S.readOnly ? '<div><button type="button" class="btn primary sm" data-act="ep-suggest" data-amount="' + can + '">' + ico('epargne') + 'Mettre de côté</button></div>' : '') + '</div>';
     } else if (f.compte && f.low < 0) {
       // Le compte passe sous 0 d'ici la fin du mois (le gros chiffre le signale déjà) : rien de disponible.
-      h += '<div class="fin-ep"><p class="ep-month">Rien de disponible : ton compte passerait sous 0 d\'ici la fin du mois.' + info + '</p>' + bubble + '</div>';
+      h += '<div class="fin-ep"><p class="ep-month">Rien de disponible : ' + (sv.today != null && sv.today < 0 ? 'ton compte est à découvert.' : 'ton compte passerait sous 0 d\'ici la fin du mois.') + info + '</p>' + bubble + '</div>';
     } else if (f.obj > 0 && (f.compte ? f.byEnd : f.avail) < 0) {
       h += '<div class="fin-ep"><p class="neg">Pour garder ' + esc(eur(f.obj)) + ' à la fin du mois, il manque <b>' + esc(eur(-(f.compte ? f.byEnd : f.avail))) + '</b>' + info + '</p>' + bubble + '</div>';
     } else {
@@ -2730,7 +2736,7 @@ function renderFinCard(m, d, sv, ok) {
   }
   h += '<button class="row" data-act="obj-open" data-m="' + esc(m) + '"' + (S.readOnly ? ' disabled' : '') + '><span class="row-ico">' + ico('target') + '</span><span class="row-main">' +
     '<span class="row-label">' + (obj != null ? 'Objectif de fin de mois' : 'Fixer un objectif de fin de mois') + '</span>' +
-    '<span class="row-meta">' + (obj != null ? 'À garder sur ton compte · ' + (own ? 'seulement en ' + esc(mo) : 'tous les mois') : 'Combien veux-tu garder sur ton compte à la fin du mois ?') + '</span></span>' +
+    '<span class="row-meta">' + (obj != null ? 'À garder sur ton compte · ' + (own ? 'seulement en ' + esc(mo) : 'tous les mois') : 'Combien veux-tu garder sur ton compte à la fin du mois ?') + '</span></span>' +
     (obj != null ? '<span class="row-amt">' + esc(eur(obj)) + '</span>' : '') + '</button>';
   el.innerHTML = h;
 }
@@ -2742,12 +2748,12 @@ function openObjectif(m) {
   setTimeout(() => { const a = $('#obj-amount'); if (a) a.focus({ preventScroll: true }); }, 320);
 }
 function objScopeHint() {
-  return OBJ.scope === 'mois' ? 'Seulement pour ' + mLabel(OBJ.m) + ' : les autres mois ne changent pas.'
+  return OBJ.scope === 'mois' ? 'Seulement pour ' + mLabel(OBJ.m) + ' : les autres mois ne changent pas.'
     : 'Pour tous les mois, sauf ceux que tu as réglés à part.';
 }
 function objFormHtml() {
   const m = OBJ.m, cur = objectifOf(m), own = S.settings.objectifs[m] != null, mo = MONTHS[pYM(m).m - 1];
-  return '<p class="hint">Combien veux-tu garder sur ton compte à la fin du mois, pour bien commencer le mois suivant ? L\'appli te dit ensuite ce que tu peux encore dépenser et mettre de côté.</p>' +
+  return '<p class="hint">Combien veux-tu garder sur ton compte à la fin du mois, pour bien commencer le mois suivant ? L\'appli te dit ensuite ce que tu peux encore dépenser et mettre de côté.</p>' +
     '<div class="field"><span class="field-label">À garder sur ton compte</span><div class="amount-wrap small"><input id="obj-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Montant à garder, en euros" value="' + (cur != null ? esc(amountStr(cur)) : '') + '"><span>€</span></div></div>' +
     '<div class="field"><span class="field-label">Pour</span><div class="seg" role="group" aria-label="Pour quels mois">' +
     '<button type="button" data-act="obj-scope" data-v="tous" aria-pressed="' + (OBJ.scope === 'tous') + '">Tous les mois</button>' +
@@ -3096,12 +3102,12 @@ function renderFixes() {
     if (r.kind === 'heb' && r.startDate > TODAY) meta.push('dès le ' + dShort(r.startDate));
     else if (r.start > CUR) meta.push('à partir ' + deMS(r.start));
     if (r.end) meta.push('jusqu\'à ' + mShort(r.end));
-    if (nx) meta.push(nx === CUR ? 'échéance ce mois-ci' : 'prochaine : ' + mLabel(nx));
+    if (nx) meta.push(nx === CUR ? 'échéance ce mois-ci' : 'prochaine : ' + mLabel(nx));
     if (isRev && pro) meta.push(r.urssaf ? 'soumis URSSAF' : 'sans URSSAF');
-    const cat = !isRev && !isEp ? catOf(r) : null;
+    const cat = !isRev && !isEp ? catTxt(r) : null;
     // Patch 4 : charges fixes dans la couleur des Fixes, revenus et épargne dans les leurs.
     const ic = '<span class="row-ico ' + (isEp ? 'ep' : isRev ? (pro && !r.urssaf ? 'aut' : 'in') : r.kind === 'det' ? 'dt' : 'fix') + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : r.kind === 'det' ? 'calc' : 'out') + '</span>';
-    return '<button class="row" data-act="' + ROW_ACT[r.kind] + '" data-id="' + esc(r.id) + '">' + ic + '<span class="row-main"><span class="row-label">' + esc(r.label) + '</span><span class="row-meta">' + (cat ? '<span class="cat">' + esc(CAT_LABEL[cat]) + '</span> · ' : '') + esc(meta.join(' · ')) + '</span></span>' +
+    return '<button class="row" data-act="' + ROW_ACT[r.kind] + '" data-id="' + esc(r.id) + '">' + ic + '<span class="row-main"><span class="row-label">' + esc(r.label) + '</span><span class="row-meta">' + (cat ? '<span class="cat">' + esc(cat) + '</span> · ' : '') + esc(meta.join(' · ')) + '</span></span>' +
       '<span class="row-amt' + (isEp ? ' ep' : isRev ? (pro && !r.urssaf ? ' aut' : ' in') : '') + '">' + (isRev ? '+' : MINUS) + eur(r.amount) + '<small>' + FREQ_UNIT[r.freq] + '</small></span></button>';
   };
   const sortA = arr => arr.slice().sort((a, b) => perMonth(b) - perMonth(a));
@@ -3157,13 +3163,14 @@ function renderAnnee() {
   const mini = (sw, label, v, sub) => '<div class="mini"><span><i class="sw ' + sw + '"></i>' + label + '</span><b>' + (ok ? eur(v) : '…') + '</b>' + (sub && ok ? '<small>' + esc(sub) + '</small>' : '') + '</div>';
   const epTot = yd.n ? r2(comptes(yd.counted[yd.n - 1].m).reduce((a, c) => a + c.solde, 0)) : 0;
   const epSub = Math.abs(T.ep) >= 0.5 ? (T.ep > 0 ? '+' : MINUS) + eur0(Math.abs(T.ep)) + ' cette année' : '';
-  const minis = '<div class="minis">' + (pro ? mini('s-brut', 'Revenus bruts', T.base) + mini('s-urssaf', 'URSSAF', T.urssaf) + (T.brut - T.base > 0.004 ? mini('s-autres', 'Autres revenus', r2(T.brut - T.base)) : '') + mini('s-net', 'Revenus nets', T.net) : mini('s-net', 'Revenus', T.brut)) +
+  const nMini = (pro ? (T.brut - T.base > 0.004 ? 4 : 3) : 1) + 1 + (on ? 1 : 0); // cases, pour des rangées pleines
+  const minis = '<div class="minis n' + nMini + '">' + (pro ? mini('s-brut', 'Revenus bruts', T.base) + mini('s-urssaf', 'URSSAF', T.urssaf) + (T.brut - T.base > 0.004 ? mini('s-autres', 'Autres revenus', r2(T.brut - T.base)) : '') + mini('s-net', 'Revenus nets', T.net) : mini('s-net', 'Revenus', T.brut)) +
     mini('s-dep', 'Dépenses', T.dep) + (on ? mini('s-ep', 'Épargne', epTot, epSub) : '') + '</div>';
   // L'interrupteur reste le même élément d'un rendu à l'autre (comme dans l'écran Mois) : seul son état change, ce
   // qui garde le glissement de son fond. Le reste du haut de l'écran est redessiné après lui.
   if ((YC && YC.any) || keep) {
     if (!seg) {
-      k.insertAdjacentHTML('afterbegin', '<div class="seg hero-mode" id="y-mode" role="group" aria-label="Gros chiffre : ton compte ou le reste de l\'année">' +
+      k.insertAdjacentHTML('afterbegin', '<div class="seg hero-mode" id="y-mode" role="group" aria-label="Gros chiffre : ton compte ou le reste de l\'année">' +
         '<button type="button" data-act="hero-mode" data-v="compte">Sur mon compte</button><button type="button" data-act="hero-mode" data-v="reste">Reste de l\'année</button></div>');
       seg = $('#y-mode', k);
     }
@@ -3179,20 +3186,20 @@ function renderAnnee() {
     put('<p class="eyebrow">' + (mi >= CUR ? 'Prévu sur ton compte le ' : 'Sur ton compte le ') + esc(dShort(mi + '-' + pad(dimOf(mi)))) + '</p>' +
       '<p class="big ' + (v < 0 ? 'neg' : 'pos') + '">' + eur(v) + '</p>' +
       '<p class="hero-sub"><span>' + (diff == null ? 'Calculé à partir des soldes que tu as notés.' : '<b' + (diff < 0 ? ' class="neg"' : '') + '>' + (diff > 0 ? '+' : diff < 0 ? MINUS : '') + esc(eur(Math.abs(diff))) + '</b> ' + esc(YC.start.txt)) + '</span></p>' + minis);
-    rollNumber($('#kpis .big'), 'annee', v); // même clé dans les deux vues : le montant défile de l'un à l'autre
+    fitBig($('#kpis .big'), v); rollNumber($('#kpis .big'), 'annee', v); // même clé dans les deux vues : le montant défile de l'un à l'autre
   } else {
     put('<p class="eyebrow">' + (neg ? 'Il manque sur l\'année' : 'Reste de l\'année') + '</p>' +
       '<p class="big ' + (ok ? (neg ? 'neg' : 'pos') : '') + '">' + (ok ? eur(Math.abs(T.reste)) : '…') + '</p>' +
       '<p class="hero-sub"><span>' + (!ok ? 'Chargement…' : n === 0 ? 'L\'année ' + y + ' n\'a pas encore commencé.' : 'soit <b>' + esc(eur(yd.avg)) + '</b> par mois en moyenne, sur ' + n + ' mois') + '</span></p>' + minis);
-    if (ok) rollNumber($('#kpis .big'), 'annee', Math.abs(T.reste));
+    if (ok) { fitBig($('#kpis .big'), Math.abs(T.reste)); rollNumber($('#kpis .big'), 'annee', Math.abs(T.reste)); }
   }
   const gt = $('#y-chart-type'), courbe = yCpt && GR.annee === 'courbe'; // patch 12 : barres ou courbe du compte
   gt.hidden = !yCpt; segPress('#y-chart-type', courbe ? 'courbe' : 'barres'); if (yCpt) segInit(gt);
   $('#chart-title').textContent = yCpt ? 'Sur ton compte à la fin de chaque mois' : 'Reste de chaque mois';
   if (yCpt) {
-    const f = YC ? YC.v.findIndex(x => x != null) : -1;
-    $('#y-period').textContent = !YC ? '' : 'Calculé à partir des soldes que tu as notés' + (f > 0 ? ' (rien avant ' + (/^[aeiouyàâéèêîôû]/i.test(MONTHS[f]) ? 'd\'' : '') + MONTHS[f] + ')' : '') + '. Les mois à venir sont des prévisions, en ' + (courbe ? 'pointillés.' : 'pâle.');
-    const futur = YC && YC.v.some((x, i) => x != null && ym(y, i + 1) > CUR), rouge = '<span><i class="sw" style="background:var(--neg)"></i>À découvert</span>';
+    const f = YC ? YC.v.findIndex(x => x != null) : -1, futur = YC && YC.v.some((x, i) => x != null && ym(y, i + 1) > CUR);
+    $('#y-period').textContent = !YC ? '' : 'Calculé à partir des soldes que tu as notés' + (f > 0 ? ' (rien avant ' + (/^[aeiouyàâéèêîôû]/i.test(MONTHS[f]) ? 'd\'' : '') + MONTHS[f] + ')' : '') + '.' + (futur ? ' Les mois à venir sont des prévisions (fixes seulement), en ' + (courbe ? 'pointillés.' : 'pâle.') : '');
+    const rouge = '<span><i class="sw" style="background:var(--neg)"></i>À découvert</span>';
     $('#chart-legend').innerHTML = '<span><i class="sw s-reste"></i>Sur ton compte</span>' + (courbe ? (futur ? '<span><i class="dash prevu"></i>Prévu</span>' : '') + (YC && YC.v.some(x => x < 0) ? rouge : '') : rouge);
   } else {
     $('#y-period').textContent = !ok || n === 0 ? '' : n === 12 ? 'Année ' + y + ' complète.' : 'De janvier à ' + MONTHS[n - 1] + ' ' + y + '. Les mois suivants sont des prévisions (fixes seulement), en pâle.';
@@ -3227,7 +3234,7 @@ function renderAnneeBottom(yd, ok, pro, on) {
   const cDiff = yCpt && YC && YC.start ? r2(YC.v[YC.last] - YC.start.v) : null;
   const lastFoot = yCpt ? '<td class="' + (cDiff == null ? '' : cDiff < 0 ? 'neg' : 'pos') + '">' + (cDiff == null ? '—' : (cDiff > 0 ? '+' : '') + n0(cDiff) + '<small class="ep-mv yr">évolution</small>') + '</td>'
     : '<td class="' + (T.reste < 0 ? 'neg' : 'pos') + '">' + n0(T.reste) + '</td>';
-  $('#y-table').innerHTML = ok ? '<table><caption>Montants en euros, arrondis</caption><thead><tr><th>Mois</th><th>' + (pro ? 'Nets' : 'Revenus') + '</th><th>Dépenses</th>' + (on ? '<th>Épargne<small>total</small></th>' : '') + (yCpt ? '<th>Compte<small>fin du mois</small></th>' : '<th>Reste</th>') + '</tr></thead><tbody>' + rows + '</tbody>' +
+  $('#y-table').innerHTML = ok ? '<table><caption>Montants en euros, arrondis' + (yd.n && yd.n < 12 ? '. Total sans les prévisions' + (yCpt ? ', sauf Compte' : '') + '.' : '') + '</caption><thead><tr><th>Mois</th><th>' + (pro ? 'Nets' : 'Revenus') + '</th><th>Dépenses</th>' + (on ? '<th>Épargne<small>total</small></th>' : '') + (yCpt ? '<th>Compte<small>fin du mois</small></th>' : '<th>Reste</th>') + '</tr></thead><tbody>' + rows + '</tbody>' +
     '<tfoot><tr><td>Total</td><td>' + n0(T.net) + '</td><td>' + n0(T.dep) + '</td>' + (on ? '<td>' + (T.ep < -0.5 ? MINUS : '+') + NUM0.format(Math.abs(Math.round(T.ep))) + '<small class="ep-mv yr">sur l\'année</small></td>' : '') + lastFoot + '</tr></tfoot></table>' : '<p class="empty">Chargement…</p>';
   // Où part l'argent : 6 premiers libellés + « Autres », en % du total des dépenses.
   const TOPN = 6, top = yd.top.slice(0, TOPN), rest = yd.top.slice(TOPN), tot = T.dep || 1;
@@ -3252,13 +3259,13 @@ function renderAnneeBottom(yd, ok, pro, on) {
   if (pro) {
     const meter = (label, v, lim) => {
       const p = v / lim, cls = p >= 1 ? 'over' : p >= 0.8 ? 'warn' : '';
-      return '<div class="meter ' + cls + '"><div class="meter-top"><b>' + label + '</b><span>' + eur(v) + ' / ' + eur(lim) + '</span></div><div class="bar"><i style="width:' + Math.min(100, Math.max(p * 100, v > 0 ? 1.5 : 0)).toFixed(1) + '%"></i></div></div>';
+      return '<div class="meter ' + cls + '"><div class="meter-top"><b>' + label + '</b><span>' + eurC(v) + ' / ' + eurC(lim) + '</span></div><div class="bar"><i style="width:' + Math.min(100, Math.max(p * 100, v > 0 ? 1.5 : 0)).toFixed(1) + '%"></i></div></div>';
     };
-    $('#y-meters').innerHTML = meter('Franchise de TVA', T.base, 37500) + meter('Plafond micro-entreprise', T.base, +y >= 2026 ? 83600 : 77700);
+    $('#y-meters').innerHTML = meter('Franchise de TVA', T.base, 37500) + meter('Plafond micro', T.base, +y >= 2026 ? 83600 : 77700);
     // Patch 5 (point 24) : une ligne ; le détail dans un ⓘ. Montants revérifiés le 03/11/2026 (patch 8) : TVA 37 500 / 41 250 € inchangés
     // (loi de finances 2026 : le seuil à 25 000 € des travaux immobiliers n'a pas été retenu) ; plafond micro 83 600 € pour 2026-2028.
-    $('#y-meters-note').innerHTML = 'Au-delà de 37 500 €, la TVA s\'applique l\'année suivante.' + infoBtn('tva', 'Franchise de TVA') +
-      infoBubble('tva', 'Calculé sur les revenus marqués « soumis à l\'URSSAF ». Franchise de TVA (prestations de services) : au-delà de 37 500 € sur l\'année, la TVA s\'applique au 1er janvier suivant ; au-delà de 41 250 €, dès le dépassement.');
+    $('#y-meters-note').innerHTML = 'Au-delà de 37 500 €, la TVA s\'applique l\'année suivante.' + infoBtn('tva', 'Franchise de TVA') +
+      infoBubble('tva', 'Calculé sur les revenus marqués « soumis à l\'URSSAF ». Franchise de TVA (prestations de services) : au-delà de 37 500 € sur l\'année, la TVA s\'applique au 1er janvier suivant ; au-delà de 41 250 €, dès le dépassement.');
   }
   renderRepAnnee(yd, ok); // patch 12
   armInfo();
@@ -3319,7 +3326,7 @@ function redrawTop() {
   afterPaint(() => { if (!YD || S.view !== 'annee') return; renderAnneeBottom(YD, ready(), isPro(), epOn()); fadeIn($('#y-top')); cascadeIn($$('#y-top .top-row, #y-top .ring-row'), { max: 8, dy: 8, step: 26 }); });
 }
 function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))); const n = x / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
-function axLabel(v) { const a = Math.abs(v), s = v < 0 ? MINUS : ''; return s + (a >= 1000 ? NUM.format(a / 1000) + ' k€' : NUM.format(a) + ' €'); }
+function axLabel(v) { const a = Math.abs(v), s = v < 0 ? MINUS : ''; return s + (a >= 1000 ? NUM.format(a / 1000) + ' k€' : NUM.format(a) + ' €'); }
 let chartGeo = null;
 function renderChart() {
   if (S.view !== 'annee' || !S.ready) return;
@@ -3352,7 +3359,7 @@ function renderChart() {
   yd.months.forEach((d, i) => {
     const x0 = pl + i * gw, cx = x0 + gw / 2, v = vals[i] == null ? 0 : vals[i];
     const top = Y(Math.max(0, v)), h = vals[i] == null ? 0 : Math.max(v === 0 ? 0 : 1.5, Math.abs(Y(v) - y0));
-    s += '<g class="bar-g' + (d.fut ? ' fut' : '') + '" data-act="bar" data-i="' + i + '"><title>' + esc(cap(mLabel(d.m)) + (d.fut ? ' (prévision)' : '') + (cpt ? (vals[i] == null ? ' : solde pas encore noté' : ' : sur ton compte ' + eur(v)) : ' : reste ' + eur(v))) + '</title>' +
+    s += '<g class="bar-g' + (d.fut ? ' fut' : '') + '" data-act="bar" data-i="' + i + '"><title>' + esc(cap(mLabel(d.m)) + (d.fut ? ' (prévision)' : '') + (cpt ? (vals[i] == null ? ' : solde pas encore noté' : ' : sur ton compte ' + eur(v)) : ' : reste ' + eur(v))) + '</title>' +
       '<rect class="b-hit" x="' + (x0 + 1) + '" y="' + pt + '" width="' + (gw - 2) + '" height="' + (ih + pb - 2) + '" rx="8"/>' +
       (h > 0 && !courbe ? '<rect class="' + (v < 0 ? 'b-neg' : 'b-pos') + '" x="' + (cx - bw / 2) + '" y="' + (v < 0 ? y0 : top) + '" width="' + bw + '" height="' + h + '" rx="' + Math.min(5, bw / 3) + '"/>' : '') +
       '<text class="ax' + (d.now ? ' cur' : '') + '" x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle">' + (W < 520 ? MI[i] : MS[i].replace('.', '')) + '</text></g>';
@@ -3473,7 +3480,7 @@ function renderReglages() {
     ys.add(NOW.getFullYear()); ys.add(S.year);
     const h = Array.from(ys).sort((a, b) => b - a).map(y => {
       const v = vlFor(y), txt = v ? pctf(v) : 'Non';
-      return '<div class="rate-row"><b>' + y + '</b><button type="button" class="input pick" data-act="vl-open" data-year="' + y + '" aria-haspopup="listbox" aria-expanded="false" aria-label="Versement libératoire ' + y + ' : ' + esc(txt) + '"><span>' + esc(txt) + '</span>' + ico('down') + '</button>' +
+      return '<div class="rate-row"><b>' + y + '</b><button type="button" class="input pick" data-act="vl-open" data-year="' + y + '" aria-haspopup="listbox" aria-expanded="false" aria-label="Versement libératoire ' + y + ' : ' + esc(txt) + '"><span>' + esc(txt) + '</span>' + ico('down') + '</button>' +
         '<span class="unit">' + ((S.settings.vl || {})[y] == null && v ? '<span class="hint">(repris)</span>' : '') + '</span></div>';
     }).join('');
     if (vlBox.dataset.h !== h) { vlBox.innerHTML = h; vlBox.dataset.h = h; }
@@ -3495,7 +3502,7 @@ function renderReglages() {
   $('#rappel-txt').textContent = rappelTxt(rappelDays());
   const otherPay = S.urssafPay.filter(p => (isQuarterly() ? /^\d{4}-\d{2}$/ : /^\d{4}-T[1-4]$/).test(p.id)).length, pn = $('#period-note');
   pn.hidden = !otherPay || !isPro();
-  if (otherPay) pn.textContent = plural(otherPay, 'paiement') + ' URSSAF noté' + (otherPay > 1 ? 's' : '') + ' en déclaration ' + (isQuarterly() ? 'mensuelle' : 'trimestrielle') + ' : ' + (otherPay > 1 ? 'gardés, ils reviennent' : 'gardé, il revient') + ' si tu changes à nouveau.';
+  if (otherPay) pn.textContent = plural(otherPay, 'paiement') + ' URSSAF noté' + (otherPay > 1 ? 's' : '') + ' en déclaration ' + (isQuarterly() ? 'mensuelle' : 'trimestrielle') + ' : ' + (otherPay > 1 ? 'gardés, ils reviennent' : 'gardé, il revient') + ' si tu changes à nouveau.';
   renderImpLast();
   $('#admin-card').hidden = !S.isAdmin;
   $('#req-card').hidden = !S.isAdmin;
@@ -3519,11 +3526,11 @@ function renderColors() {
     const defBy = open && cur ? takenBy(rgbHex(defaultRGB(k)), k) : '';
     return '<div class="color-row">' +
       '<button type="button" class="color-head" data-act="color-open" data-k="' + k + '" aria-expanded="' + open + '"><i class="sw s-' + k + '"></i><span>' + esc(name) + '</span><small>' + (cur ? 'Personnalisée' : 'Par défaut') + '</small>' + ico('right', 'chev') + '</button>' +
-      (open ? '<div class="palette" role="group" aria-label="Couleur : ' + esc(name) + '">' +
+      (open ? '<div class="palette" role="group" aria-label="Couleur : ' + esc(name) + '">' +
         PRESETS.map(([hex, n], i) => '<button type="button" class="dot' + (taken[i] ? ' taken' : '') + '" data-act="color-set" data-k="' + k + '" data-c="' + hex + '" style="background:' + hex + '" aria-label="' + n + (taken[i] ? ', déjà prise par ' + esc(taken[i]) : '') + '"' + (taken[i] ? ' disabled title="Déjà prise par ' + esc(taken[i]) + '"' : '') + ' aria-pressed="' + (cur === hex) + '"></button>').join('') +
         '<button type="button" class="dot other" data-act="color-other" data-k="' + k + '" data-v="' + (isHex(val) ? val : '#2453c4') + '" aria-label="Autre couleur" title="Autre couleur" aria-haspopup="dialog" aria-expanded="false"></button>' +
         (cur ? '<button type="button" class="link" data-act="color-reset" data-k="' + k + '"' + (defBy ? ' disabled title="Couleur par défaut déjà prise par ' + esc(defBy) + '" aria-label="Par défaut, déjà prise par ' + esc(defBy) + '"' : '') + '>Par défaut</button>' : '') +
-        '</div>' + (taken.some(Boolean) ? '<p class="hint color-note">Les couleurs barrées sont déjà prises par une autre ligne : chaque ligne garde sa couleur.</p>' : '') : '') +
+        '</div>' + (taken.some(Boolean) ? '<p class="hint color-note">Les couleurs barrées sont déjà prises par une autre ligne : chaque ligne garde sa couleur.</p>' : '') : '') +
       '</div>';
   }).join('');
   if (box.innerHTML !== html) box.innerHTML = html;
@@ -3565,14 +3572,14 @@ function setColor(k, v) {
   if (blocked()) { applyColors(); renderColors(); return; }
   if (!COLORS.some(([x]) => x === k) || (v !== null && !isHex(v))) return;
   const by = v ? takenBy(v, k) : takenBy(rgbHex(defaultRGB(k)), k);
-  if (by) { toast('Cette couleur est déjà prise par « ' + by + ' » : choisis-en une autre.', true); applyColors(); renderColors(); return; }
+  if (by) { toast('Cette couleur est déjà prise par « ' + by + ' » : choisis-en une autre.', true); applyColors(); renderColors(); return; }
   write(setDoc(uref('meta', 'settings'), { couleurs: { [k]: v ? v.toLowerCase() : null } }, { merge: true }));
 }
 // « Autre couleur » : sélecteur de teinte maison (patch 3). Aperçu en direct, enregistrement quand on valide.
 function pickOtherColor(btn) {
   const k = btn.dataset.k, root = document.documentElement;
   openHue({ anchor: btn, value: btn.dataset.v, label: 'Autre couleur',
-    check: hex => { const by = takenBy(hex, k); return by ? 'Trop proche de la couleur de « ' + by + ' »' : ''; },
+    check: hex => { const by = takenBy(hex, k); return by ? 'Trop proche de la couleur de « ' + by + ' »' : ''; },
     onInput: hex => root.style.setProperty('--c-' + k, hex),
     onPick: hex => setColor(k, hex),
     onCancel: () => applyColors() });
@@ -3600,7 +3607,7 @@ function renderReqBanner() {
   const b = $('#req-banner');
   if (!S.isAdmin || !S.demandes.length) { b.hidden = true; return; }
   const r = S.demandes[0], more = S.demandes.length - 1;
-  b.innerHTML = '<span>' + ico('bell') + ' <b>' + esc(r.email) + '</b> demande l\'accès' + (r.message ? ' : « ' + esc(r.message) + ' »' : '') +
+  b.innerHTML = '<span>' + ico('bell') + ' <b>' + esc(r.email) + '</b> demande l\'accès' + (r.message ? ' : « ' + esc(r.message) + ' »' : '') +
     (more ? ' <button class="link" data-act="sub-admin">et ' + plural(more, 'autre demande') + '</button>' : '') + '</span>' + reqActions(r);
   b.hidden = false;
 }
@@ -3608,12 +3615,12 @@ function renderReqList() {
   if (!S.isAdmin) return;
   $('#req-list').innerHTML = S.demandes.length ? S.demandes.map(r => '<div class="req-row"><span class="who"><b>' + esc(r.email) + '</b>' +
     (r.nom ? '<small>' + esc(r.nom) + '</small>' : '') + (r.message ? '<small>« ' + esc(r.message) + ' »</small>' : '') + (tsMs(r.at) ? '<small>le ' + esc(dateFr(tsMs(r.at))) + '</small>' : '') + '</span>' + reqActions(r) + '</div>').join('')
-    : '<p class="empty">Aucune demande en attente. Partage P-Flow : la personne pourra demander l\'accès depuis l\'appli.</p>';
+    : '<p class="empty">Aucune demande en attente. Partage P-Flow : la personne pourra demander l\'accès depuis l\'appli.</p>';
 }
 function calc() {
   if (!isPro()) return;
   const y = NOW.getFullYear(), rate = rateTot(y), vl = vlFor(y);
-  $('#c-rate').textContent = 'Avec ton taux ' + y + ' : ' + pctf(rate) + (vl ? ', impôt compris' : '');
+  $('#c-rate').textContent = 'Avec ton taux ' + y + ' : ' + pctf(rate) + (vl ? ', impôt compris' : '');
   const b = parseAmount($('#c-brut').value);
   $('#c-out1').innerHTML = b > 0 ? 'URSSAF <b>' + MINUS + eur(b * rate / 100) + '</b> · il te reste <b>' + eur(b - r2(b * rate / 100)) + '</b>' : 'Tape un montant brut pour voir ce qu\'il te reste.';
   const o = parseAmount($('#c-obj').value), th = parseAmount($('#c-th').value);
@@ -3628,8 +3635,8 @@ $('#rates').addEventListener('change', e => {
   const inp = e.target.closest('input[data-year]'); if (!inp) return;
   const v = parseAmount(inp.value), y = inp.dataset.year;
   if (blocked()) { inp.value = NUM.format(rateFor(+y)); return; }
-  if (!(v >= 0 && v < 100)) { toast('Taux invalide : écris par exemple 21,2', true); inp.value = NUM.format(rateFor(+y)); return; }
-  write(setDoc(uref('meta', 'settings'), { taux: { [y]: v } }, { merge: true }), 'Taux ' + y + ' : ' + pctf(v));
+  if (!(v >= 0 && v < 100)) { toast('Taux invalide : écris par exemple 21,2', true); inp.value = NUM.format(rateFor(+y)); return; }
+  write(setDoc(uref('meta', 'settings'), { taux: { [y]: v } }, { merge: true }), 'Taux ' + y + ' : ' + pctf(v));
 });
 $('#rates').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
 // Patch 8 : choix du versement libératoire d'une année (`vl` écrit avec merge : les autres années et réglages restent).
@@ -3638,10 +3645,10 @@ function openVl(btn) {
   openChoice({ anchor: btn, label: 'Versement libératoire ' + y, value: String(cur), options: VL_OPTS, onPick: v => {
     const n = Number(v);
     if (blocked() || !VL_OPTS.some(o => o.v === v) || n === cur && (S.settings.vl || {})[y] != null) return;
-    write(setDoc(uref('meta', 'settings'), { vl: { [y]: n } }, { merge: true }), n ? 'Impôt ' + y + ' : ' + pctf(n) : 'Sans versement libératoire en ' + y);
+    write(setDoc(uref('meta', 'settings'), { vl: { [y]: n } }, { merge: true }), n ? 'Impôt ' + y + ' : ' + pctf(n) : 'Sans versement libératoire en ' + y);
   } });
 }
-$('#rep-toggle').addEventListener('change', e => { lsSet('pf-reperes', e.target.checked ? '1' : '0'); repAsk = e.target.checked; toast(e.target.checked ? 'Repères affichés' : 'Repères masqués'); });
+$('#rep-toggle').addEventListener('change', e => { lsSet('pf-reperes', e.target.checked ? '1' : '0'); repAsk = e.target.checked; toast(e.target.checked ? 'Équilibre affiché' : 'Équilibre masqué'); });
 $('#ep-toggle').addEventListener('change', e => {
   if (blocked()) { e.target.checked = epOn(); return; }
   write(setDoc(uref('meta', 'settings'), { epargne: e.target.checked }, { merge: true }), e.target.checked ? 'Épargne activée' : 'Épargne désactivée');
@@ -3823,7 +3830,7 @@ function openSheet(o) {
   // Patch 6 : brouillon réduit en pilule (point 8) : tout ce qui était tapé revient tel quel.
   if (o.restore) {
     const d = o.restore, orig = d.F.mode === 'new' ? null : LISTS()[d.F.mode].find(x => x.id === d.F.orig.id);
-    if (d.F.mode !== 'new' && !orig) { toast('Cette opération n\'existe plus : brouillon abandonné.'); return; }
+    if (d.F.mode !== 'new' && !orig) { toast('Cette opération n\'existe plus : brouillon abandonné.'); return; }
     Object.assign(F, d.F, { orig, armed: false });
     DRAFT = null; // repris : s'il est réduit à nouveau, c'est un nouveau brouillon
     $('#f-amount').value = d.v.amount; $('#f-label').value = d.v.label; $('#f-date').value = d.v.date; $('#f-start').value = d.v.start;
@@ -4046,8 +4053,8 @@ function sheetHints() {
     const urs = F.type === 'revenu' && isPro() && $('#f-urssaf').checked;
     const changed = (a > 0 && a !== Number(o.amount)) || F.type !== o.type || urs !== !!o.urssaf;
     if (changed && st0 < F.ctx && (!o.end || o.end >= F.ctx) && nd === o.start) hints.push('Ce changement compte ' + aPartir(F.ctx) + '. Les mois d\'avant gardent ' + eur(o.amount) + ' par semaine.');
-    if (DATE_RE.test(nd) && nd !== o.start) hints.push('Départ le ' + dShort(nd) + ' : les semaines d\'avant ' + (nd > o.start ? 'ne comptent plus.' : 'comptent aussi.'));
-    if (st0 < CUR && !o.end) hints.push('Arrêter : garde le passé. Supprimer : l\'efface aussi depuis ' + mShort(st0) + '.');
+    if (DATE_RE.test(nd) && nd !== o.start) hints.push('Départ le ' + dShort(nd) + ' : les semaines d\'avant ' + (nd > o.start ? 'ne comptent plus.' : 'comptent aussi.'));
+    if (st0 < CUR && !o.end) hints.push('Arrêter : garde le passé. Supprimer : l\'efface aussi depuis ' + mShort(st0) + '.');
   } else if (isFixe() && F.orig) {
     const o = F.orig, ended = !!o.end;
     const hist = YM_RE.test(o.start || '') && o.start < CUR;
@@ -4060,7 +4067,7 @@ function sheetHints() {
       const ns = F.mode === 'edit-rec' && F.freq === 'mois' ? F.ctx : firstDue(o.start, F.freq, F.ctx);
       hints.push('Ce changement compte ' + aPartir(ns) + '. Les mois d\'avant gardent ' + eur(o.amount) + '.');
     }
-    if (ended) hints.push('Ce fixe a une date de fin : pour changer sa fréquence, touche d\'abord « Reprendre ».');
+    if (ended) hints.push('Ce fixe a une date de fin : pour changer sa fréquence, touche d\'abord « Reprendre ».');
     // Le calendrier choisit le jour ET le mois de départ : prévenir si le mois de départ change (patch 3).
     const ns = $('#f-start').value;
     // Patch 4 : trimestriel ou annuel, c'est tout le cycle qui se décale (pas seulement le premier mois).
@@ -4069,14 +4076,14 @@ function sheetHints() {
       // « Au lieu de » seulement si l'ancien fixe était déjà trimestriel ou annuel (un mensuel n'a pas de cycle).
       const was = o.freq === 'trimestre' || o.freq === 'annee' ? cyc(o.freq, o.start, false) : '';
       const now = cyc(F.freq, ns, true);
-      hints.push('Attention : ce fixe tombera désormais ' + now + (was && 'en ' + was !== now && was !== now ? ' (au lieu de ' + was + ')' : '') + ', ' + aPartir(ns) + '.' +
+      hints.push('Attention : ce fixe tombera désormais ' + now + (was && 'en ' + was !== now && was !== now ? ' (au lieu de ' + was + ')' : '') + ', ' + aPartir(ns) + '.' +
         (ns > o.start ? ' Il ne comptera plus ' + plusRange(o.start, addM(ns, -1)) + '.' : ' Il comptera aussi les mois d\'avant.'));
     } else if (YM_RE.test(ns) && YM_RE.test(o.start || '') && ns !== o.start) {
-      hints.push(ns > o.start ?'Attention : le départ passe ' + deM(o.start) + ' à ' + mLabel(ns) + '. Ce fixe ne comptera plus ' + plusRange(o.start, addM(ns, -1)) + '. Pour garder ' + (o.start === addM(ns, -1) ? 'ce mois' : 'ces mois') + ', choisis un jour en ' + mLabel(o.start) + '.'
-        : 'Le départ passe ' + deM(o.start) + ' à ' + mLabel(ns) + ' : ce fixe comptera aussi les mois d\'avant.');
+      hints.push(ns > o.start ?'Attention : le départ passe ' + deM(o.start) + ' à ' + mLabel(ns) + '. Ce fixe ne comptera plus ' + plusRange(o.start, addM(ns, -1)) + '. Pour garder ' + (o.start === addM(ns, -1) ? 'ce mois' : 'ces mois') + ', choisis un jour en ' + mLabel(o.start) + '.'
+        : 'Le départ passe ' + deM(o.start) + ' à ' + mLabel(ns) + ' : ce fixe comptera aussi les mois d\'avant.');
     }
     // Patch 5 (point 19) : une seule ligne.
-    if (hist && !ended) hints.push('Arrêter : garde le passé. Supprimer : l\'efface aussi depuis ' + mShort(o.start) + '.');
+    if (hist && !ended) hints.push('Arrêter : garde le passé. Supprimer : l\'efface aussi depuis ' + mShort(o.start) + '.');
   }
   hint.hidden = !hints.length; hint.textContent = hints.join(' ');
 }
@@ -4139,13 +4146,13 @@ function detteHints(hints) {
     if (f && f.d && st === o.start && o.start < F.ctx && f.mens !== mensAt(o, F.ctx)) hints.push('Ce changement compte ' + aPartir(F.ctx) + '. Les mois d\'avant gardent ' + eurC(mensAt(o, F.ctx)) + '.');
     // Total plus petit que ce qui est déjà payé : des mensualités passées disparaîtraient, on le dit.
     const paid = detteOk(o) ? payeAu(echeancier(o, S.dettesVers), TODAY) : 0;
-    if (f && f.d && f.d.total < paid) hints.push('Tu as déjà payé ' + eurC(paid) + ' : les mois passés changent aussi.');
+    if (f && f.d && f.d.total < paid) hints.push('Tu as déjà payé ' + eurC(paid) + ' : les mois passés changent aussi.');
     else if (st !== o.start) hints.push('Les mois passés changent aussi.');
     return;
   }
   // Déjà notée dans les fixes (même nom) : elle compterait deux fois.
   const k = fold($('#f-label').value), fx = k && S.recurring.concat(S.periodiques).find(r => r.type === 'depense' && fold(r.label) === k && (!r.end || r.end >= CUR));
-  if (fx) hints.push('« ' + fx.label + ' » est déjà dans tes fixes : arrête-le, sinon il compte deux fois.');
+  if (fx) hints.push('« ' + fx.label + ' » est déjà dans tes fixes : arrête-le, sinon il compte deux fois.');
   if (st < CUR) hints.push('Les mois passés changeront aussi. Sinon, tape ce qu\'il te reste et la prochaine mensualité.');
 }
 $('#know-seg').addEventListener('click', e => {
@@ -4171,16 +4178,16 @@ function updatePreview() {
   const say = h => { p.hidden = false; p.innerHTML = h; };
   if (F.type === 'revenu' && isPro() && $('#f-urssaf').checked) {
     const rate = rateTot(y);
-    say(a > 0 ? 'URSSAF ' + pctf(rate) + ' : <b>' + MINUS + eur(a * rate / 100) + '</b> · il te reste <b>' + eur(a - r2(a * rate / 100)) + '</b>' : 'Tape le montant brut : le net et la part URSSAF s\'affichent ici.');
+    say(a > 0 ? 'URSSAF ' + pctf(rate) + ' : <b>' + MINUS + eur(a * rate / 100) + '</b> · il te reste <b>' + eur(a - r2(a * rate / 100)) + '</b>' : 'Tape le montant brut : le net et la part URSSAF s\'affichent ici.');
   } else if (F.type === 'epargne') {
     if (F.op === 'solde') say('Le compte est fixé à ce montant au ' + esc(DATE_RE.test(date) ? dLabel(date) : '') + ' ; ce que tu mets de côté ou reprends ensuite s\'y ajoute. Le reste du mois ne change pas.');
-    else if (F.op === 'retrait') say('Repris : ce montant redonne de l\'argent au reste ' + esc(deMois(pYM(m).m - 1)) + '.');
-    else if (once) say('Mis de côté : ce montant est retiré du reste ' + esc(deMois(pYM(m).m - 1)) + '.');
+    else if (F.op === 'retrait') say('Repris : ce montant redonne de l\'argent au reste ' + esc(deMois(pYM(m).m - 1)) + '.');
+    else if (once) say('Mis de côté : ce montant est retiré du reste ' + esc(deMois(pYM(m).m - 1)) + '.');
     else if (fixeTxt(m)) say(esc(fixeTxt(m))); else p.hidden = true;
   } else if (F.freq === 'semaine' && DATE_RE.test(date)) {
     // Patch 6 : combien de fois ce mois-ci (4 ou 5), et le total.
     const n = hebDates({ type: 'depense', amount: 1, wday: wdayOf(date), start: date, end: null }, m).length;
-    say(esc(cap(WDAYS[wdayOf(date) - 1]) + ' : ' + n + ' fois en ' + MONTHS[pYM(m).m - 1]) + (a > 0 ? ', soit <b>' + esc(eur(a * n)) + '</b>' : '') + '.');
+    say(esc(cap(WDAYS[wdayOf(date) - 1]) + ' : ' + n + ' fois en ' + MONTHS[pYM(m).m - 1]) + (a > 0 ? ', soit <b>' + esc(eur(a * n)) + '</b>' : '') + '.');
   } else if (!once && F.mode === 'new' && fixeTxt(m)) {
     say(esc(fixeTxt(m)));
   } else p.hidden = true;
@@ -4230,8 +4237,8 @@ function whenUi() {
   const once = F.freq === 'once', lbl = $('#f-when-label'), txt = $('#f-when-txt');
   if (F.freq === 'semaine') {
     const d = $('#f-date').value;
-    lbl.textContent = 'Premier passage';
-    txt.textContent = DATE_RE.test(d) ? cap(WDAYS[wdayOf(d) - 1]) + ' ' + dShort(d) + ' ' + d.slice(0, 4) + ', puis chaque semaine' : 'Choisir le jour';
+    lbl.textContent = 'Chaque semaine, dès le';
+    txt.textContent = DATE_RE.test(d) ? cap(WDAYS[wdayOf(d) - 1]) + ' ' + dShort(d) + ' ' + d.slice(0, 4) : 'Choisir le jour';
   } else if (once) {
     const d = $('#f-date').value;
     lbl.textContent = 'Date';
@@ -4287,7 +4294,7 @@ form.addEventListener('submit', e => {
     if (!(parseAmount($('#f-mens').value) > 0)) return err(F.know === 'duree' ? 'Indique la durée en mois, par exemple 24.' : 'Indique la mensualité, par exemple 150.');
     if (!YM_RE.test($('#f-start').value)) return err('Choisis la première mensualité.');
     const f = detteForm();
-    if (!f || f.trop || !detteOk(f.d)) return err(f && f.trop ? 'Plus de 50 ans : vérifie le total et la mensualité.' : 'Vérifie les montants.');
+    if (!f || f.trop || !detteOk(f.d)) return err(f && f.trop ? 'Plus de 50 ans : vérifie le total et la mensualité.' : 'Vérifie les montants.');
     const o = F.mode === 'edit-dette' ? F.orig : null;
     closeSheet();
     // Document entier, reparti de celui qui a été lu (plain) : un champ ajouté par une version plus récente est gardé.
@@ -4323,9 +4330,9 @@ form.addEventListener('submit', e => {
       write(setDoc(ref, { type, label, amount, urssaf, date, month, createdAt: Date.now() }), (S.view === 'mois' && month !== S.month) ? 'Enregistré en ' + mLabel(month) : 'Enregistré');
       askPassed({ id: ref.id, kind: 'entry', type, label, amount, date, createdAt: Date.now() });
     }
-    else if (week) addHebdo({ type, label, amount, urssaf, wday: wdayOf(date), start: date, end: null, createdAt: Date.now() }, 'Fixe ajouté : chaque ' + WDAYS[wdayOf(date) - 1] + ' dès le ' + dShort(date));
+    else if (week) addHebdo({ type, label, amount, urssaf, wday: wdayOf(date), start: date, end: null, createdAt: Date.now() }, 'Fixe ajouté : chaque ' + WDAYS[wdayOf(date) - 1] + ' dès le ' + dShort(date));
     else if (f === 'mois') addFixe('recurring', { type, label, amount, urssaf, start: month, end: null, createdAt: Date.now() }, jour, 'Fixe ajouté ' + aPartir(month));
-    else addFixe('periodiques', { type, label, amount, urssaf, freq: f, start: month, end: null, createdAt: Date.now() }, jour, 'Fixe ajouté : ' + FREQ_LABEL[f] + ' ' + aPartir(month));
+    else addFixe('periodiques', { type, label, amount, urssaf, freq: f, start: month, end: null, createdAt: Date.now() }, jour, 'Fixe ajouté : ' + FREQ_LABEL[f] + ' ' + aPartir(month));
   } else if (mode === 'edit-entry') {
     // Repartir du document lu : un champ ajouté par une version plus récente n'est jamais effacé.
     write(setDoc(doc(ucol('entries'), o.id), Object.assign(plain(o), { type, label, amount, urssaf, date, month, createdAt: o.createdAt || Date.now() })), 'Modifié');
@@ -4373,11 +4380,11 @@ function openSolde() {
 }
 function soldeFormHtml() {
   const hist = S.soldes.filter(x => DATE_RE.test(x.date || '')).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
-  return '<p class="hint">Note ce que tu as sur ton compte courant : l\'appli prévoit ce qu\'il restera à la fin du mois, avec tes fixes, tes opérations et l\'URSSAF à son échéance.</p>' +
+  return '<p class="hint">Note ce que tu as sur ton compte courant : l\'appli prévoit ce qu\'il restera à la fin du mois, avec tes fixes, tes opérations et l\'URSSAF à son échéance.</p>' +
     '<div class="field"><span class="field-label">Montant sur ton compte</span>' +
     '<div class="sd-row"><div class="seg sd-sign" role="group" aria-label="Signe"><button type="button" data-act="sd-sign" data-n="0" aria-pressed="' + !SD.neg + '">+</button><button type="button" data-act="sd-sign" data-n="1" aria-pressed="' + SD.neg + '">−</button></div>' +
     '<div class="amount-wrap small"><input id="sd-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Montant sur ton compte, en euros"><span>€</span></div></div>' +
-    '<p class="hint">« − » si ton compte est à découvert.</p></div>' +
+    '<p class="hint">« − » si ton compte est à découvert.</p></div>' +
     '<div class="field"><span class="field-label">Le</span><button type="button" class="input pick" data-act="sd-date" aria-haspopup="dialog" aria-expanded="false"><span id="sd-date-txt">' + esc((SD.date === TODAY ? 'Aujourd\'hui, ' : '') + dShort(SD.date) + ' ' + SD.date.slice(0, 4)) + '</span>' + ico('mois') + '</button></div>' +
     '<p class="error" id="sd-error" role="alert"></p>' +
     '<div><button type="button" class="btn primary block" data-act="sd-save">Enregistrer</button></div>' +
@@ -4413,7 +4420,7 @@ const opTxt = e => esc(e.label) + ' · ' + esc(dShort(e.date)) + ' · ' + (e.op 
 const hideToast = () => { const t = $('#toast'); if (!toastUndoFn && !t.hidden) { clearTimeout(toastT); hideToastSoft(); } };
 function askPending(list, d) {
   hideToast();
-  openPanel('Déjà passées sur ton compte ?', '<p class="hint">Ces opérations n\'étaient pas encore passées sur ton compte. Le sont-elles au ' + esc(dShort(d)) + ' ?</p>' +
+  openPanel('Déjà passées sur ton compte ?', '<p class="hint">Ces opérations n\'étaient pas encore passées sur ton compte. Le sont-elles au ' + esc(dShort(d)) + ' ?</p>' +
     '<div class="pt-list">' + list.map(e => '<div class="pt-row" data-id="' + esc(e.id) + '"><span>' + opTxt(e) + '</span><span class="btn-row"><button type="button" class="btn ghost sm" data-act="pt" data-v="1" data-id="' + esc(e.id) + '">Oui</button><button type="button" class="btn ghost sm" data-act="pt" data-v="0" data-id="' + esc(e.id) + '">Pas encore</button></span></div>').join('') + '</div>');
 }
 // Question après l'ajout (ou le déplacement) d'une opération datée avant ou le jour du dernier solde.
@@ -4421,10 +4428,10 @@ function askPassed(op) {
   const L = lastSolde();
   // Appelée juste après l'ajout ou le déplacement : tout solde déjà noté est antérieur à ce geste.
   if (!L || !op || !op.id || !DATE_RE.test(op.date || '') || op.date > L.date) return;
-  setTimeout(() => (hideToast(), openPanel('Déjà passée sur ton compte ?',
-    '<p>' + opTxt(op) + '</p><p class="hint">Tu as noté ton solde le ' + esc(dShort(L.date)) + '. Cette opération était-elle déjà passée sur ton compte à ce moment-là ?</p>' +
+  setTimeout(() => (hideToast(), openPanel('Déjà passée sur ton compte ?',
+    '<p>' + opTxt(op) + '</p><p class="hint">Tu as noté ton solde le ' + esc(dShort(L.date)) + '. Cette opération était-elle déjà passée sur ton compte à ce moment-là ?</p>' +
     '<div class="btn-row"><button type="button" class="btn primary" data-act="pt" data-v="1" data-id="' + esc(op.id) + '" data-close="1">Oui, déjà passée</button><button type="button" class="btn ghost" data-act="pt" data-v="0" data-id="' + esc(op.id) + '" data-close="1">Non, pas encore</button></div>' +
-    '<p class="hint">« Pas encore » : elle sera retirée de ce qui est prévu sur ton compte.</p>')), 420);
+    '<p class="hint">« Pas encore » : elle sera retirée de ce qui est prévu sur ton compte.</p>')), 420);
 }
 function setPointage(id, passee) {
   if (blocked()) return;
@@ -4485,12 +4492,12 @@ function saveFixe(o, src, f, vals, cm, jour) {
   b.set(nref, nd);
   b.set(oldRef, Object.assign(plain(o), { end: past ? addM(cm, -1) : addM(o.start, -1) }));
   setJour(b, nref.id);
-  write(b.commit(), 'Modifié : ' + FREQ_LABEL[f] + ' ' + aPartir(ns));
+  write(b.commit(), 'Modifié : ' + FREQ_LABEL[f] + ' ' + aPartir(ns));
 }
 $('#f-delete').addEventListener('click', () => {
   if (blocked()) { closeSheet(); return; }
   const b = $('#f-delete');
-  if (!F.armed) { F.armed = true; b.classList.add('armed'); b.textContent = isFixe() || F.mode === 'edit-dette' ? 'Confirmer : retirer de tous les mois' : 'Confirmer la suppression'; return; }
+  if (!F.armed) { F.armed = true; b.classList.add('armed'); b.textContent = isFixe() || F.mode === 'edit-dette' ? 'Confirmer : retirer de tous les mois' : 'Confirmer la suppression'; return; }
   const o = F.orig, mode = F.mode, col = COL[mode]; closeSheet();
   if (mode === 'edit-dette') { // patch 10 : la dette et ses remboursements en plus, ensemble ; « Annuler » remet tout
     const vs = S.dettesVers.filter(v => v.dette === o.id), all = [['dettes', o]].concat(vs.map(v => ['dettes-versements', v])), jobs = fn => { const b = writeBatch(db); all.slice(0, 500).forEach(([c, x]) => fn(b, doc(ucol(c), x.id), x)); return b.commit(); };
@@ -4807,13 +4814,13 @@ document.addEventListener('click', e => {
   else if (a === 'sd-save') { if (soldeAsk) lsSet('pf-solde-plus-tard', TODAY + '|fin'); saveSolde(); }
   else if (a === 'sd-later') closePanel(); // reposée demain (une seule fois), voir maybeSoldeAsk
   else if (a === 'rappel-open') {
-    openDays({ anchor: t, value: rappelDays(), label: 'Jours du rappel', note: '29, 30, 31 : le dernier jour des mois plus courts.', onPick: v => {
+    openDays({ anchor: t, value: rappelDays(), label: 'Jours du rappel', note: '29, 30, 31 : le dernier jour des mois plus courts.', onPick: v => {
       if (blocked() || JSON.stringify(v) === JSON.stringify(rappelDays())) return;
-      write(setDoc(uref('meta', 'settings'), { rappelSolde: v }, { merge: true }), v.length ? 'Rappel : ' + rappelTxt(v).toLowerCase() : 'Rappel du solde désactivé');
+      write(setDoc(uref('meta', 'settings'), { rappelSolde: v }, { merge: true }), v.length ? 'Rappel : ' + rappelTxt(v).toLowerCase() : 'Rappel du solde désactivé');
     } });
   }
   else if (a === 'tuto-start') tutoStart();
-  else if (a === 'tuto-later') { closePanel(); toast('Didacticiel : Réglages → Mon compte'); }
+  else if (a === 'tuto-later') { closePanel(); toast('Didacticiel : Réglages → Mon compte'); }
   else if (a === 'tuto-hide') { lsSet('pf-tuto', 'vu'); TUTO.banner = false; renderTutoBanner(); }
   else if (a === 'bk-remind-later') { bkRemindSet(30); renderBkRemind(); }
   else if (a === 'bk-remind-go') { bkRemindSet(30); renderBkRemind(); if (S.view !== 'reglages') setView('reglages'); setSub('donnees', 1); }
@@ -4828,7 +4835,7 @@ document.addEventListener('click', e => {
   else if (a === 'imp-urs') { const l = IMP.plan && IMP.plan.lines[+t.dataset.i]; if (l) { l.urs = !l.urs; t.setAttribute('aria-pressed', String(l.urs)); } }
   else if (a === 'imp-go') impGo();
   else if (a === 'imp-undo') {
-    if (!t.classList.contains('armed')) { t.classList.add('armed'); t.textContent = 'Confirmer : retirer tout ce qui a été importé'; return; }
+    if (!t.classList.contains('armed')) { t.classList.add('armed'); t.textContent = 'Confirmer : retirer tout ce qui a été importé'; return; }
     impUndo(false);
   }
   // Patch 4 : URSSAF payée, objectif de fin de mois, épargne possible.
@@ -4873,7 +4880,7 @@ document.addEventListener('click', e => {
   else if (a === 'ep-offer') {
     if (blocked()) return;
     const yes = t.dataset.v === '1';
-    write(setDoc(uref('meta', 'settings'), { epargne: yes }, { merge: true }), yes ? 'Épargne activée : ajoute-la avec le bouton Épargne' : 'C\'est noté. Tu pourras l\'activer dans Réglages → Mon compte.');
+    write(setDoc(uref('meta', 'settings'), { epargne: yes }, { merge: true }), yes ? 'Épargne activée : ajoute-la avec le bouton Épargne' : 'C\'est noté. Tu pourras l\'activer dans Réglages → Mon compte.');
   } else if (a === 'compte-open') openCompte(t.dataset.k, S.view === 'mois' ? S.month : CUR);
   else if (a === 'bar') showBubble(+t.dataset.i);
   else if (a === 'top-open') openTop(t.dataset.k);
@@ -4899,7 +4906,7 @@ document.addEventListener('click', e => {
   else if (a === 'bg-save') saveBudget();
   else if (a === 'bg-del') delBudget(t);
   else if (a === 'bt-open') openBut(t.dataset.k);
-  else if (a === 'bt-date') openCalendar({ anchor: t, mode: 'month', label: 'But : pour quand ?', min: CUR + '-01', value: BT.date || addM(CUR, 6), onPick: v => { BT.date = v; butInfo(); } });
+  else if (a === 'bt-date') openCalendar({ anchor: t, mode: 'month', label: 'But : pour quand ?', min: CUR + '-01', value: BT.date || addM(CUR, 6), onPick: v => { BT.date = v; butInfo(); } });
   else if (a === 'bt-nodate') { BT.date = null; butInfo(); }
   else if (a === 'bt-save') saveBut();
   else if (a === 'bt-del') delBut(t);
@@ -4920,7 +4927,7 @@ document.addEventListener('click', e => {
     const ac = t.dataset.a;
     if (!isAccent(ac) || ac === S.settings.accent || blocked()) return;
     setAccent(ac); // tout de suite, sans attendre l'enregistrement
-    write(setDoc(uref('meta', 'settings'), { accent: ac }, { merge: true }), 'Couleur d\'accentuation : ' + (ACCENTS.find(([k]) => k === ac) || [])[1]);
+    write(setDoc(uref('meta', 'settings'), { accent: ac }, { merge: true }), 'Couleur d\'accentuation : ' + (ACCENTS.find(([k]) => k === ac) || [])[1]);
   }
   else if (a === 'texte') setAppearance('texte', t.dataset.t);
   else if (a === 'news') showNews();
@@ -4949,7 +4956,7 @@ document.addEventListener('click', e => {
     const f = t.dataset.f;
     if (BK_FREQ[f] && f !== bkCfg().frequence && !blocked()) write(setDoc(uref('meta', 'settings'), { sauvegarde: { frequence: f } }, { merge: true }));
   } else if (a === 'drive-stop') {
-    if (!t.classList.contains('armed')) { t.classList.add('armed'); t.textContent = 'Confirmer : arrêter les copies sur Drive'; return; }
+    if (!t.classList.contains('armed')) { t.classList.add('armed'); t.textContent = 'Confirmer : arrêter les copies sur Drive'; return; }
     if (!blocked()) write(setDoc(uref('meta', 'settings'), { sauvegarde: { drive: false } }, { merge: true }), 'Copies sur Google Drive arrêtées (les anciennes restent sur ton Drive)');
     BK.due = false; BK.list = null;
   } else if (a === 'restore-go') { if (BK.plan) applyRestore(BK.plan); }
@@ -4972,7 +4979,7 @@ document.addEventListener('click', e => {
     if (pro === isPro() || blocked()) return;
     const patch = { pro };
     if (pro && !Object.keys(S.settings.taux).length) patch.taux = { [String(NOW.getFullYear())]: 21.2 };
-    write(setDoc(uref('meta', 'settings'), patch, { merge: true }), pro ? 'Profil auto-entrepreneur : vérifie ton taux URSSAF' : 'Profil particulier');
+    write(setDoc(uref('meta', 'settings'), patch, { merge: true }), pro ? 'Profil auto-entrepreneur : vérifie ton taux URSSAF' : 'Profil particulier');
   } else if (a === 'allow-del') {
     const em = t.dataset.email;
     if (!armedAllow.has(em)) { armedAllow.add(em); t.textContent = 'Confirmer'; t.classList.add('armed'); return; }
@@ -5078,7 +5085,7 @@ async function checkUpdate(manual) {
     } else { UPD.info = null; UPD.state = 'none'; }
   } catch (e) {
     UPD.state = manual ? 'error' : UPD.info ? 'available' : 'idle';
-    UPD.msg = 'Impossible de vérifier : vérifie ta connexion internet.';
+    UPD.msg = 'Impossible de vérifier : vérifie ta connexion internet.';
   }
   renderUpdate();
 }
@@ -5274,7 +5281,7 @@ function parseBackup(text) {
   let o = null;
   try { o = JSON.parse(text); } catch (e) { /* pas du JSON */ }
   if (!o || o.app !== 'P-Flow' || !Array.isArray(o.entries) || !Array.isArray(o.recurring)) throw new Error('Ce fichier n\'est pas une sauvegarde P-Flow.');
-  if ((Number(o.dataVersion) || 1) > DATA_VERSION) throw new Error('Cette sauvegarde vient d\'une version plus récente de P-Flow : mets l\'appli à jour pour la restaurer.');
+  if ((Number(o.dataVersion) || 1) > DATA_VERSION) throw new Error('Cette sauvegarde vient d\'une version plus récente de P-Flow : mets l\'appli à jour pour la restaurer.');
   const r = { when: o.exportedAt, invalid: 0 };
   for (const c of BK_COLS) {
     const arr = Array.isArray(o[c]) ? o[c] : [];
@@ -5342,11 +5349,11 @@ async function exportBackup() {
   try {
     const text = JSON.stringify(await buildBackup(), null, 1), name = bkName();
     if (await saveBackupFile(text, name)) {
-      setBk('Sauvegarde prête : ' + name, false, true);
+      setBk('Sauvegarde prête : ' + name, false, true);
       bkRemindSet(60); renderBkRemind();
       return;
     }
-    setBk('Sauvegarde enregistrée : ' + name);
+    setBk('Sauvegarde enregistrée : ' + name);
     bkRemindSet(60); renderBkRemind();
   } catch (e) {
     setBk(e && e.code === 'CANCELED' ? '' : (e && e.message === OFFLINE_MSG ? OFFLINE_MSG : 'La sauvegarde n\'a pas pu être enregistrée.'), !(e && e.code === 'CANCELED'));
@@ -5378,7 +5385,7 @@ async function driveBackup(interactive, auto) {
     const f = await Drive.upload(bkName(), JSON.stringify(await buildBackup()));
     write(setDoc(uref('meta', 'settings'), { sauvegarde: { drive: true, frequence: bkCfg().frequence, derniere: Date.now() } }, { merge: true }));
     BK.due = false; BK.list = null;
-    setBk('Sauvegarde faite sur Google Drive' + (f && f.name ? ' : ' + f.name : '') + '.');
+    setBk('Sauvegarde faite sur Google Drive' + (f && f.name ? ' : ' + f.name : '') + '.');
     if (auto) toast('Sauvegarde automatique faite sur Google Drive');
     return true;
   } catch (e) {
@@ -5427,7 +5434,7 @@ function renderBackup() {
   if (!isNative) Drive.prepareWeb(S.user && S.user.email).catch(() => {});
   let h;
   if (!c.drive) {
-    h = '<p class="hint">Copie automatique de tes données dans ton Google Drive, dans un dossier « P-Flow Sauvegardes ». P-Flow ne voit que les fichiers qu\'il crée, rien d\'autre de ton Drive.</p>' +
+    h = '<p class="hint">Copie automatique de tes données dans ton Google Drive, dans un dossier « P-Flow Sauvegardes ». P-Flow ne voit que les fichiers qu\'il crée, rien d\'autre de ton Drive.</p>' +
       '<div><button class="btn ghost" data-act="drive-connect"' + (BK.busy ? ' disabled' : '') + '>Connecter Google Drive</button></div>';
   } else {
     h = '<div class="meta-line"><span>Dernière copie sur Drive</span><b>' + (c.derniere ? esc(fmtWhen(c.derniere)) : 'pas encore') + '</b></div>' +
@@ -5452,7 +5459,7 @@ function renderBackup() {
     const n = Object.fromEntries(BK_COLS.map(c => [c, plan.add[c].length])), total = Object.values(n).reduce((a, b) => a + b, 0);
     p.innerHTML = '<p><b>Sauvegarde du ' + esc(fmtWhen(plan.when)) + '</b> (' + esc(plan.source) + ')</p>' +
       '<p class="hint">Elle contient ' + countTxt(plan.total) + '.' + (plan.invalid ? ' ' + plural(plan.invalid, 'ligne illisible') + ' ignorée' + (plan.invalid > 1 ? 's' : '') + '.' : '') + '</p>' +
-      (total ? '<p>À remettre dans ton compte : <b>' + countTxt(n) + '</b> qui manquent. Ce qui est déjà dans ton compte ne change pas, et rien n\'est supprimé.</p>' +
+      (total ? '<p>À remettre dans ton compte : <b>' + countTxt(n) + '</b> qui manquent. Ce qui est déjà dans ton compte ne change pas, et rien n\'est supprimé.</p>' +
         '<div class="btn-row"><button class="btn primary" data-act="restore-go">Remettre ce qui manque</button><button class="btn ghost" data-act="restore-cancel">Annuler</button></div>'
         : '<p>Ton compte contient déjà tout ce qu\'il y a dans cette sauvegarde.</p><div><button class="btn ghost" data-act="restore-cancel">Fermer</button></div>');
   }
@@ -5481,7 +5488,7 @@ function maybeSoldeAsk() {
   if (catchup && !(d === yest && !fin && !S.soldes.some(x => x.date === yest))) return;
   lsSet('pf-solde-plus-tard', TODAY + (catchup ? '|fin' : ''));
   soldeAsk = true; SD.neg = false; SD.date = TODAY;
-  openPanel('Ton solde ?', '<div class="sd-row"><div class="seg sd-sign" role="group" aria-label="Signe"><button type="button" data-act="sd-sign" data-n="0" aria-pressed="true">+</button><button type="button" data-act="sd-sign" data-n="1" aria-pressed="false">−</button></div>' +
+  openPanel('Ton solde ?', '<div class="sd-row"><div class="seg sd-sign" role="group" aria-label="Signe"><button type="button" data-act="sd-sign" data-n="0" aria-pressed="true">+</button><button type="button" data-act="sd-sign" data-n="1" aria-pressed="false">−</button></div>' +
     '<div class="amount-wrap small"><input id="sd-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Ton solde, en euros"><span>€</span></div></div>' +
     '<p class="error" id="sd-error" role="alert"></p>' +
     '<div class="btn-row"><button type="button" class="btn ghost" data-act="sd-later">Plus tard</button><button type="button" class="btn primary" data-act="sd-save">Valider</button></div>');
@@ -5491,7 +5498,7 @@ function maybeSoldeAsk() {
 /* ---------- hors ligne (patch 6, point 4) ---------- */
 // Déjà gardé sur l'appareil et envoyé au retour du réseau (cache Firestore) : un bandeau le dit, puis « Envoyé ».
 // Ce qui a besoin d'internet (Google Drive, copie, mises à jour, import) le dit au lieu d'échouer.
-function needNet() { if (navigator.onLine) return false; toast('Pas de réseau : réessaie une fois connecté.', true); return true; }
+function needNet() { if (navigator.onLine) return false; toast('Pas de réseau : réessaie une fois connecté.', true); return true; }
 
 /* ---------- didacticiel (patch 6, point 9) ---------- */
 // Visite sur la vraie appli : l'élément expliqué reste visible dans un « trou » du voile, une bulle en verre (même
@@ -5503,15 +5510,15 @@ const firstVis = sels => { for (const q of sels) { const el = $$(q).find(visEl);
 function tutoSteps() {
   const st = [
     { el: ['#v-mois .hero'], t: $('#hero-mode').hidden ? 'Ici, ce qu\'il te reste ce mois-ci.' : 'Ici, ce qu\'il te reste ce mois-ci. L\'interrupteur montre ton compte en banque ou le reste du mois.' },
-    { el: ['.side-add', '.tabbar .fab'], t: 'Le + : note une dépense ou un revenu. Glisse la fenêtre vers le bas pour voir un autre écran : elle t\'attend en brouillon.' },
+    { el: ['.side-add', '.tabbar .fab'], t: 'Le + : note une dépense ou un revenu. Glisse la fenêtre vers le bas pour voir un autre écran : elle t\'attend en brouillon.' },
     { el: ['#ctx .pill'], t: 'Change de mois avec les flèches. Touche le nom du mois pour le calendrier.' },
     // Retour sur l'APK 90 : étapes dans l'ordre de la page (URSSAF, puis le calcul), la visite ne fait que descendre.
     isPro() ? { el: ['#urssaf-block'], t: 'Ton URSSAF du mois. Note-la payée ici.' } : null,
     { el: ['#legend .cinfo'], t: 'Touche un ⓘ pour savoir d\'où vient un montant.' },
     { el: ['#lists'], t: 'Tes opérations, avec leur catégorie. Touche-en une pour la modifier.' },
-    { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes : ce qui revient chaque semaine, mois ou année.' },
-    { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], t: 'Année : ton bilan, et où part ton argent.' },
-    { el: ['.nav [data-view="reglages"]', '.tabbar [data-view="reglages"]'], t: 'Réglages : couleurs, rappel du solde, sauvegarde, import et partage.' },
+    { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes : ce qui revient chaque semaine, mois ou année.' },
+    { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], t: 'Année : ton bilan, et où part ton argent.' },
+    { el: ['.nav [data-view="reglages"]', '.tabbar [data-view="reglages"]'], t: 'Réglages : couleurs, rappel du solde, sauvegarde, import et partage.' },
   ];
   return st.filter(x => x && firstVis(x.el));
 }
@@ -5657,7 +5664,7 @@ function renderBkRemind() {
 function tutoOffer() {
   if (!S.ready || lsGet('pf-tuto') !== null || layerOpen(bg) || layerOpen(pbg)) return;
   lsSet('pf-tuto', 'propose');
-  openPanel('Bienvenue sur P-Flow', '<p>On fait le tour en 1 minute ?</p><div class="btn-row"><button type="button" class="btn ghost" data-act="tuto-later">Plus tard</button><button type="button" class="btn primary" data-act="tuto-start">Oui</button></div>');
+  openPanel('Bienvenue sur P-Flow', '<p>On fait le tour en 1 minute ?</p><div class="btn-row"><button type="button" class="btn ghost" data-act="tuto-later">Plus tard</button><button type="button" class="btn primary" data-act="tuto-start">Oui</button></div>');
 }
 
 /* ---------- import d'un tableau ou d'un relevé de banque (patch 6, points 1 et 1 bis) ---------- */
@@ -5700,7 +5707,7 @@ async function impLoadHave() {
   IMP.have = { ids: new Set(list.map(x => x.id)), list };
 }
 function impOpen() {
-  if (!IMP.ops.length) { toast('Aucune opération trouvée dans ce fichier' + (IMP.g ? ' : vérifie les colonnes.' : '.'), true); if (!IMP.g) return; }
+  if (!IMP.ops.length) { toast('Aucune opération trouvée dans ce fichier' + (IMP.g ? ' : vérifie les colonnes.' : '.'), true); if (!IMP.g) return; }
   if (IMP.kind === 'bank') IMP.plan = impBankPlan();
   openPanel(IMP.kind === 'bank' ? 'Importer un relevé' : 'Importer un tableau', IMP.kind === 'bank' ? impBankHtml() : impTableHtml());
 }
@@ -5714,7 +5721,7 @@ function impRedraw() {
 function impColName(i) {
   const g = IMP.g; if (i < 0) return 'Aucune';
   const r = IMP.rows.slice(g.head + 1).find(x => x[i] !== '' && x[i] != null), v = r ? String(r[i]).slice(0, 22) : '';
-  return g.names[i] + (v ? ' · « ' + v + ' »' : '');
+  return g.names[i] + (v ? ' · « ' + v + ' »' : '');
 }
 function impColsHtml() {
   if (!IMP.g) return '';
@@ -5726,7 +5733,7 @@ function impColsHtml() {
 function impColPick(t) {
   const k = t.dataset.k, M = IMP.g.map;
   const opts = IMP.g.names.map((n, i) => ({ v: String(i), label: impColName(i) }));
-  if (k === 'amount') opts.push({ v: 'dc', label: 'Deux colonnes : débit et crédit' });
+  if (k === 'amount') opts.push({ v: 'dc', label: 'Deux colonnes : débit et crédit' });
   if (k === 'debit' || k === 'credit') opts.unshift({ v: '-1', label: 'Aucune' }), opts.push({ v: 'amt', label: 'Une seule colonne Montant' });
   openChoice({ anchor: t, label: t.closest('.imp-col').querySelector('.field-label').textContent, value: String(M[k]), options: opts, width: 300, onPick: async v => {
     if (v === 'dc') { M.amount = -1; IMP.g.dc = true; }
@@ -5816,17 +5823,17 @@ function impRestHtml() {
 }
 function impBankHtml() {
   const P = IMP.plan, L = P.lines;
-  if (!L.length) return '<p class="hint">' + esc(IMP.name) + '</p>' + impColsHtml() + '<p class="notice">Aucune opération lue : vérifie les colonnes.</p>';
+  if (!L.length) return '<p class="hint">' + esc(IMP.name) + '</p>' + impColsHtml() + '<p class="notice">Aucune opération lue : vérifie les colonnes.</p>';
   const d0 = L.reduce((a, l) => (l.date < a ? l.date : a), L[0].date), d1 = P.dmax;
   const known = L.filter(l => l.st === 'known').length, urs = L.filter(l => l.st === 'urs'), eps = L.filter(l => l.st === 'ep');
   const sw = (attr, on, title, sub) => '<label class="check"><span>' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><input type="checkbox" ' + attr + (on ? ' checked' : '') + '></label>';
   let h = '<p class="hint">' + esc(IMP.name) + ' · du ' + esc(dShort(d0)) + ' au ' + esc(dShort(d1) + ' ' + d1.slice(0, 4)) + ' · ' + plural(L.length, 'ligne') + '</p>' + impColsHtml();
   if (P.solde) h += '<h3>Solde du compte</h3>' + sw('data-imp="solde"', P.solde.on, eur(P.solde.montant) + ' le ' + dShort(P.solde.date), 'Ce qui est prévu sur ton compte repart de là.');
-  else if (P.askSolde) h += '<h3>Solde du compte</h3><div class="field"><span class="field-label">Ton solde le ' + esc(dShort(d1)) + ' (facultatif)</span><div class="amount-wrap small"><input id="imp-solde" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Solde en euros"><span>€</span></div><p class="hint">« − » devant si tu es à découvert.</p></div>';
-  if (known) h += '<p class="notice">' + plural(known, 'ligne') + ' déjà dans P-Flow : rien à ajouter.</p>';
-  if (urs.length) h += '<h3>URSSAF payée</h3>' + urs.map(l => sw('data-imp="l" data-i="' + l.i + '"', l.on, 'URSSAF ' + perTxt(l.pid) + ' : ' + eur(Math.abs(l.amount)), 'payée le ' + dShort(l.date))).join('');
-  if (eps.length) h += '<h3>Épargne</h3>' + eps.map(l => sw('data-imp="l" data-i="' + l.i + '"', l.on, l.acc + ' : ' + (l.amount < 0 ? 'mis de côté ' : 'repris ') + eur(Math.abs(l.amount)), dShort(l.date))).join('');
-  if (P.fixes.length) h += '<h3>Fixes repérés</h3>' + P.fixes.map((f, k) => sw('data-imp="fix" data-k="' + k + '"', f.on, f.label + ' : ' + (f.type === 'revenu' ? '+' : MINUS) + eur(f.amount), 'le ' + (f.day === 1 ? '1er' : f.day) + ' de chaque mois, depuis ' + mShort(f.start))).join('');
+  else if (P.askSolde) h += '<h3>Solde du compte</h3><div class="field"><span class="field-label">Ton solde le ' + esc(dShort(d1)) + ' (facultatif)</span><div class="amount-wrap small"><input id="imp-solde" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Solde en euros"><span>€</span></div><p class="hint">« − » devant si tu es à découvert.</p></div>';
+  if (known) h += '<p class="notice">' + plural(known, 'ligne') + ' déjà dans P-Flow : rien à ajouter.</p>';
+  if (urs.length) h += '<h3>URSSAF payée</h3>' + urs.map(l => sw('data-imp="l" data-i="' + l.i + '"', l.on, 'URSSAF ' + perTxt(l.pid) + ' : ' + eur(Math.abs(l.amount)), 'payée le ' + dShort(l.date))).join('');
+  if (eps.length) h += '<h3>Épargne</h3>' + eps.map(l => sw('data-imp="l" data-i="' + l.i + '"', l.on, l.acc + ' : ' + (l.amount < 0 ? 'mis de côté ' : 'repris ') + eur(Math.abs(l.amount)), dShort(l.date))).join('');
+  if (P.fixes.length) h += '<h3>Fixes repérés</h3>' + P.fixes.map((f, k) => sw('data-imp="fix" data-k="' + k + '"', f.on, f.label + ' : ' + (f.type === 'revenu' ? '+' : MINUS) + eur(f.amount), 'le ' + (f.day === 1 ? '1er' : f.day) + ' de chaque mois, depuis ' + mShort(f.start))).join('');
   h += '<div id="imp-rest">' + impRestHtml() + '</div>';
   return h + '<div><button type="button" class="btn primary block" data-act="imp-go">Ajouter</button></div>';
 }
@@ -5878,7 +5885,7 @@ async function impGo() {
     if (P.solde && P.solde.on) { list.push(['soldes', null, { montant: P.solde.montant, date: P.solde.date, createdAt: now + n++ }]); sd = P.solde.date; }
     else if (P.askSolde && $('#imp-solde') && $('#imp-solde').value.trim()) {
       const a = IMP.I.parseNum($('#imp-solde').value);
-      if (a == null) { toast('Solde : indique un montant, par exemple 1 250,40.', true); return; }
+      if (a == null) { toast('Solde : indique un montant, par exemple 1 250,40.', true); return; }
       list.push(['soldes', null, { montant: a, date: P.dmax, createdAt: now + n++ }]); sd = P.dmax;
     }
     // Opération retrouvée dans le relevé mais notée « pas encore passée » : elle est dans le nouveau solde,
@@ -5917,7 +5924,7 @@ function renderImpLast() {
   const box = $('#imp-last'); if (!box) return;
   const o = impLast();
   box.hidden = !o;
-  if (o) { const d = new Date(o.at); box.innerHTML = '<p class="hint">Dernier import le ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' : ' + plural(o.refs.length, 'élément') + '.</p><div><button type="button" class="btn ghost danger" data-act="imp-undo">Annuler le dernier import</button></div>'; }
+  if (o) { const d = new Date(o.at); box.innerHTML = '<p class="hint">Dernier import le ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' : ' + plural(o.refs.length, 'élément') + '.</p><div><button type="button" class="btn ghost danger" data-act="imp-undo">Annuler le dernier import</button></div>'; }
 }
 $('#imp-table').addEventListener('change', e => impFile(e.target, 'table'));
 $('#imp-bank').addEventListener('change', e => impFile(e.target, 'bank'));
@@ -5944,7 +5951,7 @@ function renderEr() {
   $$('#er-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === ER.mode)));
   const v = erVal(ER.mode);
   $('#er-txt').textContent = cap(erLabel(ER.mode, v).replace(/^le /, ''));
-  $('#er-pick').setAttribute('aria-label', 'Période à effacer : ' + erLabel(ER.mode, v));
+  $('#er-pick').setAttribute('aria-label', 'Période à effacer : ' + erLabel(ER.mode, v));
 }
 function erPick(btn) {
   const v = erVal(ER.mode), done = x => { ER[ER.mode] = x; renderEr(); };
@@ -5991,11 +5998,11 @@ function erTxt(del, tout) {
 }
 function erHtml(p) {
   const tout = p.kind === 'tout', empty = !p.del.length && !(tout && p.settings), drive = bkCfg().drive;
-  if (empty) return '<p>Rien à effacer ici.</p>' + (tout ? '' : '<p class="hint">Les fixes restent : arrête-les dans Fixes.</p>');
-  return '<p>Seront effacés : <b>' + esc(erTxt(p.del, tout)) + '</b>.</p>' +
-    (p.rep && p.rep.length ? '<p class="hint">' + (p.rep.length > 1 ? 'Dettes plus soldées' : 'Dette plus soldée') + ' : <b>' + esc(joinFr(p.rep)) + '</b>. Les mensualités reprendront.</p>' : '') +
-    (tout ? '<p class="hint">Tu restes connecté et tu repars du premier démarrage.</p>' : '<p class="hint">Les fixes restent : arrête-les dans Fixes.</p>') +
-    '<p class="hint">Copie de tout ton compte avant (' + (drive ? 'Google Drive' : 'fichier') + ')' + (tout ? ' : pour revenir en arrière, « Remettre une copie ».' : '.') + '</p>' +
+  if (empty) return '<p>Rien à effacer ici.</p>' + (tout ? '' : '<p class="hint">Les fixes restent : arrête-les dans Fixes.</p>');
+  return '<p>Seront effacés : <b>' + esc(erTxt(p.del, tout)) + '</b>.</p>' +
+    (p.rep && p.rep.length ? '<p class="hint">' + (p.rep.length > 1 ? 'Dettes plus soldées' : 'Dette plus soldée') + ' : <b>' + esc(joinFr(p.rep)) + '</b>. Les mensualités reprendront.</p>' : '') +
+    (tout ? '<p class="hint">Tu restes connecté et tu repars du premier démarrage.</p>' : '<p class="hint">Les fixes restent : arrête-les dans Fixes.</p>') +
+    '<p class="hint">Copie de tout ton compte avant (' + (drive ? 'Google Drive' : 'fichier') + ')' + (tout ? ' : pour revenir en arrière, « Remettre une copie ».' : '.') + '</p>' +
     (tout ? '<div class="field"><span class="field-label">Tape SUPPRIMER pour confirmer</span><input class="input" id="er-confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SUPPRIMER"></div>' : '') +
     '<p class="error" id="er-error" role="alert"></p>' +
     '<div><button type="button" class="btn danger armed block" data-act="er-do"' + (tout ? ' disabled' : '') + '>' + (tout ? 'Tout effacer' : 'Effacer') + '</button></div>';
@@ -6053,14 +6060,14 @@ async function eraseRun(kind, v, tok, btn) {
     ER.busy = false; ER.plan = null;
     closePanel();
     if (kind === 'tout') toast('Tout est effacé. Une copie a été faite.');
-    else { const done = plan; toastUndo('Effacé : ' + erTxt(done.del, false), () => eraseUndo(done)); }
+    else { const done = plan; toastUndo('Effacé : ' + erTxt(done.del, false), () => eraseUndo(done)); }
   } catch (e) {
     ER.busy = false;
     // La copie a échoué : rien n'est effacé. Effacement coupé en route : la copie est faite, on peut réessayer.
-    const msg = e && e.code === 'CANCELED' ? 'Copie non enregistrée : rien n\'a été effacé.'
+    const msg = e && e.code === 'CANCELED' ? 'Copie non enregistrée : rien n\'a été effacé.'
       : e && e.message === OFFLINE_MSG ? OFFLINE_MSG
       : step === 'copie' ? (tok ? driveErr(e) + ' ' : 'La copie a échoué. ') + 'Rien n\'a été effacé.'
-      : 'Effacement interrompu. Ta copie est faite : réessaie.';
+      : 'Effacement interrompu. Ta copie est faite : réessaie.';
     const er = $('#er-error');
     if (er && layerOpen(pbg)) { er.textContent = msg; btn.textContent = kind === 'tout' ? 'Tout effacer' : 'Effacer'; btn.disabled = kind === 'tout' && !erConfirmed(); }
     else toast(msg, true);
@@ -6081,7 +6088,7 @@ function openErMenu(btn) {
   const kind = S.view === 'annee' ? 'annee' : 'mois', v = kind === 'annee' ? String(S.year) : S.month;
   // Patch 12 : dans l'écran Mois, on ajoute ici un budget ou une note (sans eux, aucune carte de plus).
   const plus = kind === 'mois' && !S.readOnly && ready() ? [{ v: 'budget', label: 'Ajouter un budget' }, { v: 'note', label: noteOf(v) ? 'Modifier la note' : 'Écrire une note' }] : [];
-  openChoice({ anchor: btn, label: 'Plus d\'actions', value: '', options: plus.concat([{ v: 'er', label: 'Effacer ' + (kind === 'annee' ? v : mLabel(v)) }]),
+  openChoice({ anchor: btn, width: 264, label: 'Plus d\'actions', value: '', options: plus.concat([{ v: 'er', label: 'Effacer ' + (kind === 'annee' ? v : mLabel(v)) }]),
     onPick: x => { if (x === 'budget') openBudget(null); else if (x === 'note') openNote(v); else openErase(kind, v); } });
 }
 

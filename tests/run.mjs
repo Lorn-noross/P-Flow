@@ -1777,7 +1777,7 @@ async function scenarioPatch10(cfg, fx, tag) {
   await waitApp(page);
   const card = () => page.locator('#dt-card').innerText().then(clean);
   const db = () => dump(page), one = async re => { const d = await db(); const k = Object.keys(d).filter(x => re.test(x)); return k.length === 1 ? [k[0], d[k[0]]] : [null, k]; };
-  const opened = t => until(page, x => !document.getElementById('panel-bg').hidden && document.getElementById('panel-title').textContent.trim() === x, t, 'fenêtre « ' + t + ' »');
+  const opened = t => until(page, x => !document.getElementById('panel-bg').hidden && document.getElementById('panel-title').textContent.replace(/\s/g, ' ').trim() === x, t, 'fenêtre « ' + t + ' »');
   const closed = () => until(page, () => document.getElementById('panel-bg').hidden && document.getElementById('sheet-bg').hidden, null, 'fenêtre refermée');
   const shot = async n => { if (process.env.SHOT) { await page.waitForTimeout(700); await page.screenshot({ path: join(OUT, 'dette-' + n + '-' + tag + '.png') }); } };
 
@@ -2199,7 +2199,7 @@ async function scenarioPatch6(cfg, fx, tag) {
   // 9. Rappel du solde : le dernier jour du mois, à l'ouverture ; « Plus tard »
   ({ ctx, page, errors } = await open(cfg, fx.docs, { date: '2026-03-31', ls: { 'pf-solde-plus-tard': '' } }));
   await waitApp(page);
-  await until(page, () => !document.getElementById('panel-bg').hidden && document.getElementById('panel-title').textContent === 'Ton solde ?', null, 'rappel du solde le 31 : « Ton solde ? »');
+  await until(page, () => !document.getElementById('panel-bg').hidden && /^Ton\s+solde\s\?$/.test(document.getElementById('panel-title').textContent), null, 'rappel du solde le 31 : « Ton solde ? »');
   await page.click('[data-act="sd-later"]');
   await until(page, () => document.getElementById('panel-bg').hidden && localStorage.getItem('pf-solde-plus-tard') === '2026-03-31', null, 'rappel : « Plus tard » reposera demain');
   noErr(errors, 'rappel du solde');
@@ -2529,7 +2529,7 @@ async function scenarioPatch12(cfg, fx, tag) {
   const { ctx, page, errors } = await open(cfg, docs, { date: E._date });
   await waitApp(page);
   const db = () => dump(page), txt12 = sel => page.locator(sel).innerText().then(clean), writes = () => page.evaluate(() => window.__PFLOW_DB__.writes());
-  const opened = t => until(page, x => !document.getElementById('panel-bg').hidden && document.getElementById('panel-title').textContent.trim() === x, t, 'fenêtre « ' + t + ' »');
+  const opened = t => until(page, x => !document.getElementById('panel-bg').hidden && document.getElementById('panel-title').textContent.replace(/\s/g, ' ').trim() === x, t, 'fenêtre « ' + t + ' »');
   const closed = () => until(page, () => document.getElementById('panel-bg').hidden, null, 'fenêtre refermée');
   const same = (a, b) => JSON.stringify(a, Object.keys(a || {}).sort()) === JSON.stringify(b, Object.keys(b || {}).sort());
   const undo = async (k, v0, label) => { await until(page, k => !(k in window.__PFLOW_DB__.dump()), k, label + ' : retiré'); await page.click('#toast .toast-undo'); await until(page, k => k in window.__PFLOW_DB__.dump(), k, label + ' : remis'); check(JSON.stringify((await db())[k]) === JSON.stringify(v0), label + ' : remis à l\'identique'); };
@@ -2726,6 +2726,54 @@ async function scenarioPatch12(cfg, fx, tag) {
   await o3.ctx.close();
 }
 
+// Check-up d'avant la 0.2.1 : chaque défaut trouvé a son contrôle.
+async function scenarioCheckup(cfg, fx) {
+  const U = 'users/uid-test/', E = fx.expect, m = E._date.slice(0, 7), d = Object.assign({}, fx.docs), op = (id, amount, day) => ({ op: id, label: 'Livret test', amount, date: m + '-' + day, month: m, createdAt: 1 });
+  // Solde d'épargne noté le 5, versement automatique le 7 : il compte (avant : avalé par le solde).
+  Object.assign(d, { [U + 'epargne/ck']: op('solde', 500, '05'), [U + 'periodiques/ck']: { type: 'epargne', label: 'Livret test', amount: 40, urssaf: false, freq: 'mois', start: '2026-01', end: null, createdAt: 1 }, [U + 'jours/ck']: { jour: 7, createdAt: 1 },
+    [U + 'hebdo/ck']: { type: 'depense', label: 'Marché', amount: 10, wday: 1, start: '2026-01-05', end: null, urssaf: false, createdAt: 1 } });
+  let { ctx, page, errors } = await open(cfg, d, { date: E._date });
+  await waitApp(page);
+  const lit = sel => page.locator(sel).first().innerText().then(clean), num = t => Number(t.replace(/[^0-9,]/g, '').replace(',', '.'));
+  const liv = clean(await page.locator('#ep-card .row', { hasText: 'Livret test' }).innerText());
+  check(liv.includes('540,00€'), 'épargne : versement automatique après le solde noté (' + liv + ')');
+  // « dont X € de fixes » = total des charges fixes de la liste, fixes hebdo compris
+  const dont = ((await lit('#legend')).match(/dont([\d,]+)€defixes/) || [])[1], tot = num((await page.locator('#lists [data-act="toggle-fixed"] .sum').innerText()));
+  check(dont && num(dont) === tot, 'calcul : la part des fixes est celle de la liste (' + dont + ' / ' + tot + ')');
+  check(!/Courses·/.test(clean(await page.locator('#lists .row', { hasText: 'Courses' }).first().innerText())), 'liste : la catégorie ne répète pas le libellé');
+  await page.evaluate(() => document.querySelector('#dt-card [data-act="dette-open"]').click());
+  await until(page, () => !document.getElementById('panel-bg').hidden, null, 'fenêtre d\'une dette');
+  check(await page.evaluate(() => { const t = document.createElement('i'); t.style.color = 'var(--c-fixes)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return getComputedStyle(document.querySelector('.dt-bar i')).backgroundColor === c; }), 'dette : même couleur de barre dans la carte et la fenêtre');
+  noErr(errors, 'check-up'); await ctx.close();
+
+  // Tailles d'écran, montants ordinaires puis très grands : rien ne sort de sa colonne, lignes alignées sur le titre.
+  const gros = Object.assign({}, d, { [U + 'soldes/ck']: { montant: 1234567.89, date: E._date, createdAt: 9e12 }, [U + 'entries/ck']: { type: 'revenu', label: 'Vente', amount: 987654.32, urssaf: true, date: m + '-02', month: m, createdAt: 1 } });
+  for (const [w, h] of cfg.isMobile ? [[320, 640], [800, 1200], [1024, 768]] : [[700, 800], [1024, 700], [1180, 820], [1920, 1080]]) for (const [nom, docs] of [['', d], [', gros montants', gros]]) {
+    ({ ctx, page, errors } = await open(Object.assign({}, cfg, { viewport: { width: w, height: h } }), docs, { date: E._date }));
+    await waitApp(page); await page.waitForTimeout(500);
+    const de = await page.evaluate(() => {
+      const out = [], R = e => e.getBoundingClientRect(), vus = [...document.querySelectorAll('#v-mois .card, #v-mois .hero')].filter(e => e.checkVisibility() && !e.parentElement.closest('.card'));
+      for (let i = 0; i < vus.length; i++) for (let j = i + 1; j < vus.length; j++) { const a = R(vus[i]), b = R(vus[j]); if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push((vus[i].id || vus[i].className) + ' × ' + (vus[j].id || vus[j].className)); }
+      const g = document.createRange(); g.selectNodeContents(document.getElementById('hero-amount')); if (R(g).width > R(document.querySelector('.hero')).width + 1) out.push('gros chiffre trop large');
+      if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page plus large que l\'écran');
+      for (const c of document.querySelectorAll('#ep-card, #dt-card, #bg-card, #fin-card')) { const t = c.querySelector('h3'), l = c.querySelector('.row-ico, .bg-row .l'); if (t && l && l.checkVisibility() && Math.abs(R(t).left - R(l).left) > 1.5) out.push(c.id + ' : lignes décalées du titre'); }
+      return out;
+    });
+    check(!de.length, w + ' px' + nom + ' : rien ne se chevauche, tout est aligné' + (de.length ? ' (' + de.join(', ') + ')' : ''));
+    await page.locator('[data-act="view"][data-view="annee"]:visible').click(); await page.waitForTimeout(700);
+    const mi = await page.evaluate(() => { const b = document.querySelector('.minis').getBoundingClientRect(), x = [...document.querySelectorAll('.mini')].map(e => e.getBoundingClientRect()), last = x[x.length - 1], hauts = {}; [...document.querySelectorAll('.mini b')].forEach((e, i) => { const k = Math.round(x[i].top); (hauts[k] = hauts[k] || new Set()).add(Math.round(e.getBoundingClientRect().top)); }); return Math.abs(b.right - last.right) < 2 && Object.values(hauts).every(s => Math.max(...s) - Math.min(...s) <= 1); });
+    check(mi, w + ' px' + nom + ' : cases de l\'année en rangées pleines, montants à la même hauteur');
+    noErr(errors, 'check-up ' + w + ' px'); await ctx.close();
+  }
+
+  // Compte déjà à découvert, et rien facturé : textes justes.
+  ({ ctx, page, errors } = await open(cfg, { [U + 'meta/settings']: { pro: true, taux: { 2026: 21.2 }, periodicite: 'mensuelle', epargne: true, objectif: 100, createdAt: 1 }, [U + 'soldes/a']: { montant: -50, date: E._date, createdAt: 1 } }, { date: E._date }));
+  await waitApp(page);
+  check((await lit('#fin-card')).includes('toncompteestàdécouvert.'), 'fin du mois : « ton compte est à découvert » quand il l\'est déjà');
+  check(/Àdéclarerd'icile\d/.test(await lit('#urssaf-line')), 'URSSAF à 0 € : « À déclarer », pas « À payer »');
+  noErr(errors, 'check-up, découvert'); await ctx.close();
+}
+
 // --rapide (APK de test) : seulement le jeu de données le plus récent, sur téléphone clair et PC sombre, et un nouveau
 // compte sur téléphone ; le test complet (tous les jeux, tous les écrans) reste obligatoire avant chaque publication.
 const RAPIDE = process.argv.includes('--rapide');
@@ -2778,6 +2826,7 @@ for (const file of fixtures) {
       await go('Patch11', () => scenarioPatch11(cfg, fx, tag));
       await go('Goutte', () => scenarioGoutte(cfg, fx));
       await go('Patch12', () => scenarioPatch12(cfg, fx, tag));
+      await go('Checkup', () => scenarioCheckup(cfg, fx));
     }
     console.log(failures === before ? '   ✓ ok' : '   ✗ ' + (failures - before) + ' échec(s)');
   }
