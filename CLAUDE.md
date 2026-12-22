@@ -112,7 +112,7 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
 
 ### Patch 11 (visuel « liquid glass ») : publié dans la 0.1.9 bêta le 17/12/2026 (détail : `docs/historique-patchs.md`)
 
-### Patch 12 (0.2.1 bêta) : comprendre son argent (repères + graphiques au choix, 17/12/2026 ; budgets, buts d'épargne et note du mois, 20/12/2026 ; idées validées par le propriétaire)
+### Patch 12 (0.2.1 bêta) : comprendre son argent (repères + graphiques au choix, 17/12/2026 ; budgets, buts d'épargne et note du mois, 20/12/2026 ; idées validées par le propriétaire) : **patch en cours, commencé le 22/12/2026** ; prochaine étape = les images (budgets, but d'épargne, note du mois, quatre graphiques, carte « Repère »)
 - **Repères pour gérer son argent** :
   - Repères calculés sur le téléphone avec les données déjà dans l'appli (rien d'envoyé, aucune donnée nouvelle) ; ton neutre et court (« Repère », jamais « Alerte ») ; un seul repère à la fois dans Mois (carte qu'on peut masquer), un bilan dans Année, interrupteur dans Réglages ; ⓘ avec la source et « repère général, pas un conseil personnalisé ». Jamais de produit, de banque ni de placement conseillé (AMF : le conseil en investissement = recommandations personnalisées sur des instruments financiers, réservé aux prestataires agréés et aux CIF ; aucun texte ne vise un simple repère comme « 35 % », rester général).
   - Repères 2027 (recherche du 17/12/2026 ; une table `REPERES` datée et sourcée, revérifiée chaque janvier) :
@@ -126,7 +126,8 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
   - Foyer (patch 13) : repères pour le foyer et pour chacun.
 - **Graphiques au choix** :
   - Chaque graphique a un petit `.seg` « type de graphique » (choix propre à l'appareil, nouvelle clé `localStorage` `pf-graphes` = `{ zone: type }`, absent = graphique actuel) ; même élément gardé d'un rendu à l'autre (`segSlide`), passage d'un type à l'autre en fondu court ou `growBars`. Dessin maison en SVG / CSS, aucune bibliothèque (poids) ; le tableau de l'année reste pour la lecture exacte. Rien dans Firestore.
-  - Propositions (à trier avec le propriétaire, puis images d'abord, sombre et clair) :
+  - **Choisis par le propriétaire (22/12/2026), images d'abord, sombre et clair** : anneau des dépenses (parts en %), courbe du compte (solde mois par mois), comparaison avec l'an dernier (même mois), calendrier des dépenses (jours colorés). Les autres propositions ci-dessous sont mises de côté.
+  - Propositions de départ :
     - Année, « Où part l'argent » : barres (actuel), anneau (parts en %), mosaïque (rectangles proportionnels).
     - Année, graphique des mois : barres (actuel), courbe du compte (solde prévu mois par mois), barres empilées revenus / dépenses / épargne, reste cumulé.
     - Mois, cascade : barres (actuel), anneau « où va ton revenu » (dépenses, URSSAF, épargne, reste).
@@ -137,7 +138,10 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
   2. **But d'épargne** : montant à atteindre pour un compte d'épargne, date facultative (« Vacances : 400 € sur 1 000 € ») ; avec une date, ce qu'il faut mettre de côté par mois.
   3. **Note du mois** : un petit texte libre par mois, dans Mois (~500 caractères).
   - Données (règle n°1) : `users/{uid}/budgets/{cat}` (`montant`, `createdAt`), `users/{uid}/buts/{id}` (`compte` = `label` du compte dans `epargne`, `montant`, `date` facultative, `createdAt`), `users/{uid}/notes/{AAAA-MM}` (`texte`, `createdAt`). À part des réglages, car une restauration ne touche pas aux réglages ; rien dans `entries`, `recurring` ni `epargne` : les anciennes versions ignorent tout. Ajoutées à `BK_COLS` (format de sauvegarde suivant celui du patch 10), à la restauration, à l'effacement, à l'export tableur et au registre. Note : taille limitée, `esc()` à l'affichage. Images d'abord.
-  - À voir avec le propriétaire au début du patch : budget identique tous les mois ou réglable mois par mois (comme `objectif` / `objectifs`) ; fixes comptés dans le budget de leur catégorie ; plusieurs buts sur un même compte.
+  - **Décidé par le propriétaire (22/12/2026)** :
+    - Budget : le même montant tous les mois, modifiable pour un mois précis (comme `objectif` / `objectifs`) : champ facultatif `mois` = `{ 'AAAA-MM': montant }` dans `budgets/{cat}`.
+    - Les charges fixes comptent dans le budget de leur catégorie (le loyer dans Logement).
+    - Un seul but par compte d'épargne : « un but existe déjà » = on le modifie, jamais un deuxième.
   - Écarté pour l'instant (avis de Claude, pas demandé) : suivi des investissements, autres devises que l'euro.
 
 ### Patch 13 (0.2.2 bêta) : le foyer et la communauté (foyer à plusieurs puis chacun sur son téléphone, idées et votes, espace administrateur ; idées du propriétaire, 17/12/2026)
