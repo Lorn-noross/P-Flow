@@ -24,6 +24,9 @@ if (!process.argv.includes('--no-build')) {
   execFileSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', 'build', '--config', 'tests/vite.config.js'], { cwd: ROOT, stdio: 'inherit' });
 }
 
+// Icônes du web : une image changée doit changer d'adresse (tests/icones.mjs).
+execFileSync(process.execPath, ['tests/icones.mjs'], { cwd: ROOT, stdio: 'inherit' });
+
 // ---------- petit serveur local ----------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const server = createServer((req, res) => {

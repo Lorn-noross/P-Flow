@@ -2,8 +2,8 @@
 // - Page de l'appli : réseau d'abord, copie de secours en cache.
 // - Fichiers versionnés (assets/*) : cache d'abord.
 // - Page de téléchargement, version.json et APK : jamais mis en cache (toujours la dernière version).
-const CACHE = 'pflow-v5'; // favicon web : icône monochrome (v5, 15/12/2026 ; v4 : nouvelle icône ; v3 : patch 6)
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './apple-touch-icon.png'];
+const CACHE = 'pflow-v6'; // même numéro que les icônes (?v=6), voir tests/icones.mjs (v5 : icône monochrome, 15/12/2026)
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg?v=6', './icon-192.png?v=6', './apple-touch-icon.png?v=6'];
 const NEVER = ['telecharger.html', 'version.json', '.apk'];
 
 self.addEventListener('install', e => {
