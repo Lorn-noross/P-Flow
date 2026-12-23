@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Télécharger P-Flow</title>
+<title>Télécharger Pofly</title>
 <link rel="icon" href="./icon.svg?v=6" type="image/svg+xml">
 <style>
   :root{--bg:#F1F4F6;--ink:#14202B;--muted:#5A6875;--accent:#2453C4;--card:#fff;--line:#D9E0E6}
@@ -20,7 +20,7 @@
 <body>
 <main>
   <img src="./icon-192.png?v=6" alt="">
-  <h1>P-Flow</h1>
+  <h1>Pofly</h1>
   <p id="v">Recherche de la dernière version…</p>
   <a class="btn" id="dl" href="#" hidden>Télécharger pour Android</a>
   <ol>
@@ -35,7 +35,7 @@ fetch('./version.json', { cache: 'no-store' }).then(r => r.json()).then(v => {
   const label = String(v.version).replace(/-beta/, ' bêta');
   document.getElementById('v').textContent = 'Dernière version : ' + label;
   const a = document.getElementById('dl'); a.href = v.apk; a.hidden = false;
-  a.textContent = 'Télécharger P-Flow ' + label;
+  a.textContent = 'Télécharger Pofly ' + label;
 }).catch(() => { document.getElementById('v').textContent = 'Impossible de trouver la dernière version. Réessaie dans quelques minutes.'; });
 </script>
 </body>

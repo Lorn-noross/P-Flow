@@ -20,7 +20,7 @@ import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
-// Module natif de P-Flow (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
+// Module natif de Pofly (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
 const PFlowNative = registerPlugin('PFlowNative');
 
 /* global __APP_VERSION__, __APP_BUILD__, __PAGES_URL__, __NOTES__, __NOTES_VERSION__ */
@@ -64,7 +64,7 @@ const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet'
 const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const MI = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const VIEWS = ['mois', 'fixes', 'annee', 'reglages'];
-const SUBS = { compte: 'Mon compte', foyer: 'Foyer', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager P-Flow', idees: 'Tes idées', admin: 'Administration', apropos: 'À propos' };
+const SUBS = { compte: 'Mon compte', foyer: 'Foyer', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager Pofly', idees: 'Tes idées', aide: 'Un problème\u00a0?', admin: 'Administration', apropos: 'À propos' };
 // Couleurs personnalisables : clé (variable CSS --c-<clé>), libellé, réservée au profil auto-entrepreneur.
 // Patch 3 : + Autres revenus (sans URSSAF), Fixes (pastilles du calendrier) et Épargne (affichée si l'épargne est suivie) ;
 // nouvelles clés facultatives de `couleurs`, ignorées par les versions d'avant (elles ne lisent que leurs clés).
@@ -847,7 +847,7 @@ async function nativeGoogle() {
     clearTimeout(timer);
     const idToken = r && r.credential && r.credential.idToken;
     if (!idToken) throw new Error('Google n\'a pas renvoyé de jeton.');
-    st.textContent = 'Compte Google reçu, connexion à P-Flow…';
+    st.textContent = 'Compte Google reçu, connexion à Pofly…';
     await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
     st.hidden = true; alt.hidden = true;
   } catch (x) {
@@ -871,7 +871,7 @@ $('#google-btn').addEventListener('click', async () => {
   }
 });
 $('#g-alt').addEventListener('click', () => nativeGoogle());
-$('#login-version').textContent = 'P-Flow ' + APP_VERSION;
+$('#login-version').textContent = 'Pofly ' + APP_VERSION;
 // Toute erreur imprévue s'affiche sur l'écran de connexion au lieu de rester invisible.
 function showDiag(m) { if (!$('#s-login').hidden) { const e = $('#l-error'); e.textContent = 'Erreur : ' + m; } }
 window.addEventListener('error', e => showDiag(e.message || 'inconnue'));
@@ -894,14 +894,32 @@ async function logout() {
   try { await signOut(auth); } catch (e) { /* déjà déconnecté */ }
 }
 
+// Patch 15 : message au-dessus de la connexion (compte supprimé, ou suppression à finir).
+// part : suppression en cours, l'écran de connexion n'arrive qu'à la fin, après le rechargement (compteFini).
+const LOGIN = { msg: '', part: false };
+function loginMsg() {
+  let fini = null; try { fini = sessionStorage.getItem('pf-supprime'); sessionStorage.removeItem('pf-supprime'); } catch (e) { /* rien à dire */ }
+  const el = $('#l-fin'), m = LOGIN.msg || (fini ? 'Ton compte et tes données sont supprimés.' : ''); LOGIN.msg = '';
+  el.textContent = m; el.hidden = !m;
+  return m;
+}
+// Patch 15 : accueil animé, une fois par appareil et sans compte ouvert ; ensuite, l'ouverture courte ne change pas.
+// L'écran de chargement reste dessus pendant que src/accueil.js arrive ; en cas d'échec, connexion directe.
+function accueil() {
+  if (lsGet('pf-accueil') || !motionOK()) return false;
+  lsSet('pf-accueil', 'vu');
+  import('./accueil.js').then(m => { if (S.user) return; $('#s-login').hidden = false; m.jouer({ $, $$, EASE, SPRING, EASE_IN, apres: Math.max(0, 1250 - performance.now()) + 380 }); show('s-login'); }, () => { if (!S.user) show('s-login'); });
+  return true;
+}
 onAuthStateChanged(auth, user => {
-  if (!user) { stopData(); stopReq(); stopPartages(); commuStop(); S.user = null; setLoginMode('login'); show('s-login'); return; }
+  if (!user) { stopData(); stopReq(); stopPartages(); commuStop(); S.user = null; if (LOGIN.part) return; setLoginMode('login'); const m = loginMsg(); if (m || !accueil()) show('s-login'); return; }
   routeUser(user);
 });
 
 async function routeUser(user) {
   S.user = user;
   stopReq();
+  if (lsGet('pf-suppr-' + user.uid)) { compteReprise(user); return; } // patch 15 : suppression coupée en route
   const pwd = user.providerData.some(p => p.providerId === 'password');
   if (pwd && !user.emailVerified) { $('#v-email').textContent = user.email; $('#v-error').textContent = ''; show('s-verify'); return; }
   const email = (user.email || '').toLowerCase();
@@ -953,8 +971,8 @@ function renderReq(msg, kind) {
   const sent = !!REQ.sent, btn = $('#req-send');
   const when = sent ? dateFr(tsMs(REQ.sent.at)) : '';
   $('#req-intro').textContent = sent
-    ? 'Ta demande est envoyée' + (when ? ' (le ' + when + ')' : '') + '. Dès qu\'elle sera acceptée, P-Flow s\'ouvrira tout seul ici.'
-    : 'Demande l\'accès : la personne qui gère P-Flow recevra ta demande dans l\'appli et pourra l\'accepter.';
+    ? 'Ta demande est envoyée' + (when ? ' (le ' + when + ')' : '') + '. Dès qu\'elle sera acceptée, Pofly s\'ouvrira tout seul ici.'
+    : 'Demande l\'accès : la personne qui gère Pofly recevra ta demande dans l\'appli et pourra l\'accepter.';
   $('#req-msg-field').hidden = sent;
   btn.textContent = sent ? 'Renvoyer la demande' : 'Demander l\'accès';
   btn.className = 'btn block ' + (sent ? 'ghost' : 'primary');
@@ -977,7 +995,7 @@ $('#req-send').addEventListener('click', async () => {
     REQ.busy = false;
     const c = (e && e.code) || '';
     renderReq(c === 'timeout' ? 'Pas de connexion internet : la demande partira dès que tu seras connecté.'
-      : c === 'permission-denied' ? 'La demande n\'a pas pu être envoyée. Demande directement à la personne qui t\'a donné P-Flow de t\'ajouter.'
+      : c === 'permission-denied' ? 'La demande n\'a pas pu être envoyée. Demande directement à la personne qui t\'a donné Pofly de t\'ajouter.'
         : 'La demande n\'a pas pu être envoyée (' + (c || 'erreur') + '). Réessaie dans un moment.', 'err');
   } finally { clearTimeout(timer); }
 });
@@ -990,7 +1008,7 @@ function stopData() {
   toastUndoFn = null; // « Annuler » ne doit jamais écrire dans un autre compte
   S.unsubEntries = null; S.entriesYear = null; S.entriesFrom = null; S.entriesWant = null; S.entries = []; S.recurring = []; S.periodiques = []; S.epargne = []; S.demandes = []; S.jours = []; S.soldes = []; S.pointages = []; S.urssafPay = []; S.hebdo = []; S.categories = []; S.dettes = []; S.dettesVers = []; S.budgets = []; S.buts = []; S.notes = []; S.qui = []; S.pcOpen.clear(); S.dataVersion = 1; anStop();
   DRAFT = null; draftUi(); tutoEnd(true);
-  S.settings = null; S.allow = []; S.recues = []; S.sub = null; S.justOnboarded = false; S.bubble = null;
+  S.settings = null; S.allow = []; S.recues = []; S.pbs = []; S.sub = null; S.justOnboarded = false; S.bubble = null;
   S.readOnly = false; S.settingsServer = false; S.settingsSig = null; $('#outdated').hidden = true; applyColors();
   // Le message « Supprimé · Annuler » d'un compte ne reste pas affiché après la déconnexion (patch 4).
   clearTimeout(toastT); $('#toast').hidden = true;
@@ -1069,6 +1087,7 @@ function startData() {
       renderSoon();
     }, () => {}));
     // Patch 13 : idées reçues (pastille d'Administration).
+    S.unsubs.push(onSnapshot(collection(db, 'problemes'), snap => { S.pbs = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id })); renderSoon(); }, () => {})); // patch 15
     S.unsubs.push(onSnapshot(collection(db, 'suggestions'), snap => { S.recues = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id })); renderSoon(); }, () => {}));
   }
   ensureYearSub();
@@ -1144,7 +1163,7 @@ function errText(e) {
 // Lecture seule (données d'une version plus récente) : toute modification est refusée.
 function blocked() {
   if (!S.readOnly) return false;
-  toast('Mets P-Flow à jour pour pouvoir modifier tes données.', true);
+  toast('Mets Pofly à jour pour pouvoir modifier tes données.', true);
   return true;
 }
 // Écriture « optimiste » : enregistrée tout de suite sur l'appareil, envoyée dès que le réseau est là.
@@ -1207,7 +1226,7 @@ function obRender(dir) {
   $('#ob-bar').style.transform = 'scaleX(' + (n / N).toFixed(3) + ')';
   let h = '';
   if (id === 'profil') {
-    h = '<h2>' + (OB.redo ? 'Ta configuration' : 'Bienvenue sur P-Flow') + '</h2><p>Quelques questions pour préparer l\'appli. Chaque étape est facultative, et tout reste modifiable ensuite.</p>' +
+    h = '<h2>' + (OB.redo ? 'Ta configuration' : 'Bienvenue sur Pofly') + '</h2><p>Quelques questions pour préparer l\'appli. Chaque étape est facultative, et tout reste modifiable ensuite.</p>' +
       '<p class="h3">Ton profil</p><div class="choice" id="o-profile">' +
       '<button type="button" data-ob="pro" data-pro="0" aria-pressed="' + !OB.pro + '"><b>Particulier</b><span>Salaire, aides, dépenses du foyer.</span></button>' +
       '<button type="button" data-ob="pro" data-pro="1" aria-pressed="' + OB.pro + '"><b>Auto-entrepreneur</b><span>Calcul automatique de la part URSSAF sur ton chiffre d\'affaires.</span></button></div>' +
@@ -1240,7 +1259,7 @@ function obRender(dir) {
         '<button type="button" class="add" data-ob="add" data-k="ep" data-l="">+ Autre compte</button></div>' +
         '<div class="ob-rows">' + OB.comptes.map((r, i) => obRowHtml('ep', r, i)).join('') + '</div>' : '');
   } else {
-    h = '<h2>Sauvegarde</h2><p>Tes données sont déjà enregistrées dans ton compte. Tu peux en plus garder une copie automatique dans ton Google Drive (dossier « P-Flow Sauvegardes ») : P-Flow ne voit que les fichiers qu\'il crée.</p>' +
+    h = '<h2>Sauvegarde</h2><p>Tes données sont déjà enregistrées dans ton compte. Tu peux en plus garder une copie automatique dans ton Google Drive (dossier « P-Flow Sauvegardes ») : Pofly ne voit que les fichiers qu\'il crée.</p>' +
       (OB.drive ? '<p class="notice ok">Google Drive connecté : ' + (isNative ? 'une première copie sera faite à l\'ouverture de l\'appli.' : 'à l\'ouverture de l\'appli, un bandeau te proposera la première copie (un seul toucher).') + '</p>'
         : '<div><button type="button" class="btn ghost" data-ob="drive"' + (OB.busy ? ' disabled' : '') + '>Connecter Google Drive</button></div>') +
       (OB.driveMsg ? '<p class="notice err">' + esc(OB.driveMsg) + '</p>' : '') +
@@ -1341,7 +1360,7 @@ function obFinish() {
   if (!OB.redo) { st.createdAt = serverTimestamp(); S.justOnboarded = true; lsSet('pf-nouveautes', NOTES_VERSION); }
   // Les opérations d'abord, les réglages ensuite : l'appli s'ouvre avec tout ce qui vient d'être saisi.
   jobs.push(setDoc(uref('meta', 'settings'), st, { merge: true }));
-  write(Promise.all(jobs), OB.redo ? 'Configuration enregistrée' : 'Bienvenue sur P-Flow');
+  write(Promise.all(jobs), OB.redo ? 'Configuration enregistrée' : 'Bienvenue sur Pofly');
   if (OB.redo) {
     OB.redo = false; OB.busy = false; show('app');
     S.view = 'mois'; S.sub = null; S.month = CUR; S.year = NOW.getFullYear();
@@ -3552,11 +3571,11 @@ function renderReglages() {
   $('#sh-apropos').textContent = 'Version ' + APP_VERSION;
   $('#sh-apropos-badge').hidden = !UPD.info;
   $('#sh-admin-row').hidden = !S.isAdmin;
-  const neuves = S.recues.filter(x => !x.idee).length, afaire = S.demandes.length + neuves; // patch 13 : idées à trier
-  $('#sh-admin').textContent = plural(S.allow.length, 'personne') + ' autorisée' + (S.allow.length > 1 ? 's' : '') + (S.demandes.length ? ' · ' + plural(S.demandes.length, 'demande') : '') + (neuves ? ' · ' + plural(neuves, 'idée') : '');
+  const neuves = S.recues.filter(x => !x.idee).length, pbs = S.pbs.filter(x => !x.regle).length, afaire = S.demandes.length + neuves + pbs; // patch 13 : idées à trier ; patch 15 : problèmes
+  $('#sh-admin').textContent = plural(S.allow.length, 'personne') + ' autorisée' + (S.allow.length > 1 ? 's' : '') + (S.demandes.length ? ' · ' + plural(S.demandes.length, 'demande') : '') + (pbs ? ' · ' + plural(pbs, 'problème') : '') + (neuves ? ' · ' + plural(neuves, 'idée') : '');
   const badge = $('#sh-admin-badge'); badge.hidden = !afaire; badge.textContent = afaire;
   $('#suivi-toggle').checked = suiviOn();
-  if (sub === 'idees' || sub === 'admin') commuOpen(sub);
+  if (sub === 'idees' || sub === 'admin' || sub === 'aide') commuOpen(sub);
   $$('#profile-seg button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.pro === '1') === isPro())));
   const rates = $('#rates');
   if (isPro() && !rates.contains(document.activeElement)) {
@@ -3686,7 +3705,7 @@ $('#allow-form').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('#allow-email').value.trim().toLowerCase();
   if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(v)) { toast('Email invalide.', true); return; }
-  write(setDoc(doc(db, 'allowlist', v), { addedAt: serverTimestamp() }), v + ' peut maintenant utiliser P-Flow');
+  write(setDoc(doc(db, 'allowlist', v), { addedAt: serverTimestamp() }), v + ' peut maintenant utiliser Pofly');
   $('#allow-email').value = '';
 });
 // Demandes d'accès (administrateur) : bandeau en haut de l'appli et liste dans Réglages → Administration.
@@ -3707,7 +3726,7 @@ function renderReqList() {
   if (!S.isAdmin) return;
   $('#req-list').innerHTML = S.demandes.length ? S.demandes.map(r => '<div class="req-row"><span class="who"><b>' + esc(r.email) + '</b>' +
     (r.nom ? '<small>' + esc(r.nom) + '</small>' : '') + (r.message ? '<small>« ' + esc(r.message) + ' »</small>' : '') + (tsMs(r.at) ? '<small>le ' + esc(dateFr(tsMs(r.at))) + '</small>' : '') + '</span>' + reqActions(r) + '</div>').join('')
-    : '<p class="empty">Aucune demande en attente. Partage P-Flow : la personne pourra demander l\'accès depuis l\'appli.</p>';
+    : '<p class="empty">Aucune demande en attente. Partage Pofly : la personne pourra demander l\'accès depuis l\'appli.</p>';
 }
 function calc() {
   if (!isPro()) return;
@@ -3902,7 +3921,7 @@ function showNews() {
   const vu = verNum(lsGet('pf-nouveautes')), cur = verNum(NOTES_VERSION);
   newsFrom = vu && vu < cur ? vu : cur - 1; // patch 13 : la mini-visite part de la dernière version vue ici
   const visite = S.ready && TUTO_NEWS.some(v => verNum(v) > newsFrom && (v !== '0.1.9' || isNative));
-  openPanel('Nouveautés · P-Flow ' + verLabel(NOTES_VERSION), mdToHtml(NOTES) + (visite ? '<div class="news-go"><button type="button" class="btn primary block" data-act="tuto-news">Montre-moi</button></div>' : ''));
+  openPanel('Nouveautés · Pofly ' + verLabel(NOTES_VERSION), mdToHtml(NOTES) + (visite ? '<div class="news-go"><button type="button" class="btn primary block" data-act="tuto-news">Montre-moi</button></div>' : ''));
   lsSet('pf-nouveautes', NOTES_VERSION);
 }
 // Une seule fois par appareil, à la première ouverture d'une nouvelle version (pas après la création du compte).
@@ -5049,7 +5068,9 @@ document.addEventListener('click', e => {
   else if (a === 'mb-save') saveMembre();
   else if (a === 'mb-del') delMembre(t);
   else if (a === 'partage') setPartage(t.dataset.v);
-  else if (/^(id|ad)-/.test(a)) { if (CM.api) CM.api.act(a, t); }
+  else if (a === 'sp-open') compteOpen(x => x.open()).catch(() => {}); // déjà dit par compteOpen
+  else if (/^sp-(copie|go)$/.test(a)) { if (CP.api) CP.api[a.slice(3)](t); }
+  else if (/^(id|ad|pb)-/.test(a)) { if (CM.api) CM.api.act(a, t); }
   else if (a === 'iv-open') openInviter();
   else if (a === 'iv-qui') { $$('#iv-qui button').forEach(b => b.setAttribute('aria-pressed', String(b === t))); $('[data-act="iv-go"]').dataset.id = t.dataset.v; }
   else if (a === 'iv-go') inviter(t);
@@ -5132,7 +5153,7 @@ document.addEventListener('click', e => {
   } else if (a === 'req-accept') {
     const em = t.dataset.email; if (!S.isAdmin || !em) return;
     armedReq.delete(em);
-    write(Promise.all([setDoc(doc(db, 'allowlist', em), { addedAt: serverTimestamp() }), deleteDoc(doc(db, 'demandes', em))]), em + ' peut maintenant utiliser P-Flow');
+    write(Promise.all([setDoc(doc(db, 'allowlist', em), { addedAt: serverTimestamp() }), deleteDoc(doc(db, 'demandes', em))]), em + ' peut maintenant utiliser Pofly');
   } else if (a === 'req-refuse') {
     const em = t.dataset.email; if (!S.isAdmin || !em) return;
     if (!armedReq.has(em)) { armedReq.add(em); renderReqBanner(); renderReqList(); return; }
@@ -5202,7 +5223,7 @@ if (isNative) {
 }
 /* ---------- mises à jour ---------- */
 // Android (patch 10) : l'appli prévient, le téléchargement se fait dans le navigateur (page telecharger.html, adresse fixe
-// dans le module natif). Elle n'installe plus rien elle-même : Play Protect classait P-Flow « appli dangereuse »,
+// dans le module natif). Elle n'installe plus rien elle-même : Play Protect classait Pofly « appli dangereuse »,
 // sans doute à cause de la permission REQUEST_INSTALL_PACKAGES. Navigateur : il suffit de recharger la page.
 // Vérification automatique à l'ouverture, selon l'intervalle choisi (réglage propre à chaque appareil).
 // Patch 4 : « une fois par mois » (30 jours) ; une valeur inconnue retombe sur « jour ».
@@ -5242,7 +5263,7 @@ function renderUpdate() {
   const v = UPD.info ? verLabel(UPD.info.version) : '';
   // Bandeau en haut de l'appli (reste en place pendant une nouvelle vérification)
   const b = $('#update');
-  const bh = UPD.info ? '<span>P-Flow ' + esc(v) + ' est disponible.</span>' + (isNative ? '<button class="link" data-act="upd-get">Télécharger</button>' : '<button class="link" data-act="upd-reload">Recharger</button>') : '';
+  const bh = UPD.info ? '<span>Pofly ' + esc(v) + ' est disponible.</span>' + (isNative ? '<button class="link" data-act="upd-get">Télécharger</button>' : '<button class="link" data-act="upd-reload">Recharger</button>') : '';
   b.innerHTML = bh; b.hidden = !bh;
   const badge = $('#sh-apropos-badge'); if (badge) badge.hidden = !UPD.info;
   // Réglages → À propos → Mises à jour
@@ -5251,7 +5272,7 @@ function renderUpdate() {
   let t = '', act = '';
   if (UPD.state === 'checking') t = 'Recherche d\'une mise à jour…';
   else if (UPD.state === 'none') t = UPD.manual ? 'Tu as la dernière version.' : '';
-  else if (UPD.state === 'available') t = 'P-Flow ' + v + ' est disponible.' + (isNative ? ' Il se télécharge dans ton navigateur.' : '');
+  else if (UPD.state === 'available') t = 'Pofly ' + v + ' est disponible.' + (isNative ? ' Il se télécharge dans ton navigateur.' : '');
   else if (UPD.state === 'error') t = UPD.msg;
   if (UPD.info) act = isNative ? '<button class="btn primary" data-act="upd-get">Télécharger</button>' : '<button class="btn primary" data-act="upd-reload">Recharger la page</button>';
   st.textContent = t; st.hidden = !t;
@@ -5289,7 +5310,7 @@ async function lockAsk() {
   if (LOCK.busy) return;
   LOCK.busy = true; $('#lk-error').textContent = '';
   let r = null;
-  try { r = await PFlowNative.authenticate({ title: 'Déverrouiller P-Flow' }); } catch (e) { r = null; }
+  try { r = await PFlowNative.authenticate({ title: 'Déverrouiller Pofly' }); } catch (e) { r = null; }
   // Le retour du système (fenêtre d'empreinte ou de code) arrive avant appStateChange : on attend un peu.
   setTimeout(() => { LOCK.busy = false; }, 600);
   if (r && r.ok) { lockHide(); return true; }
@@ -5387,9 +5408,9 @@ async function fromServer(p) {
 }
 // Patch 8 : lecture du compte entier sur le serveur (réglages + toutes les collections), partagée par la sauvegarde
 // et l'effacement (qui garde les documents tels quels pour « Annuler »).
-async function readAccount() {
-  const de = cuid(); // compte lu : un effacement s'arrête si un autre compte est ouvert entre-temps
-  const [st, ...cols] = await fromServer(Promise.all([getDocFromServer(uref('meta', 'settings'))].concat(BK_COLS.map(c => getDocsFromServer(ucol(c))))));
+// `de` = compte lu (par défaut celui qui est ouvert) : un effacement s'arrête si un autre est ouvert entre-temps.
+async function readAccount(de = cuid()) {
+  const [st, ...cols] = await fromServer(Promise.all([getDocFromServer(doc(db, 'users', de, 'meta', 'settings'))].concat(BK_COLS.map(c => getDocsFromServer(collection(db, 'users', de, c))))));
   return { de, st, cols: Object.fromEntries(BK_COLS.map((c, i) => [c, cols[i].docs])) };
 }
 function backupFrom(acc) {
@@ -5429,12 +5450,12 @@ function validItem(it, kind) {
 function parseBackup(text) {
   let o = null;
   try { o = JSON.parse(text); } catch (e) { /* pas du JSON */ }
-  if (!o || o.app !== 'P-Flow' || !Array.isArray(o.entries) || !Array.isArray(o.recurring)) throw new Error('Ce fichier n\'est pas une sauvegarde P-Flow.');
-  if ((Number(o.dataVersion) || 1) > DATA_VERSION) throw new Error('Cette sauvegarde vient d\'une version plus récente de P-Flow : mets l\'appli à jour pour la restaurer.');
+  if (!o || o.app !== 'P-Flow' || !Array.isArray(o.entries) || !Array.isArray(o.recurring)) throw new Error('Ce fichier n\'est pas une sauvegarde Pofly.');
+  if ((Number(o.dataVersion) || 1) > DATA_VERSION) throw new Error('Cette sauvegarde vient d\'une version plus récente de Pofly : mets l\'appli à jour pour la restaurer.');
   const r = { when: o.exportedAt, invalid: 0 };
   for (const c of BK_COLS) {
     const arr = Array.isArray(o[c]) ? o[c] : [];
-    if (arr.length > 100000) throw new Error('Ce fichier est trop gros pour être une sauvegarde P-Flow.');
+    if (arr.length > 100000) throw new Error('Ce fichier est trop gros pour être une sauvegarde Pofly.');
     r[c] = arr.filter(x => validItem(x, c));
     r.invalid += arr.length - r[c].length;
   }
@@ -5523,7 +5544,7 @@ $('#import-file').addEventListener('change', async e => {
   if (blocked()) return;
   setBk('Lecture du fichier…');
   try {
-    if (f.size > 20e6) throw new Error('Ce fichier est trop gros pour être une sauvegarde P-Flow.');
+    if (f.size > 20e6) throw new Error('Ce fichier est trop gros pour être une sauvegarde Pofly.');
     BK.plan = await planRestore(parseBackup(await f.text()), 'fichier');
     setBk('');
   } catch (x) { BK.plan = null; setBk(x.message || 'Ce fichier n\'a pas pu être lu.', true); }
@@ -5594,7 +5615,7 @@ function renderBackup() {
   if (!isNative) Drive.prepareWeb(S.user && S.user.email).catch(() => {});
   let h;
   if (!c.drive) {
-    h = '<p class="hint">Copie automatique de tes données dans ton Google Drive, dans un dossier « P-Flow Sauvegardes ». P-Flow ne voit que les fichiers qu\'il crée, rien d\'autre de ton Drive.</p>' +
+    h = '<p class="hint">Copie automatique de tes données dans ton Google Drive, dans un dossier « P-Flow Sauvegardes ». Pofly ne voit que les fichiers qu\'il crée, rien d\'autre de ton Drive.</p>' +
       '<div><button class="btn ghost" data-act="drive-connect"' + (BK.busy ? ' disabled' : '') + '>Connecter Google Drive</button></div>';
   } else {
     h = '<div class="meta-line"><span>Dernière copie sur Drive</span><b>' + (c.derniere ? esc(fmtWhen(c.derniere)) : 'pas encore') + '</b></div>' +
@@ -5784,11 +5805,11 @@ function commuOpen(sub) {
   if (CM.api) { CM.api.open(sub); return; }
   if (CM.load || Date.now() - CM.ko < 1e4) return;
   CM.load = import('./commu.js').then(m => {
-    CM.api = m.creer({ db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, openChoice, tsMs, dateFr, verLabel, MONTHS, today: () => TODAY });
+    CM.api = m.creer({ db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, openChoice, tsMs, dateFr, verLabel, MONTHS, today: () => TODAY, MAIL_RE, version: /^\d/.test(RAW_VERSION) ? RAW_VERSION : '0.0.0', plateforme });
     if (S.ready) render();
   }, () => { CM.load = null; CM.ko = Date.now(); toast('Écran indisponible hors ligne.', true); });
 }
-$('#id-texte').addEventListener('input', () => { if (CM.api) CM.api.compteur(); });
+['#id-texte', '#pb-texte'].forEach(s => $(s).addEventListener('input', () => { if (CM.api) CM.api.compteur(); }));
 $('#adm-form').addEventListener('submit', e => { e.preventDefault(); if (CM.api && CM.api.ajouterAdmin($('#adm-email').value.trim().toLowerCase())) $('#adm-email').value = ''; });
 // Suivi : version, type d'appareil, mois de création du compte et dernier jour d'ouverture ; une écriture par jour au plus.
 // Se coupe dans À propos (`pf-suivi` = 0) : la ligne de l'appareil est alors effacée.
@@ -5805,6 +5826,27 @@ $('#suivi-toggle').addEventListener('change', e => {
   lsSet('pf-suivi', on ? '1' : '0'); lsDel('pf-suivi-' + u.uid);
   if (on) suiviPing(u); else write(deleteDoc(doc(db, 'stats', u.uid + '_' + plateforme())), 'Suivi coupé et effacé');
 });
+
+/* ----- supprimer son compte (patch 15) : src/compte.js, chargé à l'ouverture de la fenêtre ----- */
+const CP = { load: null, api: null };
+function compteOpen(f) {
+  if (CP.api) return Promise.resolve(f(CP.api));
+  if (!CP.load) CP.load = import('./compte.js').then(m => (CP.api = m.creer({ db, S, PT, $, esc, isNative, lsGet, lsSet, joinFr, authErr, needNet, blocked, openPanel, layerOpen: () => layerOpen(pbg), riseIn, readAccount, backupFrom, saveBackupFile, bkName, BK, erPlan, erTxt, accepte, OFFLINE_MSG,
+    fermer() { LOGIN.part = true; stopReq(); stopData(); stopPartages(); commuStop(); }, rouvrir(u) { LOGIN.part = false; routeUser(u); }, nettoyer: compteFini })));
+  return CP.load.then(f, e => { CP.load = null; toast('Écran indisponible hors ligne.', true); throw e; });
+}
+$('#panel-body').addEventListener('input', e => { if (e.target.id === 'sp-confirm' && CP.api) CP.api.saisie(); });
+// Compte supprimé : plus rien à son nom sur l'appareil (l'apparence reste), puis l'appli repart de l'écran de connexion.
+function compteFini(uid) {
+  try { Object.keys(localStorage).filter(k => k.startsWith('pf-') && k.includes(uid)).concat(ER_LOCAL, 'pf-invit', 'pf-tuto', 'pf-accent').forEach(lsDel); } catch (e) { /* stockage indisponible */ }
+  try { sessionStorage.setItem('pf-supprime', '1'); } catch (e) { /* le message ne s'affichera pas */ }
+  location.reload();
+}
+// Coupée en route : elle finit ici. Connexion trop ancienne ou réseau perdu : se reconnecter suffit pour finir.
+function compteReprise(user) {
+  LOGIN.part = true;
+  compteOpen(x => x.reprendre(user)).catch(async () => { LOGIN.part = false; if (S.user !== user) return; LOGIN.msg = 'Reconnecte-toi pour finir la suppression de ton compte.'; await logout(); });
+}
 
 /* ----- foyer partagé : chacun sur son téléphone (patch 13, niveau 2) ----- */
 // Les données restent dans le compte du propriétaire (`users/{son uid}`) : rien n'est copié ni déplacé. Une fiche
@@ -5885,7 +5927,7 @@ function openInviter() {
   if (!ms.length) return;
   openPanel('Inviter', (ms.length > 1 ? '<div class="field"><span class="field-label">Qui\u00a0?</span><div class="seg qui' + (ms.length > 2 ? ' haut' : '') + '" id="iv-qui" role="group" aria-label="Qui\u00a0?">' + ms.map((m, i) => '<button type="button" data-act="iv-qui" data-v="' + esc(m.id) + '" aria-pressed="' + !i + '">' + avatar(m.id, 's') + '<span>' + esc(m.nom) + '</span></button>').join('') + '</div></div>' : '') +
     '<div class="field"><label class="field-label" for="iv-mail">' + (ms.length > 1 ? 'Son adresse email' : 'Adresse email de ' + esc(ms[0].nom)) + '</label><input class="input" id="iv-mail" type="email" autocomplete="off" autocapitalize="none" placeholder="email@exemple.fr"></div>' +
-    '<p class="hint">Celle de son compte P-Flow' + (S.isAdmin ? ' (son accès s\'ouvre en même temps)' : ' (il lui faut déjà un accès)') + '. L\'invitation s\'affichera à l\'ouverture de l\'appli.</p>' +
+    '<p class="hint">Celle de son compte Pofly' + (S.isAdmin ? ' (son accès s\'ouvre en même temps)' : ' (il lui faut déjà un accès)') + '. L\'invitation s\'affichera à l\'ouverture de l\'appli.</p>' +
     '<p class="hint">Cette personne verra et modifiera <b>tout ton compte</b>. Tu peux arrêter quand tu veux.</p>' +
     '<p class="error" id="iv-error" role="alert"></p><div><button type="button" class="btn primary block" data-act="iv-go" data-id="' + esc(ms[0].id) + '">Inviter</button></div>');
   setTimeout(() => { const i = $('#iv-mail'); if (i && layerOpen(pbg)) i.focus({ preventScroll: true }); }, 320);
@@ -5901,9 +5943,9 @@ async function inviter(btn) {
   const ref = doc(db, 'partages', pid(S.user.uid, email)), data = { de: S.user.uid, email, nom: foyer().ms[0].nom, membre: m.id, at: serverTimestamp() };
   if (!await ptWrite(btn, () => setDoc(ref, data), '#iv-error')) return;
   closePanel();
-  const plus = S.isAdmin && !S.allow.includes(email); // l'administrateur ouvre aussi l'accès à P-Flow
+  const plus = S.isAdmin && !S.allow.includes(email); // l'administrateur ouvre aussi l'accès à Pofly
   if (plus) write(setDoc(doc(db, 'allowlist', email), { addedAt: serverTimestamp() }));
-  toast(m.nom + (plus ? '\u00a0: invitation prête, accès à P-Flow ouvert' : '\u00a0: invitation prête'));
+  toast(m.nom + (plus ? '\u00a0: invitation prête, accès à Pofly ouvert' : '\u00a0: invitation prête'));
 }
 function retirerAcces(btn) {
   const x = PT.envoyes.find(i => i.id === btn.dataset.id); if (!x || needNet()) return;
@@ -6003,7 +6045,7 @@ function tutoSteps(depuis) {
   const plus = ['.side-add', '.tabbar .fab'], regl = ['.nav [data-view="reglages"]', '.tabbar [data-view="reglages"]'];
   const st = [
     { el: ['#v-mois .hero'], t: $('#hero-mode').hidden ? 'Ici, ce qu\'il te reste ce mois-ci.' : 'Ici, ce qu\'il te reste ce mois-ci. L\'interrupteur montre ton compte en banque ou le reste du mois.' },
-    { el: plus, d: '0.2.0', t: 'Le +\u00a0: note une dépense, un revenu ou une dette. Glisse la fenêtre vers le bas pour voir un autre écran\u00a0: elle t\'attend en brouillon.', n: 'Une dette\u00a0? Touche + puis «\u00a0Dette\u00a0»\u00a0: P-Flow compte les mensualités et te dit quand elle est finie.' },
+    { el: plus, d: '0.2.0', t: 'Le +\u00a0: note une dépense, un revenu ou une dette. Glisse la fenêtre vers le bas pour voir un autre écran\u00a0: elle t\'attend en brouillon.', n: 'Une dette\u00a0? Touche + puis «\u00a0Dette\u00a0»\u00a0: Pofly compte les mensualités et te dit quand elle est finie.' },
     foyerOn() ? { el: plus, d: '0.2.2', t: 'Dans le +, «\u00a0Qui\u00a0?\u00a0» dit à qui c\'est\u00a0: une personne, ou commun.' } : null,
     { el: ['#ctx .pill'], d: '0.2.1', t: 'Change de mois avec les flèches. Touche le nom du mois\u00a0: son calendrier montre aussi tes dépenses jour par jour.', n: 'Touche le nom du mois\u00a0: son calendrier montre aussi tes dépenses jour par jour.' },
     { el: ['#ctx [data-act="er-menu"]'], d: '0.2.1', t: 'Les trois points\u00a0: ajoute un budget ou une note, ou efface le mois.', n: 'Les trois points\u00a0: ajoute un budget ou une note du mois.' },
@@ -6015,11 +6057,12 @@ function tutoSteps(depuis) {
     { el: ['#lists'], t: 'Tes opérations, avec leur catégorie. Touche-en une pour la modifier.' },
     { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes\u00a0: ce qui revient chaque semaine, mois ou année.' },
     { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année\u00a0: ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
-    { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages\u00a0: couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte\u00a0: verrouille P-Flow avec ton empreinte.' },
+    { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages\u00a0: couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte\u00a0: verrouille Pofly avec ton empreinte.' },
     foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer\u00a0: invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
       : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne\u00a0: la part de chacun, et chacun sur son téléphone.' },
     { el: regl, d: '0.2.2', t: 'Une idée\u00a0? Réglages → Tes idées\u00a0: propose-la et vote pour les prochaines nouveautés.' },
-    S.isAdmin ? { el: regl, d: '0.2.2', t: 'Réglages → Administration\u00a0: accès, idées reçues, votes et suivi de l\'appli.' } : null,
+    { el: regl, d: '0.2.3', t: 'Un souci\u00a0? Écris-nous dans Réglages → «\u00a0Un problème\u00a0?\u00a0». Ton compte se supprime dans Mon compte.' },
+    S.isAdmin ? { el: regl, d: '0.2.2', t: 'Réglages → Administration\u00a0: accès, problèmes, idées reçues, votes et suivi de l\'appli.' } : null,
   ];
   if (!isNative) st.forEach(x => { if (x) x.t = x.t.replace('import, et', 'import et'); });
   return st.filter(x => x && (!depuis || (x.d && verNum(x.d) > depuis))).filter(x => firstVis(x.el)).map(x => (depuis && x.n ? Object.assign(x, { t: x.n }) : x));
@@ -6027,7 +6070,7 @@ function tutoSteps(depuis) {
 // Mini-visite après une mise à jour (accord du propriétaire, 23/12/2026) : seulement ce qui est arrivé depuis la dernière
 // version vue sur cet appareil. Rouverte depuis « À propos » : les nouveautés de cette version.
 const verNum = v => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m[1] * 1e6 + m[2] * 1e3 + +m[3] : 0; };
-const TUTO_NEWS = ['0.1.9', '0.2.0', '0.2.1', '0.2.2']; // versions qui ont au moins une étape (0.1.9 : Android seulement)
+const TUTO_NEWS = ['0.1.9', '0.2.0', '0.2.1', '0.2.2', '0.2.3']; // versions qui ont au moins une étape (0.1.9 : Android seulement)
 let newsFrom = 0;
 function tutoStart(depuis) {
   if (!S.ready || TUTO.on) return;
@@ -6172,7 +6215,7 @@ function renderBkRemind() {
 function tutoOffer() {
   if (!S.ready || lsGet('pf-tuto') !== null || layerOpen(bg) || layerOpen(pbg)) return;
   lsSet('pf-tuto', 'propose');
-  openPanel('Bienvenue sur P-Flow', '<p>On fait le tour en 1 minute ?</p><div class="btn-row"><button type="button" class="btn ghost" data-act="tuto-later">Plus tard</button><button type="button" class="btn primary" data-act="tuto-start">Oui</button></div>');
+  openPanel('Bienvenue sur Pofly', '<p>On fait le tour en 1 minute ?</p><div class="btn-row"><button type="button" class="btn ghost" data-act="tuto-later">Plus tard</button><button type="button" class="btn primary" data-act="tuto-start">Oui</button></div>');
 }
 
 /* ---------- import d'un tableau ou d'un relevé de banque (patch 6, points 1 et 1 bis) ---------- */
@@ -6269,7 +6312,7 @@ function impTableHtml() {
 // Sous « Dépenses / Revenus » : redessiné seul quand on change de sens (le .seg est gardé, sa transition se joue).
 function impTableRest() {
   const L = impTableLines(), add = L.filter(l => !l.dup), dups = L.length - add.length;
-  const notes = [dups ? plural(dups, 'ligne') + ' déjà dans P-Flow' : '', IMP.bad ? plural(IMP.bad, 'ligne') + ' sans date, libellé ou montant' : ''].filter(Boolean);
+  const notes = [dups ? plural(dups, 'ligne') + ' déjà dans Pofly' : '', IMP.bad ? plural(IMP.bad, 'ligne') + ' sans date, libellé ou montant' : ''].filter(Boolean);
   return (isPro() && add.some(l => l.amount > 0) ? '<label class="check"><span>Revenus soumis à l\'URSSAF<small>Ton chiffre d\'affaires. Pas la CAF ni un salaire.</small></span><input type="checkbox" data-imp="urs"' + (IMP.urs ? ' checked' : '') + '></label>' : '') +
     (add.length ? '<h3>Aperçu</h3><div>' + add.slice(0, 6).map(l => impRowHtml(l.label, l.date, l.amount)).join('') + '</div>' + (add.length > 6 ? '<p class="hint">Et ' + plural(add.length - 6, 'autre') + '.</p>' : '') : '') +
     (notes.length ? '<p class="hint">' + esc(notes.join(' · ')) + '.</p>' : '') +
@@ -6338,7 +6381,7 @@ function impBankHtml() {
   let h = '<p class="hint">' + esc(IMP.name) + ' · du ' + esc(dShort(d0)) + ' au ' + esc(dShort(d1) + ' ' + d1.slice(0, 4)) + ' · ' + plural(L.length, 'ligne') + '</p>' + impColsHtml();
   if (P.solde) h += '<h3>Solde du compte</h3>' + sw('data-imp="solde"', P.solde.on, eur(P.solde.montant) + ' le ' + dShort(P.solde.date), 'Ce qui est prévu sur ton compte repart de là.');
   else if (P.askSolde) h += '<h3>Solde du compte</h3><div class="field"><span class="field-label">Ton solde le ' + esc(dShort(d1)) + ' (facultatif)</span><div class="amount-wrap small"><input id="imp-solde" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Solde en euros"><span>€</span></div><p class="hint">« − » devant si tu es à découvert.</p></div>';
-  if (known) h += '<p class="notice">' + plural(known, 'ligne') + ' déjà dans P-Flow : rien à ajouter.</p>';
+  if (known) h += '<p class="notice">' + plural(known, 'ligne') + ' déjà dans Pofly : rien à ajouter.</p>';
   if (urs.length) h += '<h3>URSSAF payée</h3>' + urs.map(l => sw('data-imp="l" data-i="' + l.i + '"', l.on, 'URSSAF ' + perTxt(l.pid) + ' : ' + eur(Math.abs(l.amount)), 'payée le ' + dShort(l.date))).join('');
   if (eps.length) h += '<h3>Épargne</h3>' + eps.map(l => sw('data-imp="l" data-i="' + l.i + '"', l.on, l.acc + ' : ' + (l.amount < 0 ? 'mis de côté ' : 'repris ') + eur(Math.abs(l.amount)), dShort(l.date))).join('');
   if (P.fixes.length) h += '<h3>Fixes repérés</h3>' + P.fixes.map((f, k) => sw('data-imp="fix" data-k="' + k + '"', f.on, f.label + ' : ' + (f.type === 'revenu' ? '+' : MINUS) + eur(f.amount), 'le ' + (f.day === 1 ? '1er' : f.day) + ' de chaque mois, depuis ' + mShort(f.start))).join('');

@@ -4,15 +4,18 @@
 //   idees/{id} = { titre, texte, statut: 'vote' | 'encours' | 'fait', at } : nouveautés prévues, écrites par un administrateur ;
 //   idees/{id}/votes/{uid} = { at } : une voix par personne ; total par requête count() ;
 //   stats/{uid}_{appareil} = { jour, version, plateforme, cree } : suivi, sans montant, libellé, email ni nom ;
-//   administrateurs/{email} = { at } : ajoutés et retirés par le propriétaire seul.
-import { collection, doc, query, where, onSnapshot, setDoc, deleteDoc, getDoc, getDocs, getCountFromServer, serverTimestamp, writeBatch } from 'firebase/firestore';
+//   administrateurs/{email} = { at } : ajoutés et retirés par le propriétaire seul ;
+//   problemes/{uid}_{jour}_{1..3} (patch 15) = { uid, texte, version, plateforme, at, email?, regle? } : « Un problème ? », lu
+//     par son auteur et les administrateurs ; `email` seulement si la personne veut une réponse, retiré quand c'est réglé ;
+//     message effacé 90 jours après « Réglé ».
+import { collection, doc, query, where, onSnapshot, setDoc, deleteDoc, deleteField, updateDoc, getDoc, getDocs, getCountFromServer, serverTimestamp, writeBatch } from 'firebase/firestore';
 
-export const TEXTE_MAX = 300, TITRE_MAX = 80, PAR_JOUR = 3;
+export const TEXTE_MAX = 300, TITRE_MAX = 80, PAR_JOUR = 3, PB_MAX = 500, PB_GARDE = 90;
 export const STATUTS = [['vote', 'Au vote'], ['encours', 'En cours'], ['fait', 'Fait']];
 const statutTxt = s => (STATUTS.find(x => x[0] === s) || STATUTS[0])[1];
 
 /* ---------- calculs purs (tests/commu.mjs) ---------- */
-const VIDES = new Set('les des une par sur est pas que qui son ses mes mon tes ton aux car ici ces cet oui non ils lui moi toi avec dans pour plus moins mais sans sous chez leur leurs cette ceux elle elles nous vous votre notre mettre mettez faire fait ajouter ajoute ajout avoir etre serait sera peut pouvoir pourrait faudrait faut bien aussi comme quand tout tous toute toutes appli application pflow flow chaque entre depuis juste vraiment merci bonjour salut quelque chose voir'.split(' '));
+const VIDES = new Set('les des une par sur est pas que qui son ses mes mon tes ton aux car ici ces cet oui non ils lui moi toi avec dans pour plus moins mais sans sous chez leur leurs cette ceux elle elles nous vous votre notre mettre mettez faire fait ajouter ajoute ajout avoir etre serait sera peut pouvoir pourrait faudrait faut bien aussi comme quand tout tous toute toutes appli application pflow pofly flow chaque entre depuis juste vraiment merci bonjour salut quelque chose voir'.split(' '));
 export function motsDe(t) {
   const s = String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return new Set(s.split(/[^a-z0-9]+/).filter(w => w.length > 2 && !VIDES.has(w)).map(w => w.replace(/(s|x)$/, '').slice(0, 6)));
@@ -56,14 +59,16 @@ export const idJour = (uid, ms, n) => uid + '_' + Math.floor(ms / 864e5) + '_' +
 /* ---------- écrans ---------- */
 // c : ce que main.js prête (base, état, petites fonctions d'affichage).
 export function creer(c) {
-  const { db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, openChoice, tsMs, dateFr, verLabel, MONTHS, today } = c;
-  const M = { unsubs: [], idees: [], votes: new Map(), miennes: [], pret: false, refus: false, busy: new Set(), stats: null, dl: null, admins: [], lu: 0, vu: 0, edit: null };
+  const { db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, openChoice, tsMs, dateFr, verLabel, MONTHS, today, MAIL_RE, version, plateforme } = c;
+  const M = { unsubs: [], idees: [], votes: new Map(), miennes: [], pret: false, refus: false, busy: new Set(), pbs: [], aide: false, stats: null, dl: null, admins: [], lu: 0, vu: 0, edit: null };
   const uid = () => S.user.uid, ref = (...p) => doc(db, ...p), propre = (t, n) => String(t || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   const lire = snap => snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
   const redraw = () => { renderIdees(); renderAdmin(); };
-  function stop() { M.unsubs.forEach(u => { try { u(); } catch (e) { /* ignoré */ } }); M.unsubs = []; M.idees = []; M.votes.clear(); M.miennes = []; M.pret = false; M.refus = false; M.stats = null; M.dl = null; M.admins = []; M.busy.clear(); M.lu = M.vu = 0; }
+  const poster = (p, data) => { let t; return Promise.race([setDoc(p, data), new Promise((r, rej) => { t = setTimeout(() => rej({ code: 'unavailable' }), 12000); })]).finally(() => clearTimeout(t)); };
+  function stop() { M.unsubs.forEach(u => { try { u(); } catch (e) { /* ignoré */ } }); M.unsubs = []; M.pbs = []; M.on = M.aide = false; M.idees = []; M.votes.clear(); M.miennes = []; M.pret = false; M.refus = false; M.stats = null; M.dl = null; M.admins = []; M.busy.clear(); M.lu = M.vu = 0; }
   function start() {
-    if (M.unsubs.length || !S.user) return;
+    if (M.on || !S.user) return;
+    M.on = true;
     const non = () => { M.refus = true; redraw(); }; // règles pas encore recopiées dans la console, ou accès retiré
     M.unsubs.push(onSnapshot(collection(db, 'idees'), snap => { M.idees = lire(snap).filter(x => typeof x.titre === 'string' && x.titre); M.pret = true; redraw(); compter(); }, non));
     M.unsubs.push(onSnapshot(query(collection(db, 'suggestions'), where('uid', '==', uid())), snap => { M.miennes = lire(snap).sort((a, b) => tsMs(b.at) - tsMs(a.at)); redraw(); }, () => {}));
@@ -109,12 +114,50 @@ export function creer(c) {
     const now = Date.now(), n = [1, 2, 3].find(k => !M.miennes.some(s => s.id === idJour(uid(), now, k)));
     if (!n) return err('Trois idées par jour au plus\u00a0: reviens demain.');
     M.busy.add('envoi'); btn.disabled = true;
-    let timer;
-    try { await Promise.race([setDoc(ref('suggestions', idJour(uid(), now, n)), { uid: uid(), texte, at: serverTimestamp() }), new Promise((r, rej) => { timer = setTimeout(() => rej({ code: 'unavailable' }), 12000); })]); t.value = ''; compteur(); toast('Merci\u00a0! Idée envoyée'); }
+    try { await poster(ref('suggestions', idJour(uid(), now, n)), { uid: uid(), texte, at: serverTimestamp() }); t.value = ''; compteur(); toast('Merci\u00a0! Idée envoyée'); }
     catch (e) { err(e && e.code === 'permission-denied' ? 'Pas envoyée. Vérifie la date de ton appareil et réessaie.' : 'Pas envoyée. Réessaie plus tard.'); }
-    clearTimeout(timer); M.busy.delete('envoi'); btn.disabled = false;
+    M.busy.delete('envoi'); btn.disabled = false;
   }
-  function compteur() { const t = $('#id-texte'); $('#id-nb').textContent = t.value.length + ' / ' + TEXTE_MAX; }
+  function compteur() { $('#id-nb').textContent = $('#id-texte').value.length + ' / ' + TEXTE_MAX; $('#pb-nb').textContent = $('#pb-texte').value.length + ' / ' + PB_MAX; }
+
+  /* ----- « Un problème ? » (patch 15) ----- */
+  function startAide() {
+    if (M.aide || !S.user) return;
+    M.aide = true;
+    M.unsubs.push(onSnapshot(query(collection(db, 'problemes'), where('uid', '==', uid())), snap => { M.pbs = lire(snap).sort((a, b) => tsMs(b.at) - tsMs(a.at)); renderAide(); }, () => {}));
+  }
+  function renderAide() {
+    if ($('#sub-aide').hidden) return;
+    $('#pb-mail').textContent = S.user.email || '';
+    $('#pb-miens').hidden = !M.pbs.length;
+    $('#pb-list').innerHTML = M.pbs.map(p => { const ms = tsMs(p.regle || p.at); return '<div class="req-row"><span class="who"><span>' + esc(p.texte) + '</span><small>' + (p.regle ? 'Réglé' : 'Envoyé') + (ms ? ' le ' + esc(dateFr(ms)) : '') + '</small></span><span class="acts"><button type="button" class="btn ghost sm danger" data-act="pb-suppr" data-id="' + esc(p.id) + '">Supprimer</button></span></div>'; }).join('');
+  }
+  async function envoyerPb(btn) {
+    const t = $('#pb-texte'), texte = propre(t.value, PB_MAX), err = m => { $('#pb-error').textContent = m; };
+    err('');
+    if (texte.length < 5) return err('Décris le problème en quelques mots.');
+    if (M.busy.has('pb') || needNet()) return;
+    const now = Date.now(), n = [1, 2, 3].find(k => !M.pbs.some(s => s.id === idJour(uid(), now, k)));
+    if (!n) return err('Trois messages par jour au plus\u00a0: reviens demain.');
+    const d = { uid: uid(), texte, version, plateforme: plateforme(), at: serverTimestamp() };
+    if ($('#pb-rep').checked && S.user.email) d.email = S.user.email.toLowerCase();
+    M.busy.add('pb'); btn.disabled = true;
+    try { await poster(ref('problemes', idJour(uid(), now, n)), d); t.value = ''; compteur(); toast('Merci\u00a0! Message envoyé'); }
+    catch (e) { err(e && e.code === 'permission-denied' ? 'Pas envoyé. Vérifie la date de ton appareil et réessaie.' : 'Pas envoyé. Réessaie plus tard.'); }
+    M.busy.delete('pb'); btn.disabled = false;
+  }
+  // Administrateur : répondre ouvre son appli d'email ; « Réglé » retire l'adresse et garde le message 90 jours.
+  const APP_COURT = { android: 'Android', pc: 'PC', iphone: 'iPhone', mobile: 'Android (navigateur)' };
+  const lienMail = p => 'mailto:' + encodeURIComponent(p.email).replace('%40', '@') + '?subject=' + encodeURIComponent('Pofly\u00a0: ton message') + '&body=' + encodeURIComponent('\n\n«\u00a0' + p.texte + '\u00a0»');
+  function renderPbs() {
+    const L = S.pbs.filter(p => !p.regle && typeof p.texte === 'string').sort((a, b) => tsMs(b.at) - tsMs(a.at));
+    $('#ad-pbs').innerHTML = L.length ? L.map(p => { const rep = typeof p.email === 'string' && MAIL_RE.test(p.email), ms = tsMs(p.at); return '<div class="req-row"><span class="who"><span>«\u00a0' + esc(p.texte) + '\u00a0»</span><small>' + esc([verLabel(String(p.version || '')), APP_COURT[p.plateforme] || '', ms ? dateFr(ms) : ''].filter(Boolean).join(' · ')) + (rep ? '' : ' · sans réponse demandée') + '</small></span><span class="acts">' +
+      (rep ? '<a class="btn primary sm" href="' + esc(lienMail(p)) + '">Répondre</a>' : '') + '<button type="button" class="btn ghost sm" data-act="ad-regle" data-id="' + esc(p.id) + '">Réglé</button></span></div>'; }).join('') : '<p class="empty">Aucun problème en attente.</p>';
+  }
+  function menage() {
+    const vieux = S.pbs.filter(p => p.regle && Date.now() - tsMs(p.regle) > PB_GARDE * 864e5); if (!vieux.length || !navigator.onLine) return;
+    const b = writeBatch(db); vieux.slice(0, 400).forEach(p => b.delete(ref('problemes', p.id))); b.commit().catch(() => {}); // sinon à la prochaine ouverture
+  }
   const arme = (btn, txt) => { if (btn.classList.contains('armed')) return true; btn.classList.add('armed'); btn.textContent = txt; return false; };
 
   /* ----- administrateur ----- */
@@ -124,6 +167,7 @@ export function creer(c) {
   const groupes = () => regrouper(S.recues.filter(s => !s.idee && typeof s.texte === 'string').map(s => ({ id: s.id, texte: s.texte, t: tsMs(s.at) })));
   function renderAdmin() {
     const box = $('#ad-suivi'); if (!box || !S.isAdmin || $('#sub-admin').hidden) return;
+    renderPbs();
     const G = groupes();
     $('#ad-idees').innerHTML = G.length ? G.map(g => '<div class="req-row"><span class="who">' + (g.length > 1 ? '<b>' + g.length + ' idées proches</b>' : '') + g.map(x => '<span>«\u00a0' + esc(x.texte) + '\u00a0»</span>').join('') + '</span><span class="acts"><button type="button" class="btn primary sm" data-act="ad-publier" data-g="' + esc(g[0].id) + '">Mettre au vote</button>' +
       (M.idees.length ? '<button type="button" class="btn ghost sm" data-act="ad-joindre" data-g="' + esc(g[0].id) + '">Joindre</button>' : '') + '<button type="button" class="btn ghost sm danger" data-act="ad-suppr" data-g="' + esc(g[0].id) + '">Supprimer</button></span></div>').join('') : '<p class="empty">Aucune idée en attente.</p>';
@@ -180,7 +224,10 @@ export function creer(c) {
     if (a === 'id-vote') voter(t);
     else if (a === 'id-envoyer') envoyer(t);
     else if (a === 'id-suppr') { if (needNet() || !arme(t, 'Confirmer')) return; write(deleteDoc(ref('suggestions', t.dataset.id)), 'Idée supprimée'); }
+    else if (a === 'pb-envoyer') envoyerPb(t);
+    else if (a === 'pb-suppr') { if (needNet() || !arme(t, 'Confirmer')) return; write(deleteDoc(ref('problemes', t.dataset.id)), 'Message supprimé'); }
     else if (!S.isAdmin) return;
+    else if (a === 'ad-regle') { if (!needNet()) write(updateDoc(ref('problemes', t.dataset.id), { regle: serverTimestamp(), email: deleteField() }), 'Réglé'); }
     else if (a === 'ad-publier') { if (g) openIdee(null, g); }
     else if (a === 'ad-nouvelle') openIdee(null, null);
     else if (a === 'ad-edit') { const x = M.idees.find(i => i.id === t.dataset.id); if (x) openIdee(x); }
@@ -199,6 +246,8 @@ export function creer(c) {
     if (!S.allow.includes(email)) b.set(ref('allowlist', email), { addedAt: serverTimestamp() });
     write(b.commit(), email + ' est administrateur'); return true;
   }
-  function open(sub) { start(); if (sub === 'admin') chargerSuivi(); redraw(); compter(true); }
+  function open(sub) {
+    if (sub === 'aide') { startAide(); renderAide(); return; }
+    start(); if (sub === 'admin') { chargerSuivi(); menage(); } redraw(); compter(true); }
   return { open, stop, act, compteur, ajouterAdmin, renderIdees, renderAdmin };
 }

@@ -1,4 +1,4 @@
-# P-Flow
+# Pofly (avant : P-Flow)
 
 **Know where your money flows.**
 
@@ -37,7 +37,7 @@ npx cap sync android # copie dans le projet Android
 
 Une nouvelle version est publiée quand le numéro de `package.json` change (sinon, un push sur `main` vérifie seulement la construction). `.github/workflows/build.yml` :
 1. construit la version web et la publie sur GitHub Pages ;
-2. construit et signe l'APK, publiée dans les Releases sous le nom `P-Flow-<version>.apk`, avec les nouveautés de `notes-de-version/<version>.md` ;
+2. construit et signe l'APK, publiée dans les Releases sous le nom `Pofly-<version>.apk`, avec les nouveautés de `notes-de-version/<version>.md` ;
 3. publie `version.json`, que l'appli lit pour proposer les mises à jour.
 
 Tests de non-régression des données : voir `tests/README.md`.

@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#EEF2FB" id="meta-theme">
 <meta name="description" content="Know where your money flows.">
-<title>P-Flow</title>
+<title>Pofly</title>
 <link rel="icon" href="./icon-192.png?v=6" type="image/png" sizes="192x192">
 <link rel="icon" href="./icon.svg?v=6" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=6">
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="P-Flow">
+<meta name="apple-mobile-web-app-title" content="Pofly">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>
 /* Apparence propre à cet appareil (thème, noir absolu, taille du texte, effets), appliquée avant
@@ -81,6 +81,7 @@
   <symbol id="i-idee" viewBox="0 0 24 24"><path d="M9 17.5h6M10 20.5h4"/><path d="M12 3.5a6 6 0 0 0-3.6 10.8c.5.4.8 1 .8 1.7v.5h5.6V16c0-.7.3-1.3.8-1.7A6 6 0 0 0 12 3.5z"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5h4"/></symbol>
+  <symbol id="i-aide" viewBox="0 0 24 24"><path d="M4 6.8A2.8 2.8 0 0 1 6.8 4h10.4A2.8 2.8 0 0 1 20 6.8v6.9a2.8 2.8 0 0 1-2.8 2.8H11l-4.2 3.6v-3.6A2.8 2.8 0 0 1 4 13.7z"/><path d="M12 7.4v3.4M12 13.3v.1"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M10 16.5L5.5 12 10 7.5M5.5 12H15"/></symbol>
 </svg>
 
@@ -94,10 +95,11 @@
 <div class="screen" id="s-login" hidden>
   <form class="screen-card" id="login-form" novalidate>
     <div class="auth-brand">
-      <!-- Patch 6 : logo complet (monogramme + nom), même dessin que l'icône. -->
-      <h1 class="lockup"><svg viewBox="0 0 143.24 50.02" fill="currentColor" role="img" aria-label="Pocket Flow"><path d="M22.05,28.1c2.2-.81,4-1.88,5.42-3.19,1.44-1.32,2.48-2.81,3.17-4.51.66-1.7.99-3.4.99-5.12,0-1.93-.3-3.78-.96-5.63-.66-1.85-1.67-3.47-3.09-4.89-1.39-1.44-3.22-2.58-5.42-3.45-2.2-.86-4.84-1.32-7.91-1.32H0v49.36h10.14v-20.07h4.1c3.02,0,5.63-.41,7.8-1.19ZM10.14,19.61v-9.93h3.65c2.38,0,4.1.56,5.22,1.62,1.09,1.09,1.65,2.33,1.65,3.7s-.56,2.41-1.65,3.29c-1.11.89-2.84,1.32-5.22,1.32h-3.65Z"/><path d="M43.81,2.66c-.03,1.52.04,14.63-13.92,23.55-15.51,9.91-18.18,19.12-18.29,23.18h8.62c.15-1.72,1.34-6.89,9.4-13.2v13.2h7.6v-18.6c2.61-2.08,4.79-4.31,6.59-6.59v25.19h8.62V2.46l-8.62.05v.15Z"/><path d="M78.35,7.19c-.3-.86-.79-1.63-1.44-2.3-.66-.67-1.51-1.21-2.54-1.61-1.03-.41-2.27-.61-3.71-.61h-6.66v20.75h4.75v-7.03h1.92c1.42,0,2.64-.19,3.67-.56,1.02-.38,1.87-.87,2.54-1.49.67-.62,1.16-1.32,1.48-2.11.31-.79.47-1.59.47-2.4,0-.89-.15-1.77-.46-2.63ZM72.89,11.24c-.52.42-1.33.62-2.45.62h-1.7v-4.65h1.7c1.12,0,1.93.25,2.45.76.52.51.78,1.08.78,1.74,0,.61-.26,1.12-.78,1.54Z"/><path d="M90.81,21.36c.63-.63,1.11-1.37,1.45-2.24.33-.86.5-1.8.5-2.82,0-.83-.16-1.67-.49-2.53-.32-.85-.8-1.62-1.42-2.31-.62-.69-1.37-1.26-2.25-1.7-.88-.45-1.88-.67-3-.67s-2.05.2-2.94.59c-.88.4-1.64.92-2.27,1.58-.63.66-1.12,1.43-1.46,2.3-.35.87-.52,1.79-.52,2.74s.17,1.86.52,2.72c.34.86.83,1.61,1.46,2.25.63.64,1.39,1.15,2.27,1.52.88.37,1.86.56,2.94.56s2.05-.18,2.94-.53c.88-.35,1.64-.85,2.27-1.48ZM88.25,17.36c-.12.35-.3.68-.55.97-.24.29-.54.53-.9.72-.36.18-.76.27-1.2.27-.83,0-1.51-.29-2.04-.88-.53-.59-.79-1.31-.79-2.16,0-.41.07-.8.21-1.19.14-.39.34-.73.58-1.02.24-.29.54-.53.88-.7.34-.17.73-.26,1.16-.26.85,0,1.54.3,2.05.91.52.61.78,1.36.78,2.25,0,.36-.06.73-.18,1.08Z"/><path d="M95.38,21.28c.58.63,1.27,1.14,2.1,1.52,2.64,1.22,5.96.41,8.49-.66.03,0,.05-.03.08-.03v1.34h4.13v-5.32l.76.94.79.96,2.79,3.45h5.02l-5.7-7,5.93-6.9h-5.02s-3.17,4.97-6.34,7.35c-1.93,1.45-4.16,2.51-6.62,2.56-1.01,0-2.05-.23-2.92-.79-.86-.56-1.22-1.42-1.22-2.43,0-.41.08-.81.2-1.19.13-.38.33-.74.58-1.01.25-.3.58-.53.96-.71.38-.18.79-.25,1.27-.25.51,0,.99.08,1.42.28.43.18.79.43,1.04.76l2.1-2.84c-.66-.71-1.42-1.27-2.26-1.65-.81-.38-1.72-.58-2.71-.58s-1.9.2-2.74.61c-.81.38-1.52.91-2.13,1.57-.58.66-1.06,1.42-1.37,2.31-.33.86-.51,1.77-.51,2.74s.18,1.85.51,2.71c.3.86.76,1.62,1.34,2.26Z"/><path d="M110.19,12.78V3.43h-4.13v12.76c.65-.36,1.39-.84,2.16-1.47.83-.68,1.48-1.35,1.98-1.94Z"/><path d="M130.51,11.38c-.58-.69-1.28-1.23-2.11-1.63-.83-.39-1.76-.59-2.8-.59s-1.91.2-2.74.59c-.83.4-1.54.92-2.13,1.58-.59.66-1.04,1.43-1.37,2.3s-.49,1.79-.49,2.74.17,1.86.52,2.72c.34.86.83,1.61,1.46,2.25.63.64,1.39,1.15,2.27,1.52.88.37,1.86.56,2.94.56,1.34,0,2.51-.27,3.51-.81,1-.54,1.79-1.27,2.36-2.21l-3.13-1.98c-.26.41-.62.73-1.08.97-.46.24-1.01.36-1.66.36-.85,0-1.55-.23-2.1-.7-.55-.47-.88-1.05-1-1.77h9.34v-.46c0-1.07-.15-2.08-.46-3.03-.3-.94-.75-1.76-1.32-2.45ZM123.19,14.76c.16-.61.45-1.11.85-1.51.4-.4.91-.59,1.52-.59.71,0,1.27.19,1.69.58.41.39.67.89.78,1.52h-4.84Z"/><path d="M142.33,19.14c-.28.16-.54.27-.77.33-.23.06-.46.09-.68.09-.55,0-.94-.17-1.19-.5-.24-.34-.37-.71-.37-1.11v-5.41h2.92v-3.56h-2.92v-2.92h-4.14v2.92h-1.7v3.56h1.7v5.57c0,1.81.47,3.14,1.41,4.02.94.87,2.15,1.31,3.64,1.31.4,0,.89-.05,1.46-.15.57-.1,1.09-.25,1.55-.46l-.91-3.68Z"/><polygon points="63.91 49.41 68.65 49.41 68.65 42.14 76.56 42.14 76.56 37.39 68.65 37.39 68.65 33.46 77.6 33.46 77.6 28.72 63.91 28.72 63.91 49.41"/><path d="M84.2,46.64c-.06-.45-.1-.9-.11-1.37-.01-.47-.02-.91-.02-1.34v-15.61h-4.2v15.61c0,.45,0,.92.01,1.41,0,.5.04.99.11,1.46.06.48.15.93.27,1.35.12.43.29.79.52,1.09l4.2-.3c-.22-.28-.4-.63-.52-1.03s-.21-.83-.27-1.28Z"/><path d="M99.09,37.51c-.62-.69-1.37-1.26-2.25-1.7s-1.88-.67-3-.67-2.06.2-2.94.59c-.88.4-1.64.92-2.27,1.58-.63.66-1.11,1.43-1.46,2.3-.35.87-.52,1.79-.52,2.74s.17,1.86.52,2.72c.34.86.83,1.61,1.46,2.25.63.64,1.39,1.15,2.27,1.52.88.37,1.86.56,2.94.56s2.05-.18,2.93-.53c.88-.35,1.64-.85,2.27-1.48.63-.63,1.11-1.37,1.45-2.24.33-.86.5-1.8.5-2.82,0-.83-.16-1.67-.49-2.53-.32-.85-.8-1.62-1.42-2.31ZM96.49,43.4c-.12.35-.3.68-.55.97-.25.29-.54.53-.9.72-.35.18-.76.27-1.2.27-.83,0-1.51-.29-2.04-.88-.53-.59-.79-1.31-.79-2.16,0-.41.07-.8.21-1.19.14-.39.33-.73.58-1.02.25-.29.54-.53.88-.7.34-.17.73-.26,1.16-.26.85,0,1.54.3,2.05.91.52.61.77,1.36.77,2.25,0,.36-.06.73-.18,1.08Z"/><polygon points="115.66 41.47 112.37 35.47 109.06 41.47 106.71 35.66 102.45 35.66 108.51 50.02 112.37 42.74 116.17 50.02 122.32 35.66 118 35.66 115.66 41.47"/></svg></h1>
+      <!-- Patch 15 : monogramme + nom, en attendant le logo complet de la graphiste. -->
+      <h1 class="lockup" aria-label="Pofly"><svg viewBox="0 0 100.28 94.47" fill="currentColor" aria-hidden="true"><use href="#i-logo"/></svg><span class="word" aria-hidden="true"><span>P</span><span>o</span><span>f</span><span>l</span><span>y</span></span></h1>
       <p>Know where your money flows.</p>
     </div>
+    <p class="notice ok" id="l-fin" role="status" hidden></p>
     <button type="button" class="btn google block" id="google-btn">
       <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
       Continuer avec Google
@@ -141,7 +143,7 @@
     <h2>Accès pas encore autorisé</h2>
     <p>Le compte <b id="d-email"></b> n'est pas encore dans la liste des personnes autorisées.</p>
     <div class="card stack" id="req-box">
-      <p id="req-intro">Demande l'accès : la personne qui gère P-Flow recevra ta demande dans l'appli et pourra l'accepter.</p>
+      <p id="req-intro">Demande l'accès : la personne qui gère Pofly recevra ta demande dans l'appli et pourra l'accepter.</p>
       <label class="field" id="req-msg-field"><span>Petit message (facultatif)</span><input class="input" id="req-msg" maxlength="200" autocomplete="off" placeholder="Ex. C'est Paul, le voisin"></label>
       <button class="btn primary block" id="req-send">Demander l'accès</button>
       <p class="notice" id="req-status" role="status" hidden></p>
@@ -171,7 +173,7 @@
 
 <div class="app" id="app" hidden>
   <aside class="side">
-    <div class="brand"><span class="mark"><svg class="i logo"><use href="#i-logo"/></svg></span>P-Flow</div>
+    <div class="brand"><span class="mark"><svg class="i logo"><use href="#i-logo"/></svg></span>Pofly</div>
     <button class="btn primary side-add" data-act="add"><svg class="i"><use href="#i-plus"/></svg>Ajouter</button>
     <nav class="nav" aria-label="Sections">
       <span class="nav-ind" aria-hidden="true"></span>
@@ -189,7 +191,7 @@
       <div class="sync pill" data-s="connecting" title="Synchronisation" role="img" aria-label="Connexion…"><svg class="i"><use href="#i-cloud"/></svg><span class="txt">Connexion…</span></div>
     </header>
 
-    <div class="update warn" id="outdated" role="alert" hidden><span>Tes données ont été enregistrées avec une version plus récente de P-Flow. Mets l'appli à jour pour les modifier (sur PC : recharge la page). En attendant, tu peux seulement les consulter.</span></div>
+    <div class="update warn" id="outdated" role="alert" hidden><span>Tes données ont été enregistrées avec une version plus récente de Pofly. Mets l'appli à jour pour les modifier (sur PC : recharge la page). En attendant, tu peux seulement les consulter.</span></div>
     <div class="update" id="update" role="status" hidden></div>
     <div class="update" id="backup-due" hidden><span>C'est le moment de la copie de tes données sur Google Drive.</span><button class="link" data-act="drive-due">Sauvegarder</button></div>
     <div class="update req" id="req-banner" hidden></div>
@@ -197,7 +199,7 @@
     <div class="update" id="offline" role="status" hidden><span>Pas de réseau : ce que tu notes est gardé ici et partira dès son retour.</span></div>
     <!-- Patch 7 : rappel de sauvegarde (comptes sans copie Google Drive automatique). -->
     <div class="update" id="bk-remind" hidden><span>Fais une copie de tes données.</span><span class="acts"><button class="link" data-act="bk-remind-later">Plus tard</button><button class="link" data-act="bk-remind-go">Sauvegarder</button></span></div>
-    <div class="update" id="tuto-banner" hidden><span>Découvre P-Flow en 1 minute.</span><span class="acts"><button class="link" data-act="tuto-hide">Plus tard</button><button class="link" data-act="tuto-start">C'est parti</button></span></div>
+    <div class="update" id="tuto-banner" hidden><span>Découvre Pofly en 1 minute.</span><span class="acts"><button class="link" data-act="tuto-hide">Plus tard</button><button class="link" data-act="tuto-start">C'est parti</button></span></div>
 
     <!-- MOIS -->
     <section class="view" id="v-mois">
@@ -230,6 +232,7 @@
             <div class="uc-ask" id="urs-ask" hidden></div>
             <div class="uc" id="urssaf-card" hidden>
               <div class="stack-s" id="uc-info"></div>
+              <p class="hint">Estimation, pas un calcul officiel de l'URSSAF.</p>
               <div><button class="btn ghost sm" data-act="sim-toggle" id="sim-btn" aria-expanded="false" aria-controls="sim"><svg class="i"><use href="#i-calc"/></svg>Simuler une facture</button></div>
               <!-- Patch 5 (point 26) : seulement « Ce que je facture → URSSAF, il te reste » ; le net voulu et le taux
                    horaire sont dans Réglages → Auto-entrepreneur (« Calculer mon tarif »). -->
@@ -337,8 +340,9 @@
           <button data-act="sub" data-sub="pro" class="pro-only"><span class="si"><svg class="i"><use href="#i-pro"/></svg></span><span class="sl"><b>Auto-entrepreneur</b><small id="sh-pro"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="apparence"><span class="si"><svg class="i"><use href="#i-palette"/></svg></span><span class="sl"><b>Apparence</b><small id="sh-apparence"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="donnees"><span class="si"><svg class="i"><use href="#i-data"/></svg></span><span class="sl"><b>Mes données</b><small id="sh-donnees"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
-          <button data-act="sub" data-sub="partage"><span class="si"><svg class="i"><use href="#i-share"/></svg></span><span class="sl"><b>Partager P-Flow</b><small>Liens pour Android, iPhone et PC</small></span><svg class="i chev"><use href="#i-right"/></svg></button>
+          <button data-act="sub" data-sub="partage"><span class="si"><svg class="i"><use href="#i-share"/></svg></span><span class="sl"><b>Partager Pofly</b><small>Liens pour Android, iPhone et PC</small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="idees"><span class="si"><svg class="i"><use href="#i-idee"/></svg></span><span class="sl"><b>Tes idées</b><small>Propose et vote</small></span><svg class="i chev"><use href="#i-right"/></svg></button>
+          <button data-act="sub" data-sub="aide"><span class="si"><svg class="i"><use href="#i-aide"/></svg></span><span class="sl"><b>Un problème&nbsp;?</b><small>Écris-nous, on te répond</small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="admin" id="sh-admin-row" hidden><span class="si"><svg class="i"><use href="#i-shield"/></svg></span><span class="sl"><b>Administration</b><small id="sh-admin"></small></span><span class="badge" id="sh-admin-badge" hidden></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="apropos"><span class="si"><svg class="i"><use href="#i-info"/></svg></span><span class="sl"><b>À propos</b><small id="sh-apropos"></small></span><span class="badge" id="sh-apropos-badge" hidden>1</span><svg class="i chev"><use href="#i-right"/></svg></button>
         </nav>
@@ -366,7 +370,7 @@
         <!-- Patch 9 : verrou (Android seulement, réglage de l'appareil pf-verrou) -->
         <article class="card stack native-only">
           <h3>Verrou</h3>
-          <label class="check"><span>Verrouiller P-Flow<small>Empreinte ou code du téléphone à l'ouverture. Montants cachés dans les applis récentes.</small></span><input type="checkbox" id="verrou-toggle"></label>
+          <label class="check"><span>Verrouiller Pofly<small>Empreinte ou code du téléphone à l'ouverture. Montants cachés dans les applis récentes.</small></span><input type="checkbox" id="verrou-toggle"></label>
           <p class="hint">Réglé pour cet appareil seulement.</p>
         </article>
         <article class="card stack">
@@ -385,8 +389,8 @@
           <p class="hint">Revoir les étapes du premier démarrage : profil, revenus et charges fixes, compte en banque, épargne, sauvegarde. Rien de ce que tu as déjà noté n'est supprimé.</p>
           <div class="btn-row"><button class="btn ghost own-only" data-act="redo-setup">Refaire la configuration</button><button class="btn ghost" data-act="tuto-start">Revoir le didacticiel</button></div>
         </article>
-        <!-- Patch 4 : « Se déconnecter » tout en bas. -->
-        <div class="set-foot"><button class="btn ghost block" data-act="logout"><svg class="i"><use href="#i-logout"/></svg>Se déconnecter</button></div>
+        <!-- Patch 4 : « Se déconnecter » tout en bas ; patch 15 : « Supprimer mon compte » (src/compte.js). -->
+        <div class="set-foot"><button class="btn ghost block" data-act="logout"><svg class="i"><use href="#i-logout"/></svg>Se déconnecter</button><button class="btn ghost block danger" data-act="sp-open">Supprimer mon compte</button></div>
       </div>
 
       <!-- Patch 13 : foyer à plusieurs (rempli par renderFoyer) -->
@@ -550,7 +554,7 @@
 
       <div class="set-sub" id="sub-partage" hidden>
         <article class="card stack">
-          <h3>Installer P-Flow</h3>
+          <h3>Installer Pofly</h3>
           <p><b>Android</b> : ouvre ce lien sur le téléphone, puis installe le fichier.</p>
           <p class="code" id="share-apk"></p>
           <div><button class="btn ghost" data-copy="apk">Copier le lien Android</button></div>
@@ -581,6 +585,22 @@
         </article>
       </div>
 
+      <!-- Patch 15 : signaler un problème (rempli par src/commu.js) -->
+      <div class="set-sub" id="sub-aide" hidden>
+        <article class="card stack">
+          <h3>Que se passe-t-il&nbsp;?</h3>
+          <div class="field"><textarea class="input" id="pb-texte" maxlength="500" aria-label="Ton problème" placeholder="Ex. Je touche Enregistrer et rien ne se passe"></textarea><span class="hint id-nb" id="pb-nb">0 / 500</span></div>
+          <label class="check"><span>Me répondre par email<small id="pb-mail"></small></span><input type="checkbox" id="pb-rep" checked></label>
+          <p class="error" id="pb-error" role="alert"></p>
+          <button type="button" class="btn primary block" data-act="pb-envoyer">Envoyer</button>
+          <p class="hint">On reçoit aussi ta version et ton type d'appareil. Jamais tes montants.</p>
+        </article>
+        <article class="card stack" id="pb-miens" hidden>
+          <h3>Tes messages</h3>
+          <div id="pb-list"></div>
+        </article>
+      </div>
+
       <div class="set-sub" id="sub-admin" hidden>
         <article class="card stack" id="req-card">
           <h3>Demandes d'accès</h3>
@@ -588,14 +608,18 @@
         </article>
         <article class="card stack" id="admin-card" hidden>
           <h3>Personnes autorisées</h3>
-          <p class="hint">Seuls ces emails peuvent utiliser P-Flow. Chaque personne a ses propres comptes, invisibles pour les autres.</p>
+          <p class="hint">Seuls ces emails peuvent utiliser Pofly. Chaque personne a ses propres comptes, invisibles pour les autres.</p>
           <form class="inline-form" id="allow-form" novalidate>
             <input class="input" id="allow-email" type="email" placeholder="email@exemple.fr" autocomplete="off">
             <button class="btn primary" type="submit">Autoriser</button>
           </form>
           <div id="allow-list"></div>
         </article>
-        <!-- Patch 13 : idées, votes, suivi, administrateurs (rempli par src/commu.js) -->
+        <!-- Patch 13 : idées, votes, suivi, administrateurs ; patch 15 : problèmes (rempli par src/commu.js) -->
+        <article class="card stack">
+          <h3>Problèmes reçus</h3>
+          <div id="ad-pbs"></div>
+        </article>
         <article class="card stack">
           <h3>Idées reçues</h3>
           <div id="ad-idees"></div>
@@ -632,7 +656,7 @@
 
       <div class="set-sub" id="sub-apropos" hidden>
         <article class="card stack">
-          <h3>P-Flow</h3>
+          <h3>Pofly</h3>
           <div class="meta-line"><span>Version</span><b id="acc-version"></b></div>
           <div><button class="link" data-act="news">À propos de cette mise à jour</button></div>
         </article>
@@ -759,7 +783,7 @@
 <div class="screen lock-screen" id="s-lock" aria-modal="true" role="dialog" aria-labelledby="lk-title">
   <div class="screen-card">
     <div class="auth-brand"><span class="mark"><svg class="i logo"><use href="#i-logo"/></svg></span></div>
-    <h2 id="lk-title">P-Flow verrouillé</h2>
+    <h2 id="lk-title">Pofly verrouillé</h2>
     <p class="error" id="lk-error" role="alert"></p>
     <button type="button" class="btn primary block" id="lk-btn">Déverrouiller</button>
   </div>
@@ -767,7 +791,7 @@
 <!-- Patch 6 : didacticiel (point 9) : un seul calque, l'élément expliqué reste visible dans le « trou ». -->
 <div class="tuto" id="tuto" hidden>
   <div class="tuto-hole" aria-hidden="true"></div>
-  <div class="tuto-bub" role="dialog" aria-modal="true" aria-label="Visite de P-Flow">
+  <div class="tuto-bub" role="dialog" aria-modal="true" aria-label="Visite de Pofly">
     <p class="tuto-t" id="tuto-t"></p>
     <div class="tuto-foot"><span class="hint" id="tuto-n"></span><span class="btn-row"><button type="button" class="link" data-tuto="skip">Passer</button><button type="button" class="btn ghost sm" data-tuto="prev">Retour</button><button type="button" class="btn primary sm" data-tuto="next">Suivant</button></span></div>
   </div>

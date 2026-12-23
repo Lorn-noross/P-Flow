@@ -235,7 +235,7 @@ public class PFlowNativePlugin extends Plugin {
         final Activity a = getActivity();
         KeyguardManager km = (KeyguardManager) a.getSystemService(Context.KEYGUARD_SERVICE);
         if (km == null || !km.isDeviceSecure()) { lockDone(call, false, "none"); return; }
-        final String title = call.getString("title", "P-Flow");
+        final String title = call.getString("title", "Pofly");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             a.runOnUiThread(() -> {
                 try {

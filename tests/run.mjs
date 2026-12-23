@@ -145,7 +145,7 @@ async function open(cfg, docs, opts = {}) {
   if (!opts.denied) seed['allowlist/test@example.invalid'] = { addedAt: 1767225600000 };
   if (opts.admin) seed['admins/uid-test'] = { ok: true };
   // Patch 6 : la visite guidée et le rappel du solde ne s'ouvrent pas d'eux-mêmes pendant les autres tests (scénario Patch6 à part).
-  const ls = Object.assign(opts.news ? {} : { 'pf-nouveautes': NOTES_VERSION }, { 'pf-tuto': 'vu', 'pf-solde-plus-tard': opts.date + '|fin', 'pf-suivi': '0' }, opts.ls || {}); // patch 13 : suivi coupé, sauf scénario Idees
+  const ls = Object.assign(opts.news ? {} : { 'pf-nouveautes': NOTES_VERSION }, { 'pf-tuto': 'vu', 'pf-solde-plus-tard': opts.date + '|fin', 'pf-suivi': '0', 'pf-accueil': 'vu' }, opts.ls || {}); // patch 13 : suivi coupé, sauf scénario Idees
   await page.addInitScript(([s, noUser, tok, ls]) => {
     window.__PFLOW_SEED__ = s; window.__PFLOW_NO_USER__ = noUser; if (tok) window.__PFLOW_DRIVE_TOKEN__ = tok;
     if (!sessionStorage.getItem('pf-test-init')) { sessionStorage.setItem('pf-test-init', '1'); for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v); }
@@ -1031,7 +1031,7 @@ async function scenarioNavigation(cfg, fx, tag) {
     await until(page, () => !document.querySelector('.top').classList.contains('scrolled'), null, 'pas de fondu en haut de la page');
   }
   await reglages(page, 'partage');
-  check(await page.locator('#share-apk').isVisible(), 'Partager P-Flow : liens affichés');
+  check(await page.locator('#share-apk').isVisible(), 'Partager Pofly : liens affichés');
   check(await page.locator('#ctx .back.pill').isVisible(), 'sous-page : bouton retour en pilule');
   await page.click('[data-act="sub-back"]');
   await until(page, () => !document.getElementById('set-home').hidden, null, 'retour à la liste des réglages');
@@ -1998,8 +1998,8 @@ async function scenarioPatch10(cfg, fx, tag) {
     const tr = (d, a, n) => '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>' + d + '<TRNAMT>' + a + '<FITID>' + d + n.length + '<NAME>' + n + '</STMTTRN>';
     const ofx = 'OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>' + tr('20260302', -321, 'VIR BANQUE X') + tr('20260314', -123, 'VIR BANQUE X') + tr('20260313', -77.7, 'CB LIBRAIRIE') + '</BANKTRANLIST><LEDGERBAL><BALAMT>900.00<DTASOF>20260315</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>';
     await q.setInputFiles('#imp-bank', { name: 'releve.ofx', mimeType: 'application/x-ofx', buffer: Buffer.from(ofx, 'utf8') });
-    await until(q, () => document.getElementById('panel-title').textContent === 'Importer un relevé' && /déjà dans P-Flow/.test(document.getElementById('panel-body').textContent), null, 'relevé : fenêtre');
-    check(/2 lignes déjà dans P-Flow/.test((await q.locator('#panel-body').textContent()).replace(/[\u00a0\u202f]/g, ' ')), 'relevé : les deux remboursements en plus sont reconnus');
+    await until(q, () => document.getElementById('panel-title').textContent === 'Importer un relevé' && /déjà dans Pofly/.test(document.getElementById('panel-body').textContent), null, 'relevé : fenêtre');
+    check(/2 lignes déjà dans Pofly/.test((await q.locator('#panel-body').textContent()).replace(/[\u00a0\u202f]/g, ' ')), 'relevé : les deux remboursements en plus sont reconnus');
     await q.click('[data-act="imp-go"]');
     await until(q, () => Object.values(window.__PFLOW_DB__.dump()).some(v => v.amount === 77.7), null, 'relevé : importé');
     const di = await dbq();
@@ -2162,7 +2162,7 @@ async function scenarioPatch6(cfg, fx, tag) {
   const csv = 'Date;Quoi;Montant\n07/03/2026;Courses;85,40\n03/03/2026;Pharmacie;12,30\n06/03/2026;Cinéma;9,50\n';
   await page.setInputFiles('#imp-table', { name: 'mes-depenses.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
   await until(page, () => document.getElementById('panel-title').textContent === 'Importer un tableau' && /Ajouter 2 opérations/.test(document.querySelector('[data-act="imp-go"]').textContent), null, 'import tableau : 2 à ajouter (Courses déjà là)');
-  check(/1 ligne déjà dans P-Flow/.test(await page.locator('#panel-body').innerText()), 'import tableau : doublon signalé');
+  check(/1 ligne déjà dans Pofly/.test(await page.locator('#panel-body').innerText()), 'import tableau : doublon signalé');
   check(await page.locator('#imp-sign').isVisible(), 'import tableau : « Dépenses / Revenus » proposé (montants sans signe)');
   // Changer de sens garde le même .seg (sinon sa transition ne se joue pas) et met l'aperçu à jour.
   await page.evaluate(() => { document.getElementById('imp-sign').__garde = 1; });
@@ -2194,7 +2194,7 @@ async function scenarioPatch6(cfg, fx, tag) {
   await until(page, () => document.getElementById('panel-title').textContent === 'Importer un relevé' && /Fixes repérés/.test(document.getElementById('panel-body').textContent), null, 'relevé : fenêtre, fixes repérés');
   const pb = (await page.locator('#panel-body').textContent()).replace(/[\u00a0\u202f]/g, ' ');
   check(/Netflix/.test(pb) && /le 8 de chaque mois/.test(pb), 'relevé : Netflix, le 8 de chaque mois');
-  check(/2 lignes déjà dans P-Flow/.test(pb), 'relevé : le loyer (fixe) et le Remboursement (opération) sont reconnus');
+  check(/2 lignes déjà dans Pofly/.test(pb), 'relevé : le loyer (fixe) et le Remboursement (opération) sont reconnus');
   check(/URSSAF de janvier 2026 : 95,37 €/.test(pb), 'relevé : URSSAF de janvier payée proposée');
   check(/1 000,00 € le 14 mars/.test(pb), 'relevé : solde proposé');
   check(await page.locator('#imp-rest .imp-line').count() === 1 && (await page.inputValue('#imp-rest .imp-lab')) === 'Carrefour', 'relevé : reste Carrefour, libellé nettoyé');
@@ -2954,7 +2954,7 @@ async function scenarioPatch13(cfg, fx, tag) {
     const t = await p.evaluate(() => (document.getElementById('tuto').hidden ? null : document.getElementById('tuto-t').textContent)); if (!t) break; out.push(t); await p.click('[data-tuto="next"]'); } return out.join('\n'); };
   ({ ctx, page, errors } = await open(cfg, avant, D)); await waitApp(page); await reglages(page, 'compte'); await page.click('#sub-compte [data-act="tuto-start"]');
   let v = await visite(page);
-  check(['dette', 'budget', 'note', 'calendrier', 'but', 'courbe', 'Foyer'].every(w => v.includes(w)) && !v.includes('Qui'), 'didacticiel : toutes les fonctions (' + v.split('\n').length + ' étapes)');
+  check(['dette', 'budget', 'note', 'calendrier', 'but', 'courbe', 'Foyer', 'Un problème', 'se supprime dans Mon compte'].every(w => v.includes(w)) && !v.includes('Qui'), 'didacticiel : toutes les fonctions (' + v.split('\n').length + ' étapes)');
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'didacticiel : rien d\'écrit'); noErr(errors, 'didacticiel'); await ctx.close();
   ({ ctx, page, errors } = await open(cfg, fx.docs, Object.assign({ news: true, ls: { 'pf-nouveautes': '0.2.0-beta' } }, D))); await waitApp(page);
   await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, 'nouveautés : mini-visite proposée'); await page.waitForTimeout(500);
@@ -3141,6 +3141,95 @@ async function scenarioIdees(cfg, fx, tag) {
   noErr(errors, 'anciennes règles'); await ctx.close();
 }
 
+// Patch 15 : nouveau nom, « Un problème ? », « Supprimer mon compte », accueil animé.
+async function scenarioPatch15(cfg, fx, tag) {
+  const D = { date: fx.expect._date }, T = (p, sel) => p.locator(sel).first().innerText().then(clean), J = Date.parse(D.date + 'T12:00:00+01:00'), jour = Math.floor(J / 864e5);
+  const Q = 'problemes/uid-test_' + jour + '_', MOI = 'test@example.invalid';
+  // 1. Nom : partout à l'écran, sauf ce qui ne doit jamais changer (dossier Drive)
+  let { ctx, page, errors } = await open(cfg, fx.docs, D); await waitApp(page);
+  check(await page.title() === 'Pofly' && !/P-Flow|Pocket/.test((await page.evaluate(() => document.body.textContent)).replace(/P-Flow Sauvegardes|https:\S+/g, '')), 'nouveau nom : plus d\'ancien nom à l\'écran');
+  // Phrase sur l'URSSAF
+  if (await page.locator('#urssaf-line').isVisible()) { await page.click('#urssaf-line'); check((await T(page, '#urssaf-card')).includes('Estimation,pasuncalculofficiel'), 'URSSAF : « Estimation, pas un calcul officiel »'); }
+  // 2. « Un problème ? » : écrire, trois par jour, supprimer
+  await reglages(page, 'aide'); check((await T(page, '#pb-mail')) === MOI && await page.isChecked('#pb-rep') && await page.isHidden('#pb-miens'), 'problème : réponse par email proposée');
+  await page.click('[data-act="pb-envoyer"]'); check((await T(page, '#pb-error')).includes('Décrisleproblème'), 'message vide refusé');
+  await page.fill('#pb-texte', 'Rien ne  se\npasse <img src=x onerror=window.__pwn=1>'); check((await T(page, '#pb-nb')).endsWith('/500'), 'compteur'); await page.click('[data-act="pb-envoyer"]'); await until(page, s => s in window.__PFLOW_DB__.dump(), Q + 1, 'message envoyé');
+  let db = await dump(page);
+  check(Object.keys(db[Q + 1]).sort().join() === 'at,email,plateforme,texte,uid,version' && db[Q + 1].email === MOI && db[Q + 1].texte.startsWith('Rien ne se passe'), 'message écrit comme le serveur l\'attend (' + JSON.stringify(db[Q + 1]) + ')');
+  await page.locator('#pb-rep').click({ force: true }); await page.fill('#pb-texte', 'Deuxième message'); await page.click('[data-act="pb-envoyer"]'); await until(page, s => s in window.__PFLOW_DB__.dump(), Q + 2, 'deuxième message');
+  check(!('email' in (await dump(page))[Q + 2]), 'sans réponse demandée : email pas envoyé');
+  await until(page, () => document.querySelectorAll('#pb-list .req-row').length === 2, null, 'mes messages'); check(await page.evaluate(() => !window.__pwn && !document.querySelector('#pb-list img')), 'message piégé : jamais exécuté');
+  await page.fill('#pb-texte', 'Troisième message'); await page.click('[data-act="pb-envoyer"]'); await until(page, s => s in window.__PFLOW_DB__.dump(), Q + 3, 'troisième message');
+  await page.fill('#pb-texte', 'Quatrième message'); await page.click('[data-act="pb-envoyer"]'); await page.waitForTimeout(150); check((await T(page, '#pb-error')).includes('Troismessagesparjour') && !(Q + 4 in (await dump(page))), 'quatrième message du jour : refusé');
+  await page.screenshot({ path: join(OUT, tag + '-p15-probleme.png') });
+  await page.locator('[data-act="pb-suppr"]').first().click(); await page.locator('[data-act="pb-suppr"].armed').click(); await until(page, () => document.querySelectorAll('#pb-list .req-row').length === 2, null, 'message supprimé');
+  noErr(errors, 'un problème'); await ctx.close();
+
+  // 3. Administrateur : lire, répondre, « Réglé », ménage à 90 jours
+  const recus = { 'problemes/a_1_1': { uid: 'a', texte: 'Le <b>graphique</b> reste vide', version: '0.2.3-beta', plateforme: 'android', email: 'a@exemple.fr', at: 2 }, 'problemes/b_1_1': { uid: 'b', texte: 'Texte trop petit', version: '0.2.3-beta', plateforme: 'pc', at: 1 },
+    'problemes/c_1_1': { uid: 'c', texte: 'Vieux', version: '0.2.3-beta', plateforme: 'pc', at: 1, regle: J - 91 * 864e5 }, 'problemes/d_1_1': { uid: 'd', texte: 'Récent', version: '0.2.3-beta', plateforme: 'pc', at: 1, regle: J - 5 * 864e5 }, 'problemes/e_1_1': { uid: 'e', texte: 'Adresse piégée', version: '0.2.3-beta', plateforme: 'pc', at: 0, email: '"><script>' } };
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, recus), Object.assign({ admin: true }, D))); await waitApp(page);
+  await page.locator('[data-act="view"][data-view="reglages"]:visible').click(); check((await T(page, '#sh-admin-badge')) === '3' && (await T(page, '#sh-admin')).includes('3problèmes'), 'pastille : trois problèmes'); await reglages(page, 'admin');
+  await until(page, () => document.querySelectorAll('#ad-pbs .req-row').length === 3, null, 'problèmes reçus');
+  const href = await page.getAttribute('#ad-pbs a.btn', 'href'); check(/^mailto:a@exemple\.fr\?subject=/.test(href) && await page.locator('#ad-pbs a.btn').count() === 1 && !(await page.$('#ad-pbs .who b')), 'répondre : à la bonne adresse, rien de piégé (' + href.slice(0, 40) + ')');
+  await until(page, () => !('problemes/c_1_1' in window.__PFLOW_DB__.dump()), null, 'réglé depuis plus de 90 jours : effacé'); check('problemes/d_1_1' in (await dump(page)), 'réglé récemment : gardé');
+  await page.locator('[data-act="ad-regle"][data-id="a_1_1"]').click(); await until(page, () => window.__PFLOW_DB__.dump()['problemes/a_1_1'].regle, null, 'réglé'); check(!('email' in (await dump(page))['problemes/a_1_1']), 'réglé : email retiré'); await until(page, () => document.querySelectorAll('#ad-pbs .req-row').length === 2, null, 'réglé : sorti de la liste');
+  await page.screenshot({ path: join(OUT, tag + '-p15-admin.png') });
+  await reglages(page, 'compte'); await page.click('[data-act="sp-open"]'); await until(page, () => /ne se supprime pas ici/.test(document.getElementById('panel-body').textContent), null, 'propriétaire : pas de suppression'); check(!(await page.$('[data-act="sp-go"]')), 'propriétaire : pas de bouton');
+  noErr(errors, 'administration des problèmes'); await ctx.close();
+
+  // 4. Supprimer son compte (Google) : tout ce qui est à soi part, rien de ce qui est aux autres
+  const U = 'users/uid-test/', autres = { 'users/bob/entries/e1': { type: 'depense', label: 'Pain', amount: 2, date: D.date, month: D.date.slice(0, 7), createdAt: 1 }, 'users/bob/meta/settings': fx.docs[U + 'meta/settings'], 'allowlist/bob@example.invalid': { addedAt: 1 }, 'stats/bob_pc': { jour: D.date }, 'suggestions/bob_1_1': { uid: 'bob', texte: 'x', at: 1 }, 'problemes/bob_1_1': { uid: 'bob', texte: 'x', at: 1 }, 'partages/bob_carl@example.invalid': { de: 'bob', email: 'carl@example.invalid', nom: 'Bob', membre: 'm1', at: 1 }, 'idees/i1': { titre: 'Widget', texte: '', statut: 'vote', at: 1 }, 'idees/i1/votes/bob': { at: 1 } };
+  const miens = { [U + 'notes/2026-01']: { texte: 'x', createdAt: 1 }, 'demandes/test@example.invalid': { uid: 'uid-test', message: '', nom: '', at: 1 }, 'administrateurs/test@example.invalid': { at: 1 }, 'stats/uid-test_android': { jour: D.date }, 'suggestions/uid-test_1_1': { uid: 'uid-test', texte: 'x', at: 1 }, 'problemes/uid-test_1_1': { uid: 'uid-test', texte: 'x', at: 1 }, 'idees/i1/votes/uid-test': { at: 1 },
+    ['partages/uid-test_alex@example.invalid']: { de: 'uid-test', email: 'alex@example.invalid', nom: 'Moi', membre: 'm2', at: 1 }, ['partages/bob_' + MOI]: { de: 'bob', email: MOI, nom: 'Bob', membre: 'm2', at: 1, invite: 'uid-test' } };
+  const plein = Object.assign({}, fx.docs, autres, miens), A = (p, k, v) => p.evaluate(([k, v]) => { window[k] = v; }, [k, v]);
+  const ouvre = async p => { await reglages(p, 'compte'); await p.click('[data-act="sp-open"]'); await until(p, () => document.getElementById('sp-confirm'), null, 'fenêtre de suppression'); };
+  ({ ctx, page, errors } = await open(cfg, plein, D)); await waitApp(page); await ouvre(page);
+  const pb = await T(page, '#panel-body'); check(pb.includes('toncompte,') && pb.includes('alex@example.invalidn\'auraplusaccès') && pb.includes('LefoyerdeBobresteintact') && pb.includes('Googletedemandera'), 'suppression : ce qui part et ce qui reste est dit (' + pb.slice(0, 160) + ')');
+  check(await page.isDisabled('[data-act="sp-go"]'), 'bouton bloqué sans SUPPRIMER'); await page.waitForTimeout(400); await page.screenshot({ path: join(OUT, tag + '-p15-supprimer.png') });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="sp-copie"]')]); check(/\.json$/.test(dl.suggestedFilename()), 'copie avant de partir'); await until(page, () => /Copie lancée/.test(document.querySelector('[data-act="sp-copie"]').textContent), null, 'copie lancée');
+  const bk = JSON.parse(readFileSync(await dl.path(), 'utf8')); check(bk.app === 'P-Flow' && bk.entries.length === Object.keys(fx.docs).filter(k => k.startsWith(U + 'entries/')).length, 'copie complète, lisible par les versions d\'avant');
+  await page.fill('#sp-confirm', 'supprimer'); check(await page.isEnabled('[data-act="sp-go"]'), 'SUPPRIMER tapé : bouton actif');
+  const avant = JSON.stringify(await dump(page));
+  await A(page, '__PFLOW_PREUVE__', 'auth/popup-closed-by-user'); await page.click('[data-act="sp-go"]'); await until(page, () => /Rien n'a été effacé/.test(document.getElementById('sp-error').textContent), null, 'fenêtre Google fermée : dit'); check(JSON.stringify(await dump(page)) === avant, 'fenêtre Google fermée : rien ne bouge');
+  await A(page, '__PFLOW_PREUVE__', 'auth/user-mismatch'); await page.click('[data-act="sp-go"]'); await until(page, () => /Choisis le compte/.test(document.getElementById('sp-error').textContent), null, 'autre compte Google : refusé'); check(JSON.stringify(await dump(page)) === avant, 'autre compte Google : rien ne bouge');
+  await A(page, '__PFLOW_PREUVE__', null); await page.click('[data-act="sp-go"]');
+  await until(page, () => !document.getElementById('s-login').hidden && /sont supprimés/.test(document.getElementById('l-fin').textContent), null, 'compte supprimé : retour à la connexion');
+  const apres = await page.evaluate(() => JSON.parse(sessionStorage.getItem('faux-parti')));
+  const reste = Object.keys(apres).filter(k => k.includes('uid-test') || k.includes(MOI)); check(!reste.length, 'plus rien à son nom sur le serveur' + (reste.length ? ' : ' + reste.join(', ') : ''));
+  check(Object.keys(autres).every(k => JSON.stringify(apres[k]) === JSON.stringify(autres[k])), 'données des autres intactes');
+  const ls = await page.evaluate(() => JSON.stringify(localStorage)); check(!ls.includes('uid-test') && !ls.includes(MOI) && ls.includes('faux-cache-vide'), 'plus rien à son nom sur l\'appareil, copie hors ligne vidée (' + ls + ')');
+  await page.screenshot({ path: join(OUT, tag + '-p15-connexion.png') }); await page.reload(); await until(page, () => !document.getElementById('s-login').hidden, null, 'rechargé'); check(await page.isHidden('#l-fin'), 'message affiché une seule fois');
+  noErr(errors, 'suppression Google'); await ctx.close();
+
+  // 5. Foyer partagé ouvert : c'est bien SON compte qui part, pas celui du foyer ; mot de passe
+  ({ ctx, page, errors } = await open(cfg, plein, Object.assign({ ls: { 'pf-compte-uid-test': 'bob' } }, D))); await page.addInitScript(() => { window.__PFLOW_PASS__ = 'bon'; }); await page.reload(); await until(page, () => !document.getElementById('app').hidden, null, 'foyer de Bob ouvert'); await ouvre(page);
+  await page.fill('#sp-confirm', 'SUPPRIMER'); await page.click('[data-act="sp-go"]'); check((await T(page, '#sp-error')).includes('Tapetonmotdepasse'), 'mot de passe demandé');
+  await page.fill('#sp-pass', 'faux'); await page.click('[data-act="sp-go"]'); await until(page, () => /Mot de passe incorrect/.test(document.getElementById('sp-error').textContent), null, 'mauvais mot de passe'); check(U + 'meta/settings' in (await dump(page)), 'mauvais mot de passe : rien d\'effacé');
+  await page.fill('#sp-pass', 'bon'); await page.click('[data-act="sp-go"]'); await until(page, () => /sont supprimés/.test(document.getElementById('l-fin').textContent), null, 'supprimé avec le mot de passe');
+  const ap = await page.evaluate(() => JSON.parse(sessionStorage.getItem('faux-parti'))); check(!Object.keys(ap).some(k => k.startsWith(U)) && Object.keys(autres).every(k => JSON.stringify(ap[k]) === JSON.stringify(autres[k])), 'invité dans un foyer : le foyer reste intact');
+  noErr(errors, 'suppression mot de passe'); await ctx.close();
+
+  // 6. Règles pas encore recopiées : tout s'arrête avant d'effacer
+  ({ ctx, page, errors } = await open(cfg, plein, Object.assign({ refuse: ['demandes', 'problemes'] }, D))); await waitApp(page); await ouvre(page); const av = JSON.stringify(await dump(page));
+  await page.fill('#sp-confirm', 'SUPPRIMER'); await page.click('[data-act="sp-go"]'); await until(page, () => /Pas encore possible/.test(document.getElementById('sp-error').textContent), null, 'anciennes règles : dit'); check(JSON.stringify(await dump(page)) === av, 'anciennes règles : rien d\'effacé');
+  noErr(errors, 'anciennes règles'); await ctx.close();
+
+  // 7. Coupée en route : reprise seule à l'ouverture ; connexion trop ancienne : demande de se reconnecter, sans boucle
+  const coupe = Object.assign({}, plein); Object.keys(coupe).filter(k => k.startsWith(U) && !k.endsWith('meta/settings')).forEach(k => delete coupe[k]);
+  ({ ctx, page, errors } = await open(cfg, coupe, Object.assign({ ls: { 'pf-suppr-uid-test': '1' } }, D))); await until(page, () => /sont supprimés/.test(document.getElementById('l-fin').textContent), null, 'reprise : suppression finie toute seule');
+  check(!Object.keys(await page.evaluate(() => JSON.parse(sessionStorage.getItem('faux-parti')))).some(k => k.includes('uid-test')), 'reprise : plus rien'); noErr(errors, 'reprise'); await ctx.close();
+  ({ ctx, page, errors } = await open(cfg, coupe, Object.assign({ ls: { 'pf-suppr-uid-test': '1' } }, D))); await page.addInitScript(() => { window.__PFLOW_ANCIEN__ = true; localStorage.setItem('pf-suppr-uid-test', '1'); sessionStorage.removeItem('faux-parti'); }); await page.reload();
+  await until(page, () => /Reconnecte-toi pour finir/.test(document.getElementById('l-fin').textContent), null, 'connexion ancienne : se reconnecter pour finir'); check(await page.isHidden('#app'), 'connexion ancienne : l\'appli ne s\'ouvre pas à moitié vide'); await ctx.close();
+
+  // 8. Accueil animé : une fois, passe d'un toucher ; effets réduits : jamais
+  ({ ctx, page, errors } = await open(cfg, {}, Object.assign({ noUser: true, ls: { 'pf-accueil': '' } }, D))); await until(page, () => document.querySelector('.accueil'), null, 'accueil animé'); check(await page.evaluate(() => localStorage.getItem('pf-accueil')) === 'vu', 'accueil : noté comme vu');
+  await until(page, () => document.getElementById('s-boot').hidden, null, 'chargement parti'); await page.mouse.click(180, 300); await until(page, () => !document.querySelector('.accueil'), null, 'un toucher la passe');
+  check(await page.evaluate(() => document.querySelector('#s-login').getAnimations({ subtree: true }).length === 0 && getComputedStyle(document.querySelector('.lockup svg')).opacity === '1'), 'après : connexion prête, rien en cours'); await page.fill('#l-email', 'a@b.fr');
+  await page.reload(); await until(page, () => !document.getElementById('s-login').hidden, null, 'deuxième ouverture'); await page.waitForTimeout(200); check(!(await page.$('.accueil')), 'accueil : une seule fois'); noErr(errors, 'accueil'); await ctx.close();
+  ({ ctx, page, errors } = await open(cfg, {}, Object.assign({ noUser: true, ls: { 'pf-accueil': '', 'pf-effets': 'reduits' } }, D))); await until(page, () => !document.getElementById('s-login').hidden, null, 'effets réduits : connexion directe'); await page.waitForTimeout(200); check(!(await page.$('.accueil')), 'effets réduits : pas d\'animation'); await ctx.close();
+}
+
 // Check-up d'avant la 0.2.1 : chaque défaut trouvé a son contrôle.
 async function scenarioCheckup(cfg, fx) {
   const U = 'users/uid-test/', E = fx.expect, m = E._date.slice(0, 7), d = Object.assign({}, fx.docs), op = (id, amount, day) => ({ op: id, label: 'Livret test', amount, date: m + '-' + day, month: m, createdAt: 1 });
@@ -3267,8 +3356,8 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // ex. ONLY
 const ZONES = {
   mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Patch13|Checkup|Relecture', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup',
   saisie: 'Saisie|Patch3|Patch6|Patch12|Patch13', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture', urssaf: 'Patch4|Patch5|Patch8|Patch12',
-  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13|Partage', idees: 'Idees', tuto: 'Patch6|Patch13|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
-  donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9', maj: 'MisesAJour|MajAndroid|Nouveautes',
+  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13|Partage', idees: 'Idees|Patch15', compte: 'Patch15|Patch8|Acces', aide: 'Patch15|Idees', tuto: 'Patch6|Patch13|Patch15|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
+  donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9|Patch15', maj: 'MisesAJour|MajAndroid|Nouveautes',
   look: 'Couleurs|Apparence|Navigation|Patch5Ecrans|Patch7|Patch11|Goutte|Checkup',
 };
 const CIBLE = (process.argv.find(a => a.startsWith('--cible=')) || '').slice(8).split(',').filter(Boolean);
@@ -3325,6 +3414,7 @@ for (const file of fixtures) {
       await go('Patch13', () => scenarioPatch13(cfg, fx, tag));
       await go('Partage', () => scenarioPartage(cfg, fx, tag));
       await go('Idees', () => scenarioIdees(cfg, fx, tag));
+      await go('Patch15', () => scenarioPatch15(cfg, fx, tag));
       await go('Checkup', () => scenarioCheckup(cfg, fx));
       await go('Relecture', () => scenarioRelecture(cfg));
     }

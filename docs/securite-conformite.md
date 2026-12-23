@@ -28,6 +28,8 @@ En place :
 - Effacement d'un jour, d'un mois, d'une année ou de tout le compte (patch 8).
 - Patch 9 (15/12/2026) : verrou facultatif de l'appli sur Android (empreinte, visage ou code du téléphone, `USE_BIOMETRIC`), contenu caché dans les applis récentes quand il est activé ; sauvegarde Android désactivée (`allowBackup="false"` : les jetons de connexion et réglages de l'appareil ne partent plus dans la sauvegarde Google du téléphone) ; limites à l'import (20 000 lignes, libellés de 140 caractères, montants jusqu'à 100 millions, Excel limité à 60 Mo une fois ouvert) et à la restauration (libellés de 500 caractères, montants jusqu'à 1 milliard) ; tests d'intrusion automatiques (`tests/securite/`, lancés à chaque construction dans un job à part, sans secret ni droit d'écriture, firebase-tools figé par `tests/securite/emulateur/package-lock.json` : revue du 17/12/2026) : règles Firestore sur l'émulateur, injection de code dans les libellés et les demandes (scénario `Patch9`), failles connues des bibliothèques.
 
+- Patch 15 (23/12/2026) : règles assouplies seulement pour soi-même : chacun peut retirer sa propre adresse de `allowlist`, `administrateurs` et `demandes` (email vérifié), jamais celle d'un autre ; nouvelle collection `problemes` (trois messages par jour, email = forcément le sien). Tentatives d'intrusion : `tests/securite/regles.mjs`, parties 10 et 11. La suppression du compte demande une preuve récente (fenêtre Google ou mot de passe).
+
 Points à surveiller :
 - La clé de signature `android/app/p-flow-release.p12` est dans le dépôt public, protégée seulement par son mot de passe (secret GitHub). Elle est déjà dans l'historique : la retirer ne servirait à rien. Son mot de passe doit être long et aléatoire (au moins 20 caractères). Ne jamais la régénérer (voir `CLAUDE.md`).
 - ~~57 `innerHTML`~~ : patch 9, test d'injection (`Patch9`) sur tous les écrans, aucun code exécuté. À relancer à chaque publication.
@@ -48,6 +50,7 @@ Points à surveiller :
 | Idées envoyées (texte libre, 300 caractères, uid ; patch 13) | Firestore, `suggestions` (Google), lues par les administrateurs | Choisir les nouveautés | Jusqu'à la suppression par la personne ou un administrateur |
 | Votes (uid, date ; patch 13) | Firestore, `idees/{id}/votes` (Google) | Une voix par personne | Jusqu'au retrait de la voix ou de la nouveauté |
 | Suivi : version, type d'appareil, dernier jour d'ouverture, mois de création du compte, uid dans l'identifiant (patch 13) | Firestore, `stats` (Google), lu par les administrateurs | Savoir quelles versions circulent (règle n°1) et combien de personnes utilisent l'appli | Jusqu'à la coupure dans À propos ; écrasé à chaque ouverture (une fois par jour au plus) |
+| « Un problème ? » (texte libre, 500 caractères, uid, version, type d'appareil ; email seulement si la personne veut une réponse ; patch 15) | Firestore, `problemes` (Google), lu par les administrateurs | Réparer et répondre | Email retiré quand c'est réglé ; message effacé 90 jours après, ou avant par la personne |
 | Administrateurs ajoutés (emails ; patch 13) | Firestore, `administrateurs` | Gérer les accès et les idées | Jusqu'au retrait par le propriétaire |
 | Liste d'accès (emails) | Firestore, `allowlist` | Contrôle d'accès | Jusqu'au retrait par l'administrateur |
 | Demande d'accès (email, nom, message ≤ 200 caractères) | Firestore, `demandes` | Demander l'accès | Jusqu'à la réponse de l'administrateur |
@@ -75,7 +78,7 @@ Points à surveiller :
 
 **Avant un lancement public** (obligatoire, en plus de `docs/en-reflexion.md`) :
 9. Politique de confidentialité et mentions légales à partir du registre ci-dessus ; formulaire « Sécurité des données » sur le Play Store.
-10. « Supprimer mon compte » dans l'appli (doit aussi effacer `partages`, `suggestions`, votes et `stats` de la personne : patch 13) et lien web de demande de suppression (exigé par Google Play).
+10. ✅ (patch 15, `src/compte.js`) « Supprimer mon compte » dans l'appli : données, `partages`, `suggestions`, votes, `stats`, `problemes`, accès, compte Firebase, copie hors ligne et réglages de l'appareil. Page web `public/supprimer-compte.html` (exigée par Google Play ; reste à y mettre l'email de contact). Copies de secours de Google : 180 jours au plus (firebase.google.com/support/privacy et docs.cloud.google.com/docs/security/deletion, vérifiés le 23/12/2026).
 11. ✅ (patch 10) Version Play Store sans mise à jour intégrée ni `REQUEST_INSTALL_PACKAGES`. Y retirer aussi le lien vers la page de téléchargement.
 12. App Check imposé, inscriptions ouvertes protégées (abus, quotas).
 13. ✅ (patch 9, Android) Verrou de l'appli (code ou empreinte), écran masqué dans les applis récentes.

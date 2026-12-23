@@ -2,7 +2,7 @@
 
 Tests d'intrusion : on joue le pirate qui veut entrer dans l'appli et voler des données. Toujours sur l'émulateur ou le faux Firebase, **jamais sur les vraies données**. Lancés à chaque construction par le workflow (`.github/workflows/build.yml`), dans un job à part sans secret ni droit d'écriture : si un test échoue, rien n'est construit ni publié.
 
-- `regles.mjs` : règles Firestore (`firestore.rules`) sur l'émulateur Firebase. Lire, modifier ou supprimer les données d'un autre compte, se nommer administrateur, s'ajouter à la liste d'accès, accès sans connexion ou sans email vérifié, se faire passer pour un autre, inonder ou falsifier les demandes d'accès, chemins inconnus ; patch 13 : foyer partagé, idées et votes, suivi, administrateurs. Aussi lancé à chaque envoi sur une branche `patch-*` (`.github/workflows/securite.yml`, sans rien compiler).
+- `regles.mjs` : règles Firestore (`firestore.rules`) sur l'émulateur Firebase. Lire, modifier ou supprimer les données d'un autre compte, se nommer administrateur, s'ajouter à la liste d'accès, accès sans connexion ou sans email vérifié, se faire passer pour un autre, inonder ou falsifier les demandes d'accès, chemins inconnus ; patch 13 : foyer partagé, idées et votes, suivi, administrateurs ; patch 15 : problèmes signalés, suppression de son compte. Aussi lancé à chaque envoi sur une branche `patch-*` (`.github/workflows/securite.yml`, sans rien compiler).
   ```bash
   npm ci --prefix tests/securite/emulateur --ignore-scripts
   tests/securite/emulateur/node_modules/.bin/firebase emulators:exec --only firestore --project demo-pflow "node tests/securite/regles.mjs"

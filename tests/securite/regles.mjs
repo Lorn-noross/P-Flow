@@ -102,7 +102,9 @@ expect(await set(eve, 'demandes/' + eve.email, { uid: 'eve', message: 'x', nom: 
 expect(await setAt(mallory, 'demandes/' + mallory.email, { uid: 'mallory', message: 'x', nom: 'x' }), D, 'demande sans email vérifié');
 expect(await setAt(null, 'demandes/anonyme@example.invalid', { uid: 'x', message: 'x', nom: 'x' }), D, 'demande sans connexion');
 expect(await list(eve, 'demandes'), D, 'eve lit toutes les demandes');
-expect(await del(eve, 'demandes/' + eve.email), D, 'eve supprime une demande');
+expect(await del(alice, 'demandes/' + eve.email), D, 'alice supprime la demande d\'eve');
+expect(await del(eve, 'demandes/' + eve.email), A, 'eve retire sa propre demande (patch 15)');
+expect(await setAt(eve, 'demandes/' + eve.email, { uid: 'eve', message: 'Bonjour', nom: 'Eve' }), A, 'eve redemande l\'accès');
 expect(await get(alice, 'demandes/' + eve.email), D, 'alice lit la demande d\'eve');
 // 6. L'administrateur fait son travail
 expect(await list(admin, 'demandes'), A, 'administrateur : lit les demandes');
@@ -240,7 +242,57 @@ expect(await set(admin, 'admins/bob', { ok: true }), D, 'même le propriétaire 
 expect(await list({ uid: 'bob', email: bob.email, verified: false }, 'stats'), D, 'administrateur, email non vérifié');
 expect(await del(admin, 'administrateurs/' + bob.email), A, 'propriétaire : retire bob');
 expect(await list(bob, 'stats'), D, 'bob n\'est plus administrateur');
-// 10. Chemins inconnus : tout est refusé par défaut
+// 10. « Un problème ? » (patch 15)
+const Q = u => 'problemes/' + u.uid + '_' + JOUR + '_', pb = (u, o = {}) => Object.assign({ uid: u.uid, texte: 'Rien ne se passe', version: '0.2.3-beta', plateforme: 'android' }, o);
+// « Réglé » : heure du serveur dans `regle`, email retiré, comme dans l'appli. `o` = ce qu'un pirate y ajouterait.
+const regler = (u, p, o = {}, masque = ['email']) => req(u, 'POST', ':commit', { writes: [{ update: { name: NOM(p), fields: fields(o) }, updateMask: { fieldPaths: masque.concat(Object.keys(o)) }, updateTransforms: [{ fieldPath: 'regle', setToServerValue: 'REQUEST_TIME' }] }] });
+expect(await setAt(alice, Q(alice) + '1', pb(alice)), A, 'alice signale un problème, sans email');
+expect(await setAt(alice, Q(alice) + '2', pb(alice, { email: alice.email })), A, 'alice signale un problème et veut une réponse');
+expect(await setAt(alice, Q(alice) + '3', pb(alice, { email: bob.email })), D, 'problème avec l\'email de bob (lui faire écrire)');
+expect(await setAt(alice, Q(alice) + '1', pb(alice, { texte: 'autre' })), D, 'alice réécrit un message envoyé');
+expect(await setAt(alice, Q(alice) + '4', pb(alice)), D, 'quatrième message du jour (inonder)');
+expect(await setAt(alice, 'problemes/alice_' + (JOUR - 1) + '_1', pb(alice)), D, 'message daté d\'un autre jour (inonder)');
+expect(await setAt(alice, 'problemes/libre', pb(alice)), D, 'message : identifiant libre');
+expect(await setAt(alice, Q(bob) + '1', pb(bob)), D, 'message à la place de bob');
+expect(await setAt(alice, Q(alice) + '3', pb(bob)), D, 'message au nom de bob');
+expect(await setAt(alice, Q(alice) + '3', pb(alice, { texte: 'x'.repeat(501) })), D, 'message trop long');
+expect(await setAt(alice, Q(alice) + '3', pb(alice, { texte: '' })), D, 'message vide');
+expect(await setAt(alice, Q(alice) + '3', pb(alice, { version: '<script>' })), D, 'code glissé dans la version d\'un message');
+expect(await setAt(alice, Q(alice) + '3', pb(alice, { plateforme: 'montre' })), D, 'message : appareil inventé');
+expect(await setAt(alice, Q(alice) + '3', pb(alice, { regle: 1 })), D, 'message déjà « réglé »');
+expect(await set(alice, Q(alice) + '3', pb(alice, { at: 1 })), D, 'date de message falsifiée');
+expect(await setAt(mallory, Q(mallory) + '1', pb(mallory)), D, 'message sans email vérifié');
+expect(await setAt(null, 'problemes/x_' + JOUR + '_1', pb({ uid: 'x' })), D, 'message sans connexion');
+expect(await get(eve, Q(alice) + '2'), D, 'eve lit le message d\'alice');
+expect(await list(eve, 'problemes'), D, 'eve liste tous les messages');
+expect(await chercher(eve, 'problemes', 'uid', 'alice'), D, 'eve cherche les messages d\'alice');
+expect(await chercher(alice, 'problemes', 'uid', 'alice'), A, 'alice revoit ses messages');
+expect(await regler(alice, Q(alice) + '2'), D, 'alice marque son message « réglé »');
+expect(await del(eve, Q(alice) + '2'), D, 'eve supprime le message d\'alice');
+expect(await list(admin, 'problemes'), A, 'administrateur : lit les messages');
+expect(await regler(admin, Q(alice) + '2', { texte: 'changé' }), D, 'administrateur : ne réécrit pas un message');
+expect(await regler(admin, Q(alice) + '2', {}, []), D, 'administrateur : « réglé » sans retirer l\'email');
+expect(await regler(admin, Q(alice) + '2'), A, 'administrateur : « réglé », email retiré');
+expect(await regler(admin, Q(alice) + '1'), A, 'administrateur : « réglé », sans email au départ');
+expect(await del(admin, Q(alice) + '1'), A, 'administrateur : supprime un message');
+expect(await del(alice, Q(alice) + '2'), A, 'alice supprime son message');
+// 11. Supprimer son compte (patch 15) : chacun ne retire que lui-même
+const zoe = { uid: 'zoe', email: 'zoe@example.invalid' };
+await set('owner', 'allowlist/' + zoe.email, { addedAt: 1 }); await set('owner', 'administrateurs/' + zoe.email, { at: 1 });
+await set('owner', 'users/zoe/entries/e1', { label: 'x', amount: 1 }); await set('owner', 'users/zoe/meta/settings', { pro: false });
+expect(await del(eve, 'allowlist/' + zoe.email), D, 'eve retire zoé de la liste d\'accès');
+expect(await del({ uid: 'faux', email: zoe.email, verified: false }, 'allowlist/' + zoe.email), D, 'email de zoé non vérifié : retirer son accès');
+expect(await del(eve, 'administrateurs/' + zoe.email), D, 'eve retire zoé des administrateurs');
+expect(await del(eve, 'users/zoe/meta/settings'), D, 'eve efface les réglages de zoé');
+expect(await del(zoe, 'users/zoe/entries/e1'), A, 'zoé efface ses opérations');
+expect(await del(zoe, 'users/zoe/meta/settings'), A, 'zoé efface ses réglages');
+expect(await del(zoe, 'demandes/' + zoe.email), A, 'zoé retire sa demande, même absente');
+expect(await del(zoe, 'administrateurs/' + zoe.email), A, 'zoé quitte les administrateurs');
+expect(await del(zoe, 'allowlist/' + zoe.email), A, 'zoé retire son adresse de la liste');
+expect(await set(zoe, 'users/zoe/entries/e2', { label: 'x', amount: 1 }), D, 'compte supprimé : un autre appareil encore ouvert ne réécrit rien');
+expect(await set(zoe, 'allowlist/' + zoe.email, { addedAt: 1 }), D, 'zoé se remet toute seule sur la liste');
+expect(await del(admin, 'admins/admin'), D, 'le propriétaire ne se retire pas depuis l\'appli');
+// 12. Chemins inconnus : tout est refusé par défaut
 expect(await set(alice, 'secrets/x', { a: 1 }), D, 'collection inconnue à la racine');
 expect(await get(alice, 'users/bob'), D, 'document parent users/bob (règle {document=**} : couvre aussi users/{uid})');
 

@@ -28,6 +28,17 @@ if (typeof window !== 'undefined') {
 export function initializeFirestore() { return { fake: true }; }
 export function persistentLocalCache() { return {}; }
 export function persistentMultipleTabManager() { return {}; }
+// Patch 15
+export async function terminate() {}
+export async function clearIndexedDbPersistence() { window.localStorage.setItem('faux-cache-vide', '1'); }
+const EFFACE = { __deleteField: true };
+export function deleteField() { return EFFACE; }
+export async function updateDoc(ref, data) {
+  if (interdit(ref.path) || !store.has(ref.path)) throw REFUS();
+  const o = Object.assign({}, store.get(ref.path));
+  for (const k of Object.keys(data)) if (data[k] === EFFACE) delete o[k]; else o[k] = resolve(data[k], k);
+  store.set(ref.path, o); writes++; notify();
+}
 export function serverTimestamp() { return SERVER_TS; }
 
 const newId = () => 'gen' + (++ids);
@@ -129,6 +140,7 @@ export function writeBatch() {
   };
 }
 export async function deleteDoc(ref) {
+  if (interdit(ref.path)) throw REFUS();
   store.delete(ref.path);
   writes++;
   notify();

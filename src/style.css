@@ -590,7 +590,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
   background:var(--glass);border:1px solid var(--glass-line);box-shadow:var(--shadow-pill);transition:transform .32s cubic-bezier(.3,1.5,.5,1),background-color .15s var(--ease)}
 @media (hover:hover){.set-list button:hover{background:var(--glass-solid)}}
 .si{width:40px;height:40px;border-radius:14px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
-.set-foot{padding:4px 0 2px}
+.set-foot{padding:4px 0 2px;display:grid;gap:12px}
 /* « Se déconnecter » : même verre que les blocs de l'accueil des Réglages */
 .set-foot .btn{height:52px;background:var(--glass);border:1px solid var(--glass-line);box-shadow:var(--shadow-pill)}
 @media (hover:hover){.set-foot .btn:hover{background:var(--glass-solid)}}
@@ -729,8 +729,18 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 .auth-brand p{color:var(--muted);font-size:calc(15*var(--u))}
 /* Patch 6 : logo de l'appli (monogramme plein, pas un pictogramme au trait) et logo complet de l'écran de connexion. */
 .mark svg.logo{fill:currentColor;stroke:none}
-.auth-brand .lockup{line-height:0;color:var(--ink);margin-bottom:4px}
-.auth-brand .lockup svg{height:calc(58*var(--u));width:auto;display:block}
+/* Patch 15 : monogramme + « Pofly » (lettres séparées : l'accueil animé les fait monter une à une). */
+.auth-brand .lockup{display:flex;align-items:center;gap:13px;height:calc(58*var(--u));color:var(--ink);margin-bottom:4px}
+.auth-brand .lockup svg{height:calc(58*var(--u));width:auto;display:block;flex:none}
+.lockup .word{display:flex;font-size:calc(47*var(--u));letter-spacing:-.035em;line-height:1} .lockup .word span{display:block}
+.accueil{position:fixed;inset:0;z-index:5;overflow:hidden;cursor:pointer;touch-action:none}
+.accueil>*{position:absolute;left:50%;top:50%;opacity:0}
+.ac-ring{width:1280px;height:1280px;margin:-640px 0 0 -640px;border-radius:50%;background:radial-gradient(circle closest-side,transparent 86%,color-mix(in srgb,var(--accent) 14%,transparent) 92%,rgba(255,255,255,.72) 95.3%,color-mix(in srgb,var(--accent) 70%,transparent) 96.8%,color-mix(in srgb,var(--accent) 18%,transparent) 98.5%,transparent 100%)}
+.ac-pill{display:flex;gap:10px;align-items:center;white-space:nowrap;height:48px;margin-top:-24px;padding:0 18px;border-radius:999px;background:var(--sheen),var(--glass);border:1px solid var(--glass-line);box-shadow:var(--shadow-pill),var(--glass-rim);font-weight:600}
+.ac-pill b{font-weight:700;font-variant-numeric:tabular-nums}
+.ac-left{width:300px;margin:-62px 0 0 -150px;text-align:center}
+.ac-left span{display:block;color:var(--muted);font-size:17px;font-weight:550}
+.ac-left b{display:block;font-size:68px;line-height:1.1;font-weight:750;letter-spacing:-.04em;color:var(--c-reste);font-variant-numeric:tabular-nums}
 .screen-card h2{font-family:var(--f-display);font-size:calc(24*var(--u));font-weight:700;letter-spacing:-.02em}
 .btn.block{width:100%}
 .btn.google{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
@@ -1370,7 +1380,7 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .id-row .who{display:grid;gap:3px;min-width:0;flex:1} .id-row .who b,.id-row .who small{overflow-wrap:anywhere} .id-row .who small{color:var(--muted)} .id-row .tag{margin-left:0}
 .vote{flex:none;height:40px;min-width:66px;justify-content:center;font-variant-numeric:tabular-nums} .vote svg.i{width:17px;height:17px}
 .vote[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)} .vote:disabled{opacity:.55}
-.id-nb{justify-self:end} #id-texte{min-height:104px}
+.id-nb{justify-self:end} #id-texte,#pb-texte{min-height:104px}
 .req-row .who>span{overflow-wrap:anywhere}
 #sub-admin .top-row .bar i{background:var(--accent)} #ad-detail{margin-top:10px} #sub-admin .meta-line{flex-wrap:nowrap}
 #fy-tel .who{flex:1 1 130px}

@@ -1,7 +1,7 @@
 // Idées et suivi (patch 13), calculs sans navigateur ni serveur : node tests/commu.mjs (textes fictifs)
 import { register } from 'node:module';
 // firebase/firestore n'est pas utilisé par les calculs : remplacé par un module vide.
-register('data:text/javascript,' + encodeURIComponent(`export async function load(u, c, n) { return u === 'vide:' ? { format: 'module', shortCircuit: true, source: ${JSON.stringify(['collection', 'doc', 'query', 'where', 'onSnapshot', 'setDoc', 'deleteDoc', 'getDoc', 'getDocs', 'getCountFromServer', 'serverTimestamp', 'writeBatch'].map(k => 'export const ' + k + ' = null;').join(''))} } : n(u, c); } export async function resolve(s, c, n) { return s === 'firebase/firestore' ? { url: 'vide:', shortCircuit: true } : n(s, c); }`));
+register('data:text/javascript,' + encodeURIComponent(`export async function load(u, c, n) { return u === 'vide:' ? { format: 'module', shortCircuit: true, source: ${JSON.stringify(['collection', 'doc', 'query', 'where', 'onSnapshot', 'setDoc', 'deleteDoc', 'deleteField', 'updateDoc', 'getDoc', 'getDocs', 'getCountFromServer', 'serverTimestamp', 'writeBatch'].map(k => 'export const ' + k + ' = null;').join(''))} } : n(u, c); } export async function resolve(s, c, n) { return s === 'firebase/firestore' ? { url: 'vide:', shortCircuit: true } : n(s, c); }`));
 const { regrouper, resume, telechargements, idJour, cmpVersion } = await import('../src/commu.js');
 let ok = 0, ko = 0;
 const eq = (a, b, msg) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x === y) ok++; else { ko++; console.log('ÉCHEC', msg, '\n  obtenu  ' + x + '\n  attendu ' + y); } };
