@@ -209,6 +209,7 @@ expect(await del(alice, I(alice) + '1'), A, 'alice supprime son idée');
 const ligne = (o = {}) => Object.assign({ jour: '2026-12-23', version: '0.2.2-beta', plateforme: 'android', cree: '2026-10' }, o);
 expect(await set(alice, 'stats/alice_android', ligne()), A, 'alice : sa ligne de suivi');
 expect(await set(alice, 'stats/alice_android', ligne({ jour: '2026-12-24' })), A, 'alice : le lendemain');
+expect(await set(alice, 'stats/alice_android', ligne({ version: '0.2.2-beta-test160' })), A, 'alice : version de test');
 expect(await set(alice, 'stats/bob_android', ligne()), D, 'alice fausse le suivi de bob');
 expect(await set(alice, 'stats/alice_pc', ligne()), D, 'appareil et identifiant différents');
 expect(await set(alice, 'stats/alice_montre', ligne({ plateforme: 'montre' })), D, 'appareil inventé');

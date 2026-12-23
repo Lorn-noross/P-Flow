@@ -1365,6 +1365,13 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .fy-vide b{font-family:var(--f-display);font-size:calc(19*var(--u));font-weight:700;letter-spacing:-.01em}
 .fy-vide .btn{margin-top:4px}
 .news-go{margin-top:8px}
+/* Idées et votes */
+.id-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)} .id-row:last-child{border-bottom:0}
+.id-row .who{display:grid;gap:3px;min-width:0;flex:1} .id-row .who b,.id-row .who small{overflow-wrap:anywhere} .id-row .who small{color:var(--muted)} .id-row .tag{margin-left:0}
+.vote{flex:none;height:40px;min-width:66px;justify-content:center;font-variant-numeric:tabular-nums} .vote svg.i{width:17px;height:17px}
+.vote[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)} .vote:disabled{opacity:.55}
+.id-nb{justify-self:end} #id-texte{min-height:104px}
+.req-row .who>span{overflow-wrap:anywhere}
 /* Foyer partagé : réglages du propriétaire seulement, cachés dans le foyer de quelqu'un d'autre. */
 body.invite .own-only{display:none!important}
 .inv-top{display:grid;justify-items:center;text-align:center;gap:12px;padding:6px 0 2px} .inv-top p{font-size:calc(17*var(--u))}

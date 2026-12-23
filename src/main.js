@@ -64,7 +64,7 @@ const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet'
 const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const MI = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const VIEWS = ['mois', 'fixes', 'annee', 'reglages'];
-const SUBS = { compte: 'Mon compte', foyer: 'Foyer', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager P-Flow', admin: 'Administration', apropos: 'À propos' };
+const SUBS = { compte: 'Mon compte', foyer: 'Foyer', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager P-Flow', idees: 'Tes idées', admin: 'Administration', apropos: 'À propos' };
 // Couleurs personnalisables : clé (variable CSS --c-<clé>), libellé, réservée au profil auto-entrepreneur.
 // Patch 3 : + Autres revenus (sans URSSAF), Fixes (pastilles du calendrier) et Épargne (affichée si l'épargne est suivie) ;
 // nouvelles clés facultatives de `couleurs`, ignorées par les versions d'avant (elles ne lisent que leurs clés).
@@ -894,7 +894,7 @@ async function logout() {
 }
 
 onAuthStateChanged(auth, user => {
-  if (!user) { stopData(); stopReq(); stopPartages(); S.user = null; setLoginMode('login'); show('s-login'); return; }
+  if (!user) { stopData(); stopReq(); stopPartages(); commuStop(); S.user = null; setLoginMode('login'); show('s-login'); return; }
   routeUser(user);
 });
 
@@ -917,13 +917,16 @@ async function routeUser(user) {
   if (S.user !== user) return; // changement de compte pendant la vérification
   if (!allowed) { enterDenied(user, email); return; }
   lsSet(flag, '1');
-  try { S.isAdmin = (await getDoc(doc(db, 'admins', user.uid))).exists(); } catch (e) { S.isAdmin = lsGet('pf-admin-' + user.uid) === '1'; }
-  lsSet('pf-admin-' + user.uid, S.isAdmin ? '1' : '0');
+  // Propriétaire (`admins`, posé à la main dans la console) ou administrateur ajouté par lui (`administrateurs`, patch 13).
+  const existe = async (p, key) => { let v; try { v = (await getDoc(doc(db, ...p))).exists(); } catch (e) { return e && e.code === 'permission-denied' ? false : lsGet(key) === '1'; } lsSet(key, v ? '1' : '0'); return v; };
+  const [own, adm] = await Promise.all([existe(['admins', user.uid], 'pf-admin-' + user.uid), existe(['administrateurs', email], 'pf-admin2-' + user.uid)]);
   if (S.user !== user) return;
-  stopPartages();
+  S.isOwner = own; S.isAdmin = own || adm;
+  stopPartages(); commuStop();
   const c = lsGet('pf-compte-' + user.uid); S.compte = c && c !== user.uid && ID_RE.test(c) ? c : null; // foyer partagé ouvert sur cet appareil
   startData();
   startPartages(user, email);
+  suiviPing(user);
 }
 
 /* ---------- demande d'accès (compte pas encore autorisé) ---------- */
@@ -986,7 +989,7 @@ function stopData() {
   toastUndoFn = null; // « Annuler » ne doit jamais écrire dans un autre compte
   S.unsubEntries = null; S.entriesYear = null; S.entriesFrom = null; S.entriesWant = null; S.entries = []; S.recurring = []; S.periodiques = []; S.epargne = []; S.demandes = []; S.jours = []; S.soldes = []; S.pointages = []; S.urssafPay = []; S.hebdo = []; S.categories = []; S.dettes = []; S.dettesVers = []; S.budgets = []; S.buts = []; S.notes = []; S.qui = []; S.pcOpen.clear(); S.dataVersion = 1; anStop();
   DRAFT = null; draftUi(); tutoEnd(true);
-  S.settings = null; S.allow = []; S.sub = null; S.justOnboarded = false; S.bubble = null;
+  S.settings = null; S.allow = []; S.recues = []; S.sub = null; S.justOnboarded = false; S.bubble = null;
   S.readOnly = false; S.settingsServer = false; S.settingsSig = null; $('#outdated').hidden = true; applyColors();
   // Le message « Supprimé · Annuler » d'un compte ne reste pas affiché après la déconnexion (patch 4).
   clearTimeout(toastT); $('#toast').hidden = true;
@@ -1062,6 +1065,8 @@ function startData() {
       S.demandes = snap.docs.map(d => Object.assign({ email: d.id }, d.data())).sort((a, b) => tsMs(a.at) - tsMs(b.at));
       renderSoon();
     }, () => {}));
+    // Patch 13 : idées reçues (pastille d'Administration).
+    S.unsubs.push(onSnapshot(collection(db, 'suggestions'), snap => { S.recues = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id })); renderSoon(); }, () => {}));
   }
   ensureYearSub();
 }
@@ -3544,8 +3549,11 @@ function renderReglages() {
   $('#sh-apropos').textContent = 'Version ' + APP_VERSION;
   $('#sh-apropos-badge').hidden = !UPD.info;
   $('#sh-admin-row').hidden = !S.isAdmin;
-  $('#sh-admin').textContent = plural(S.allow.length, 'personne') + ' autorisée' + (S.allow.length > 1 ? 's' : '') + (S.demandes.length ? ' · ' + plural(S.demandes.length, 'demande') : '');
-  const badge = $('#sh-admin-badge'); badge.hidden = !S.demandes.length; badge.textContent = S.demandes.length;
+  const neuves = S.recues.filter(x => !x.idee).length, afaire = S.demandes.length + neuves; // patch 13 : idées à trier
+  $('#sh-admin').textContent = plural(S.allow.length, 'personne') + ' autorisée' + (S.allow.length > 1 ? 's' : '') + (S.demandes.length ? ' · ' + plural(S.demandes.length, 'demande') : '') + (neuves ? ' · ' + plural(neuves, 'idée') : '');
+  const badge = $('#sh-admin-badge'); badge.hidden = !afaire; badge.textContent = afaire;
+  $('#suivi-toggle').checked = suiviOn();
+  if (sub === 'idees' || sub === 'admin') commuOpen(sub);
   $$('#profile-seg button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.pro === '1') === isPro())));
   const rates = $('#rates');
   if (isPro() && !rates.contains(document.activeElement)) {
@@ -5033,6 +5041,7 @@ document.addEventListener('click', e => {
   else if (a === 'mb-save') saveMembre();
   else if (a === 'mb-del') delMembre(t);
   else if (a === 'partage') setPartage(t.dataset.v);
+  else if (/^(id|ad)-/.test(a)) { if (CM.api) CM.api.act(a, t); }
   else if (a === 'iv-open') openInviter();
   else if (a === 'iv-qui') { $$('#iv-qui button').forEach(b => b.setAttribute('aria-pressed', String(b === t))); $('[data-act="iv-go"]').dataset.id = t.dataset.v; }
   else if (a === 'iv-go') inviter(t);
@@ -5755,6 +5764,35 @@ function renderFoyer() {
   box.hidden = !P || !com;
   if (!box.hidden) box.innerHTML = '<span class="hint">En ' + MONTHS[pYM(CUR).m - 1] + '</span>' + P.map(p => '<div class="r"><span class="l">' + avatar(p.id, 's') + esc(f.par.get(p.id).nom) + '</span><span class="p">' + pcPct(p.part) + '</span><span class="a">' + eur(p.commun) + '</span></div>').join('');
 }
+/* ----- idées, votes et administration (patch 13) : src/commu.js, chargé à l'ouverture de l'écran ----- */
+const CM = { load: null, api: null };
+function commuStop() { if (CM.api) CM.api.stop(); }
+function commuOpen(sub) {
+  if (CM.api) { CM.api.open(sub); return; }
+  if (CM.load) return;
+  CM.load = import('./commu.js').then(m => {
+    CM.api = m.creer({ db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, openChoice, tsMs, dateFr, verLabel, MONTHS, today: () => TODAY });
+    if (S.ready) render();
+  }, () => { CM.load = null; toast('Écran indisponible hors ligne.', true); });
+}
+$('#id-texte').addEventListener('input', () => { if (CM.api) CM.api.compteur(); });
+$('#adm-form').addEventListener('submit', e => { e.preventDefault(); if (CM.api && CM.api.ajouterAdmin($('#adm-email').value.trim().toLowerCase())) $('#adm-email').value = ''; });
+// Suivi : version, type d'appareil, mois de création du compte et dernier jour d'ouverture ; une écriture par jour au plus.
+// Se coupe dans À propos (`pf-suivi` = 0) : la ligne de l'appareil est alors effacée.
+const suiviOn = () => lsGet('pf-suivi') !== '0';
+const plateforme = () => (isNative ? 'android' : /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iphone' : /Android|Mobile/.test(navigator.userAgent) ? 'mobile' : 'pc');
+function suiviPing(user) {
+  const p = plateforme(), key = 'pf-suivi-' + user.uid, sig = TODAY + '|' + RAW_VERSION;
+  if (!suiviOn() || lsGet(key) === sig || !/^\d/.test(RAW_VERSION)) return;
+  const c = new Date((user.metadata && user.metadata.creationTime) || NaN);
+  setDoc(doc(db, 'stats', user.uid + '_' + p), { jour: TODAY, version: RAW_VERSION, plateforme: p, cree: ymd(isNaN(c) ? new Date() : c).slice(0, 7) }).then(() => lsSet(key, sig), () => {});
+}
+$('#suivi-toggle').addEventListener('change', e => {
+  const on = e.target.checked, u = S.user; if (!u) return;
+  lsSet('pf-suivi', on ? '1' : '0'); lsDel('pf-suivi-' + u.uid);
+  if (on) suiviPing(u); else write(deleteDoc(doc(db, 'stats', u.uid + '_' + plateforme())), 'Suivi coupé et effacé');
+});
+
 /* ----- foyer partagé : chacun sur son téléphone (patch 13, niveau 2) ----- */
 // Les données restent dans le compte du propriétaire (`users/{son uid}`) : rien n'est copié ni déplacé. Une fiche
 // `partages/{uid du propriétaire}_{email invité}` = { de, email, nom, membre, at, invite } donne l'accès (firestore.rules) :

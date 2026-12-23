@@ -26,7 +26,7 @@ jobs:
           node-version: 24
 
       - name: "Calculs : dettes et foyer (montants fictifs)"
-        run: node tests/dettes.mjs && node tests/foyer.mjs
+        run: node tests/dettes.mjs && node tests/foyer.mjs && node tests/commu.mjs
 
       - uses: actions/setup-java@v6
         with:

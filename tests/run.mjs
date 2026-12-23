@@ -27,6 +27,7 @@ if (!process.argv.includes('--no-build')) {
 // Icônes du web : une image changée doit changer d'adresse (tests/icones.mjs).
 execFileSync(process.execPath, ['tests/icones.mjs'], { cwd: ROOT, stdio: 'inherit' });
 execFileSync(process.execPath, ['tests/foyer.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : calcul du foyer
+execFileSync(process.execPath, ['tests/commu.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : idées et suivi
 
 // ---------- petit serveur local ----------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
@@ -90,6 +91,7 @@ async function fakeInternet(route, opts) {
   const req = route.request(), u = new URL(req.url());
   const json = (o, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(o) });
   if (u.pathname.endsWith('/version.json')) return json(opts.version || { version: '0.1.0-beta', build: 0, apk: 'https://github.com/Lorn-noross/P-Flow/releases/download/v0.1.0-beta/P-Flow-0.1.0-beta.apk' });
+  if (u.host === 'api.github.com') return json(opts.releases || []);
   if (u.host === 'accounts.google.com') return route.fulfill({ status: 200, contentType: 'text/javascript', body: GIS_STUB });
   if (u.host === 'www.googleapis.com') {
     const D = opts.drive || (opts.drive = { files: [], calls: [] });

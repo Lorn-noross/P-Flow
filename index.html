@@ -77,6 +77,8 @@
   <symbol id="i-hbars" viewBox="0 0 24 24"><path d="M5 6.5h14M5 12h9M5 17.5h5" stroke-width="3.2"/></symbol>
   <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 16.5l5-5.5 4 3 7-8"/></symbol>
   <symbol id="i-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke-width="3.6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-idee" viewBox="0 0 24 24"><path d="M9 17.5h6M10 20.5h4"/><path d="M12 3.5a6 6 0 0 0-3.6 10.8c.5.4.8 1 .8 1.7v.5h5.6V16c0-.7.3-1.3.8-1.7A6 6 0 0 0 12 3.5z"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5h4"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M10 16.5L5.5 12 10 7.5M5.5 12H15"/></symbol>
@@ -336,6 +338,7 @@
           <button data-act="sub" data-sub="apparence"><span class="si"><svg class="i"><use href="#i-palette"/></svg></span><span class="sl"><b>Apparence</b><small id="sh-apparence"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="donnees"><span class="si"><svg class="i"><use href="#i-data"/></svg></span><span class="sl"><b>Mes données</b><small id="sh-donnees"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="partage"><span class="si"><svg class="i"><use href="#i-share"/></svg></span><span class="sl"><b>Partager P-Flow</b><small>Liens pour Android, iPhone et PC</small></span><svg class="i chev"><use href="#i-right"/></svg></button>
+          <button data-act="sub" data-sub="idees"><span class="si"><svg class="i"><use href="#i-idee"/></svg></span><span class="sl"><b>Tes idées</b><small>Propose et vote</small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="admin" id="sh-admin-row" hidden><span class="si"><svg class="i"><use href="#i-shield"/></svg></span><span class="sl"><b>Administration</b><small id="sh-admin"></small></span><span class="badge" id="sh-admin-badge" hidden></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="apropos"><span class="si"><svg class="i"><use href="#i-info"/></svg></span><span class="sl"><b>À propos</b><small id="sh-apropos"></small></span><span class="badge" id="sh-apropos-badge" hidden>1</span><svg class="i chev"><use href="#i-right"/></svg></button>
         </nav>
@@ -558,6 +561,26 @@
         </article>
       </div>
 
+      <!-- Patch 13 : idées et votes (rempli par src/commu.js) -->
+      <div class="set-sub" id="sub-idees" hidden>
+        <article class="card stack">
+          <h3>Ton idée</h3>
+          <div class="field"><textarea class="input" id="id-texte" maxlength="300" aria-label="Ton idée" placeholder="Ex. Un rappel la veille d'une grosse dépense"></textarea><span class="hint id-nb" id="id-nb">0 / 300</span></div>
+          <p class="error" id="id-error" role="alert"></p>
+          <button type="button" class="btn primary block" data-act="id-envoyer">Envoyer</button>
+          <p class="hint">Ton idée est envoyée au développeur. N'y mets rien de personnel.</p>
+        </article>
+        <article class="card stack">
+          <h3>Prochaines nouveautés</h3>
+          <p class="hint">Vote pour celles que tu veux en premier.</p>
+          <div id="id-list"></div>
+        </article>
+        <article class="card stack" id="id-miennes" hidden>
+          <h3>Tes idées envoyées</h3>
+          <div id="id-miennes-list"></div>
+        </article>
+      </div>
+
       <div class="set-sub" id="sub-admin" hidden>
         <article class="card stack" id="req-card">
           <h3>Demandes d'accès</h3>
@@ -572,6 +595,39 @@
           </form>
           <div id="allow-list"></div>
         </article>
+        <!-- Patch 13 : idées, votes, suivi, administrateurs (rempli par src/commu.js) -->
+        <article class="card stack">
+          <h3>Idées reçues</h3>
+          <div id="ad-idees"></div>
+          <div id="ad-copier" hidden><button type="button" class="btn ghost" data-act="ad-copier">Tout copier</button></div>
+        </article>
+        <article class="card stack">
+          <h3>Au vote</h3>
+          <div id="ad-votes"></div>
+          <button type="button" class="btn ghost block" data-act="ad-nouvelle"><svg class="i"><use href="#i-plus"/></svg>Ajouter</button>
+        </article>
+        <article class="card stack">
+          <h3>Suivi</h3>
+          <div class="stack" id="ad-suivi"></div>
+          <div class="stack" id="ad-detail" hidden>
+            <p class="h3">Versions utilisées</p><div id="ad-versions"></div>
+            <p class="h3">Appareils</p><div id="ad-appareils"></div>
+            <p class="h3">Nouveaux comptes</p><div id="ad-nouveaux"></div>
+          </div>
+        </article>
+        <article class="card stack">
+          <h3>Téléchargements Android</h3>
+          <div id="ad-dl"></div>
+        </article>
+        <article class="card stack" id="ad-admins-card" hidden>
+          <h3>Administrateurs</h3>
+          <p class="hint">Ils gèrent les accès et les idées. Ils ne voient les comptes de personne.</p>
+          <form class="inline-form" id="adm-form" novalidate>
+            <input class="input" id="adm-email" type="email" placeholder="email@exemple.fr" autocomplete="off" aria-label="Email du nouvel administrateur">
+            <button class="btn primary" type="submit">Ajouter</button>
+          </form>
+          <div id="ad-admins"></div>
+        </article>
       </div>
 
       <div class="set-sub" id="sub-apropos" hidden>
@@ -579,6 +635,11 @@
           <h3>P-Flow</h3>
           <div class="meta-line"><span>Version</span><b id="acc-version"></b></div>
           <div><button class="link" data-act="news">À propos de cette mise à jour</button></div>
+        </article>
+        <!-- Patch 13 : suivi de l'appli (information et opposition) -->
+        <article class="card stack">
+          <h3>Suivi de l'appli</h3>
+          <label class="check"><span>Compter mon appareil<small>Version, type d'appareil, dernier jour d'ouverture. Jamais tes montants.</small></span><input type="checkbox" id="suivi-toggle"></label>
         </article>
         <article class="card stack" id="update-card">
           <h3>Mises à jour</h3>

@@ -44,6 +44,9 @@ jobs:
       - name: "Foyer : part de chacun (calcul seul, montants fictifs)"
         run: node tests/foyer.mjs
 
+      - name: "Idées et suivi (calcul seul, textes fictifs)"
+        run: node tests/commu.mjs
+
       - name: "Sécurité : failles connues des bibliothèques"
         run: node tests/securite/audit.mjs
 
