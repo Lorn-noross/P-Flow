@@ -17,7 +17,9 @@ Règles à suivre : section « Règle n°2 » de `CLAUDE.md`. Ce fichier donne l
 En place :
 - Règles Firestore : accès réservé aux emails de `allowlist` avec email vérifié ; chacun ne lit et n'écrit que `users/{son uid}` ; `demandes` contrôlées (champs, types, tailles, date du serveur) ; `admins` en lecture seule ; tout autre chemin refusé (comportement par défaut de Firestore).
 - Configuration Firebase publique, sans secret (normal : Firebase s'en sert pour identifier le projet, pas pour protéger les données).
-- Aucune statistique d'usage, pub ni outil de suivi (pas de Firebase Analytics, Crashlytics, Sentry…) : à garder ainsi.
+- Aucune pub ni outil de suivi tiers (pas de Firebase Analytics, Crashlytics, Sentry…) : à garder ainsi. Depuis le patch 13, un suivi maison minimal (`stats`, voir le registre), demandé par le propriétaire le 17/12/2026.
+- Patch 13 (23/12/2026) : foyer partagé (`partages`), idées et votes (`suggestions`, `idees`), suivi (`stats`), administrateurs (`administrateurs`). Règles écrites avant le code, refus par défaut ; tentatives d'intrusion dans `tests/securite/regles.mjs` (s'inviter soi-même, accepter pour un autre, voter deux fois, inonder, lire les idées ou le suivi des autres, se nommer administrateur…). L'invité a les mêmes droits que le propriétaire sur les données du foyer, sauf supprimer les réglages ; le retrait coupe l'accès aussitôt. `admins` reste impossible à écrire depuis l'appli.
+- Suivi et CNIL (vérifié le 23/12/2026) : la mesure d'audience peut se passer du consentement si les personnes sont informées, peuvent s'y opposer, et si elle ne sert qu'à ça, sans recoupement (fiche 16 du guide de l'équipe de développement et page « Cookies : solutions pour les outils de mesure d'audience »). D'où : annoncé dans les nouveautés, coupure dans Réglages → À propos (la ligne de l'appareil est effacée), aucun recoupement, totaux seulement à l'écran.
 - Connexion : Google ou email + mot de passe (Firebase Auth).
 - Google Drive avec l'accès minimal `drive.file` (l'appli ne voit que ses propres fichiers).
 - Mises à jour (patch 10) : l'appli prévient et ouvre la page de téléchargement (adresse fixe dans le module natif) dans le navigateur ; elle ne télécharge et n'installe plus rien. Android refuse de toute façon une APK signée avec une autre clé.
@@ -41,12 +43,18 @@ Points à surveiller :
 | Opérations, fixes, épargne, soldes, URSSAF, catégories, réglages (montants, libellés, dates) | Firestore, `users/{uid}/…` (Google) | Fonction principale | Tant que la personne ne les efface pas |
 | Dettes et remboursements en plus (nom, montants, dates ; patch 10) | Firestore, `users/{uid}/dettes`, `users/{uid}/dettes-versements` (Google) | Suivre ce qu'il reste à payer | Tant que la personne ne les efface pas |
 | Budgets par catégorie, buts d'épargne et notes du mois (texte libre, 500 caractères ; patch 12) | Firestore, `users/{uid}/budgets`, `users/{uid}/buts`, `users/{uid}/notes` (Google) | Prévoir ses dépenses et son épargne, garder une note | Tant que la personne ne les efface pas |
+| Personnes du foyer (prénom ou surnom, couleur, profil, taux URSSAF) et à qui est chaque opération (patch 13) | Firestore, `users/{uid}/meta/settings`, `users/{uid}/qui` (Google) | Part de chacun | Tant que la personne ne les efface pas |
+| Foyer partagé : uid du propriétaire, email et uid de l'invité, prénom affiché (patch 13) | Firestore, `partages` (Google) | Ouvrir le même compte à plusieurs | Jusqu'au retrait par le propriétaire ou au départ de l'invité |
+| Idées envoyées (texte libre, 300 caractères, uid ; patch 13) | Firestore, `suggestions` (Google), lues par les administrateurs | Choisir les nouveautés | Jusqu'à la suppression par la personne ou un administrateur |
+| Votes (uid, date ; patch 13) | Firestore, `idees/{id}/votes` (Google) | Une voix par personne | Jusqu'au retrait de la voix ou de la nouveauté |
+| Suivi : version, type d'appareil, dernier jour d'ouverture, mois de création du compte, uid dans l'identifiant (patch 13) | Firestore, `stats` (Google), lu par les administrateurs | Savoir quelles versions circulent (règle n°1) et combien de personnes utilisent l'appli | Jusqu'à la coupure dans À propos ; écrasé à chaque ouverture (une fois par jour au plus) |
+| Administrateurs ajoutés (emails ; patch 13) | Firestore, `administrateurs` | Gérer les accès et les idées | Jusqu'au retrait par le propriétaire |
 | Liste d'accès (emails) | Firestore, `allowlist` | Contrôle d'accès | Jusqu'au retrait par l'administrateur |
 | Demande d'accès (email, nom, message ≤ 200 caractères) | Firestore, `demandes` | Demander l'accès | Jusqu'à la réponse de l'administrateur |
 | Sauvegardes (copie complète du compte en JSON) | Google Drive de la personne, dossier « P-Flow Sauvegardes » | Sauvegarde | 12 copies, les plus anciennes à la corbeille |
 | Réglages d'affichage, brouillons, dernier import, verrou (`pf-verrou`, patch 9 : oui / non seulement) | Appareil (`localStorage`, cache Firestore) | Confort, hors ligne, sécurité | Sur l'appareil |
 | Empreinte, visage, code du téléphone | Restent dans le téléphone (Android) : l'appli reçoit seulement « réussi » ou « non » | Verrou (patch 9) | Jamais copiés |
-| Téléchargement des mises à jour | GitHub (releases) | Mises à jour | — |
+| Téléchargement des mises à jour ; nombre de téléchargements lu par l'administrateur (API publique, sans compte ; patch 13) | GitHub (releases) | Mises à jour, suivi | — |
 
 **Demandes d'accès inconnues** (20/12/2026) : une adresse « prénomnom.5 chiffres@gmail.com » avec un message sans sens, le jour où une APK est analysée, vient sans doute d'un robot de test de Google (même forme que ceux du rapport de pré-lancement). La refuser. Sans accord, une personne connectée ne peut écrire que sa propre demande (`firestore.rules`).
 
@@ -67,7 +75,7 @@ Points à surveiller :
 
 **Avant un lancement public** (obligatoire, en plus de `docs/en-reflexion.md`) :
 9. Politique de confidentialité et mentions légales à partir du registre ci-dessus ; formulaire « Sécurité des données » sur le Play Store.
-10. « Supprimer mon compte » dans l'appli et lien web de demande de suppression (exigé par Google Play).
+10. « Supprimer mon compte » dans l'appli (doit aussi effacer `partages`, `suggestions`, votes et `stats` de la personne : patch 13) et lien web de demande de suppression (exigé par Google Play).
 11. ✅ (patch 10) Version Play Store sans mise à jour intégrée ni `REQUEST_INSTALL_PACKAGES`. Y retirer aussi le lien vers la page de téléchargement.
 12. App Check imposé, inscriptions ouvertes protégées (abus, quotas).
 13. ✅ (patch 9, Android) Verrou de l'appli (code ou empreinte), écran masqué dans les applis récentes.

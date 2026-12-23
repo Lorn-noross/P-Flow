@@ -4905,6 +4905,8 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
   if (a === 'logout') { logout(); return; }
+  if (a === 'inv-oui') { invOui(t); return; } // patch 13 : aussi pendant le premier démarrage guidé
+  if (a === 'inv-non') { invNon(t); return; }
   if (!S.ready) return;
   if (a === 'view') setView(t.dataset.view);
   else if (a === 'prev-month') setMonth(addM(S.month, -1), -1);
@@ -5047,8 +5049,6 @@ document.addEventListener('click', e => {
   else if (a === 'iv-go') inviter(t);
   else if (a === 'iv-del') retirerAcces(t);
   else if (a === 'inv-voir') { const x = PT.recus.find(i => i.id === t.dataset.id); if (x) openInvit(x); }
-  else if (a === 'inv-oui') invOui(t);
-  else if (a === 'inv-non') invNon(t);
   else if (a === 'compte') ouvrirCompte(t.dataset.v || null, t.dataset.v ? 'Foyer partagé ouvert' : 'Ton compte est ouvert');
   else if (a === 'fy-quitter') quitterFoyer(t);
   else if (a === 'draft-open') { if (DRAFT) openSheet({ restore: DRAFT }); }

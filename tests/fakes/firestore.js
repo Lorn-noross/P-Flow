@@ -8,7 +8,7 @@ let writes = 0;
 let ids = 0;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const refus = [], interdit = path => refus.some(p => path.startsWith(p)), REFUS = () => Object.assign(new Error('refusé'), { code: 'permission-denied' });
+const refus = ((typeof window !== 'undefined' && window.__PFLOW_REFUSE__) || []).slice(), interdit = path => refus.some(p => path.startsWith(p)), REFUS = () => Object.assign(new Error('refusé'), { code: 'permission-denied' });
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 const seed = (typeof window !== 'undefined' && window.__PFLOW_SEED__) || {};
@@ -66,7 +66,7 @@ function snapFor(ref) {
   if (window.__PFLOW_VIDE__ && ref.filters && window.__PFLOW_VIDE__(ref.filters)) return { docs: [], size: 0, metadata: { hasPendingWrites: false, fromCache: true } };
   return { docs, size: docs.length, metadata };
 }
-export async function getDoc(ref) { return snapFor(ref); }
+export async function getDoc(ref) { if (interdit(ref.path)) throw REFUS(); return snapFor(ref); }
 export async function getDocs(ref) { if (interdit(ref.path)) throw REFUS(); return snapFor(ref); }
 export async function getCountFromServer(ref) { if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); const n = snapFor(ref).size; return { data: () => ({ count: n }) }; }
 export async function getDocFromServer(ref) { if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return snapFor(ref); }

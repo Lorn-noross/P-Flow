@@ -143,12 +143,13 @@ async function open(cfg, docs, opts = {}) {
   if (!opts.denied) seed['allowlist/test@example.invalid'] = { addedAt: 1767225600000 };
   if (opts.admin) seed['admins/uid-test'] = { ok: true };
   // Patch 6 : la visite guidée et le rappel du solde ne s'ouvrent pas d'eux-mêmes pendant les autres tests (scénario Patch6 à part).
-  const ls = Object.assign(opts.news ? {} : { 'pf-nouveautes': NOTES_VERSION }, { 'pf-tuto': 'vu', 'pf-solde-plus-tard': opts.date + '|fin' }, opts.ls || {});
+  const ls = Object.assign(opts.news ? {} : { 'pf-nouveautes': NOTES_VERSION }, { 'pf-tuto': 'vu', 'pf-solde-plus-tard': opts.date + '|fin', 'pf-suivi': '0' }, opts.ls || {}); // patch 13 : suivi coupé, sauf scénario Idees
   await page.addInitScript(([s, noUser, tok, ls]) => {
     window.__PFLOW_SEED__ = s; window.__PFLOW_NO_USER__ = noUser; if (tok) window.__PFLOW_DRIVE_TOKEN__ = tok;
     if (!sessionStorage.getItem('pf-test-init')) { sessionStorage.setItem('pf-test-init', '1'); for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v); }
   }, [seed, !!opts.noUser, opts.driveToken || null, ls]);
   // Hors ligne : le mois de l'an dernier n'a jamais été lu sur cet appareil (réponse vide, venue du cache).
+  if (opts.refuse && !opts.android) await page.addInitScript(r => { window.__PFLOW_REFUSE__ = r; }, opts.refuse); // patch 13 : règles d'avant
   if (opts.vide) await page.addInitScript(() => { window.__PFLOW_VIDE__ = f => f.some(x => x.op === '<=' && x.value < '2025-10'); });
   // Patch 10 : appli Android simulée (vrai @capacitor/core, pont natif factice) ; window.__NATIF__ = appels reçus.
   if (opts.android) await page.addInitScript(refuse => {
@@ -2944,6 +2945,156 @@ async function scenarioPatch13(cfg, fx, tag) {
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'mini-visite : rien d\'écrit'); noErr(errors, 'mini-visite'); await ctx.close();
 }
 
+// Patch 13, suite : foyer partagé, idées et votes, espace administrateur, suivi de l'appli.
+async function scenarioPartage(cfg, fx, tag) {
+  const U = 'users/uid-test/', V = 'users/uid-ana/', SET = U + 'meta/settings', D = { date: fx.expect._date }, F = 'partages/uid-ana_test@example.invalid';
+  const T = (p, sel) => p.locator(sel).first().innerText().then(clean), vue = (p, v) => p.locator('[data-act="view"][data-view="' + v + '"]:visible').click();
+  const ana = Object.fromEntries(Object.entries(fx.docs).map(([k, v]) => [k.replace(U, V), v])); // le foyer d'Ana = le jeu d'essai
+  const moi = { [SET]: { pro: false, taux: {}, periodicite: 'mensuelle', createdAt: 1, dataVersion: 1 }, [U + 'entries/x1']: { type: 'depense', label: 'Mon café', amount: 3, urssaf: false, date: D.date, month: D.date.slice(0, 7), createdAt: 1 } };
+  const fiche = o => ({ [F]: Object.assign({ de: 'uid-ana', email: 'test@example.invalid', nom: 'Ana', membre: 'mB', at: 1767225600000 }, o) });
+  const deMoi = d => JSON.stringify(Object.entries(d).filter(([k]) => k.startsWith(U)).sort()), panelShut = p => until(p, () => document.getElementById('panel-bg').hidden, null, 'fenêtre refermée');
+  const ajoute = async (p, type, montant, libelle) => {
+    await p.locator('[data-act="add"]:visible').first().click(); await until(p, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout');
+    await p.click('#type-seg [data-type="' + type + '"]'); await p.fill('#f-amount', montant); await p.fill('#f-label', libelle);
+    const q = await p.evaluate(() => { const b = document.querySelector('#qui-seg [aria-pressed="true"]'); return b ? b.dataset.q : null; });
+    await p.evaluate(() => document.getElementById('f-save').click()); await until(p, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout refermée'); return q;
+  };
+
+  // 1. Invité : invitation, rejoindre, modifier le foyer, revenir chez soi, accès retiré à distance
+  let { ctx, page, errors } = await open(cfg, Object.assign({}, ana, moi, fiche({})), D);
+  await waitApp(page);
+  await until(page, () => /Foyer partagé/.test(document.getElementById('panel-title').textContent), null, 'invitation proposée à l\'ouverture');
+  check((await T(page, '#panel-body')).includes('Anat\'invitedanssonfoyer') && (await dump(page))[F].invite === undefined, 'invitation : rien n\'est accepté sans un geste');
+  const chezMoi0 = deMoi(await dump(page));
+  await page.click('[data-act="inv-oui"]');
+  await until(page, () => /152,60/.test(document.getElementById('legend').textContent.replace(/[\s\u202f\u00a0]/g, '')) || /Ana/.test(document.getElementById('pc-card').textContent), null, 'foyer d\'Ana ouvert');
+  let db = await dump(page);
+  check(db[F].invite === 'uid-test' && db[F].de === 'uid-ana' && db[F].membre === 'mB', 'invitation acceptée : seul « invite » est ajouté');
+  check((await T(page, '#lists')).includes('Courses') && !(await T(page, '#lists')).includes('Moncafé'), 'le foyer d\'Ana s\'affiche, pas mon compte');
+  await panelShut(page);
+  check(await ajoute(page, 'depense', '8', 'Pain') === '', 'dépense : en commun, comme chez Ana');
+  check(await ajoute(page, 'revenu', '100', 'Vide-grenier') === 'mB', 'revenu : la personne invitée est proposée d\'abord');
+  db = await dump(page);
+  const pain = Object.entries(db).find(([, v]) => v.label === 'Pain'), vg = Object.entries(db).find(([, v]) => v.label === 'Vide-grenier');
+  check(pain[0].startsWith(V + 'entries/') && vg[0].startsWith(V + 'entries/') && db[V + 'qui/' + vg[0].split('/').pop()].membre === 'mB', 'ajouts écrits dans le foyer partagé');
+  check(deMoi(db) === chezMoi0, 'mon propre compte n\'a pas bougé');
+  await reglages(page, 'donnees');
+  check(await page.isHidden('#drive-box') && await page.isHidden('[data-act="er-reset"]') && await page.isVisible('[data-act="backup-export"]'), 'chez Ana : ni Drive ni « Tout effacer », la copie en fichier reste');
+  await page.evaluate(() => { const b = document.querySelector('[data-act="er-reset"]'); b.click(); });
+  check(await page.evaluate(() => document.getElementById('panel-bg').hidden), '« Tout effacer » forcé chez Ana : rien ne s\'ouvre');
+  await reglages(page, 'foyer');
+  check(await page.isHidden('#fy-tel') && await page.locator('#fy-compte-seg [aria-pressed="true"]').innerText() === 'Foyer de Ana', 'réglages : le foyer ouvert est montré, pas d\'invitation à faire à sa place');
+  check(await page.evaluate(() => localStorage.getItem('pf-compte-uid-test')) === 'uid-ana', 'compte ouvert retenu sur l\'appareil');
+  noErr(errors, 'rejoindre un foyer'); await ctx.close();
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, ana, moi, fiche({ invite: 'uid-test' })), Object.assign({ ls: { 'pf-compte-uid-test': 'uid-ana' } }, D))); await waitApp(page);
+  check((await T(page, '#lists')).includes('Courses') && await page.evaluate(() => document.getElementById('panel-bg').hidden), 'réouverture de l\'appli : toujours dans le foyer, plus d\'invitation');
+  await reglages(page, 'foyer'); await page.click('#fy-compte-seg [data-v=""]'); await vue(page, 'mois');
+  await until(page, () => /Mon café/.test(document.getElementById('lists').textContent), null, 'retour sur mon compte');
+  check(!(await T(page, '#lists')).includes('Courses') && await page.isHidden('#pc-card'), 'mon compte : rien du foyer d\'Ana');
+  await reglages(page, 'foyer'); await page.click('#fy-compte-seg [data-v="uid-ana"]'); await vue(page, 'mois');
+  await until(page, () => /Courses/.test(document.getElementById('lists').textContent), null, 'de nouveau chez Ana');
+  // Le propriétaire retire l'accès : le serveur refuse, l'appli revient seule sur le compte de la personne
+  await page.evaluate(f => { window.__PFLOW_DB__.del(f); window.__PFLOW_DB__.refuse('users/uid-ana'); }, F);
+  await until(page, () => /Mon café/.test(document.getElementById('lists').textContent), null, 'accès retiré : retour sur mon compte');
+  check(!(await T(page, '#lists')).includes('Courses') && (await T(page, '#toast')).includes('n\'estpluspartagé'), 'accès retiré : dit clairement, plus rien d\'Ana à l\'écran');
+  check(await page.evaluate(() => localStorage.getItem('pf-compte-uid-test')) === null, 'accès retiré : oublié sur l\'appareil');
+  noErr(errors, 'foyer partagé, invité'); await ctx.close();
+
+  // 2. Refuser, quitter ; compte jamais configuré (invitation avant le premier démarrage)
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, ana, moi, fiche({ nom: '<img src=x onerror=window.__pwn=1>' })), D)); await waitApp(page);
+  await until(page, () => !!document.querySelector('[data-act="inv-non"]'), null, 'invitation');
+  check(await page.evaluate(() => !window.__pwn && !document.querySelector('#panel-body img')), 'nom piégé dans une invitation : jamais exécuté');
+  await page.click('[data-act="inv-non"]'); await until(page, k => !(k in window.__PFLOW_DB__.dump()), F, 'refuser : invitation effacée');
+  noErr(errors, 'refuser'); await ctx.close();
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, ana, fiche({})), D));
+  await until(page, () => !!document.querySelector('[data-act="inv-oui"]'), null, 'nouveau compte : invitation proposée dès le premier démarrage');
+  await page.screenshot({ path: join(OUT, tag + '-p13-invit-neuf.png') });
+  await page.click('[data-act="inv-oui"]');
+  await until(page, () => !document.getElementById('app').hidden && document.getElementById('s-onboard').hidden && /Courses/.test(document.getElementById('lists').textContent), null, 'nouveau compte : directement dans le foyer');
+  check(!Object.keys(await dump(page)).some(k => k.startsWith(U)), 'nouveau compte : rien écrit chez soi');
+  await reglages(page, 'foyer'); await page.click('[data-act="fy-quitter"]'); check(F in (await dump(page)), 'quitter : confirmation demandée'); await page.click('[data-act="fy-quitter"]');
+  await until(page, k => !(k in window.__PFLOW_DB__.dump()), F, 'quitter : fiche effacée');
+  await until(page, () => !document.getElementById('s-onboard').hidden, null, 'quitter : le premier démarrage de mon compte');
+  noErr(errors, 'quitter'); await ctx.close();
+
+  // 3. Propriétaire : inviter, erreurs, retirer, personne retirée du foyer
+  ({ ctx, page, errors } = await open(cfg, fx.docs, D)); await waitApp(page); await reglages(page, 'foyer');
+  await page.click('[data-act="iv-open"]'); await page.fill('#iv-mail', 'bob'); await page.click('[data-act="iv-go"]');
+  check((await T(page, '#iv-error')).includes('adresseemail'), 'inviter : adresse vérifiée');
+  await page.fill('#iv-mail', 'TEST@example.invalid'); await page.click('[data-act="iv-go"]'); check((await T(page, '#iv-error')).includes('propreadresse'), 'inviter : pas soi-même');
+  await page.fill('#iv-mail', ' Bob@Exemple.FR '); await page.click('[data-act="iv-go"]'); await panelShut(page);
+  const P = 'partages/uid-test_bob@exemple.fr'; db = await dump(page);
+  check(db[P] && Object.keys(db[P]).sort().join() === 'at,de,email,membre,nom' && db[P].de === 'uid-test' && db[P].membre === 'mB' && db[P].nom === 'Ana' && !('allowlist/bob@exemple.fr' in db), 'invitation écrite comme le serveur l\'attend (' + JSON.stringify(db[P]) + ')');
+  await until(page, () => /pas encore acceptée/.test(document.getElementById('fy-tel-list').textContent), null, 'invitation en attente affichée');
+  check(await page.isHidden('#fy-tel-add'), 'tout le monde est invité : plus de bouton');
+  await page.evaluate(([k, v]) => window.__PFLOW_DB__.set(k, v), [P, Object.assign({}, db[P], { invite: 'uid-bob' })]);
+  await until(page, () => /Connecté au foyer/.test(document.getElementById('fy-tel-list').textContent), null, 'acceptée : « Connecté au foyer »');
+  await page.click('[data-act="mb-open"][data-id="mB"]'); await page.click('[data-act="mb-del"]'); check((await T(page, '[data-act="mb-del"]')).includes('sonaccèss\'arrête'), 'retirer Bob du foyer : prévient que son accès s\'arrête');
+  await page.click('[data-act="mb-del"]'); await until(page, k => !(k in window.__PFLOW_DB__.dump()), P, 'personne retirée : accès retiré aussi');
+  noErr(errors, 'propriétaire'); await ctx.close();
+}
+
+async function scenarioIdees(cfg, fx, tag) {
+  const D = { date: fx.expect._date }, T = (p, sel) => p.locator(sel).first().innerText().then(clean), J = Date.parse(D.date + 'T12:00:00+01:00'), jour = Math.floor(J / 864e5);
+  const idees = { 'idees/i1': { titre: 'Widget', texte: 'Sur l\'écran d\'accueil', statut: 'vote', at: 1 }, 'idees/i2': { titre: '<img src=x onerror=window.__pwn=1>', texte: '', statut: 'vote', at: 2 }, 'idees/i3': { titre: 'Foyer', texte: '', statut: 'fait', at: 3 }, 'idees/i1/votes/a': { at: 1 }, 'idees/i1/votes/b': { at: 1 }, 'idees/i2/votes/a': { at: 1 } };
+  const S = 'suggestions/uid-test_' + jour + '_';
+  // 1. Une personne : voter, retirer, proposer, trois par jour, supprimer
+  let { ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, idees), Object.assign({ ls: { 'pf-suivi': '1' } }, D)); await waitApp(page); await reglages(page, 'idees');
+  await until(page, () => /Widget/.test(document.getElementById('id-list').textContent) && !/–/.test(document.getElementById('id-list').textContent), null, 'nouveautés et totaux');
+  const V = () => page.$$eval('#id-list .id-row', rs => rs.map(r => r.querySelector('b').textContent.slice(0, 6) + ' ' + r.querySelector('.vote').textContent.trim() + ' ' + r.querySelector('.vote').getAttribute('aria-pressed') + (r.querySelector('.vote').disabled ? ' fini' : '')));
+  check(JSON.stringify(await V()) === JSON.stringify(['Widget 2 false', '<img s 1 false', 'Foyer 0 false fini']), 'les plus demandées d\'abord, terminées en bas (' + JSON.stringify(await V()) + ')');
+  check(await page.evaluate(() => !window.__pwn && !document.querySelector('#id-list img')), 'titre piégé : jamais exécuté');
+  await page.click('[data-act="id-vote"][data-id="i1"]'); await until(page, () => 'idees/i1/votes/uid-test' in window.__PFLOW_DB__.dump(), null, 'vote enregistré');
+  check((await V())[0] === 'Widget 3 true' && Object.keys((await dump(page))['idees/i1/votes/uid-test']).join() === 'at', 'vote : une voix, sans autre information');
+  await page.click('[data-act="id-vote"][data-id="i1"]'); await until(page, () => !('idees/i1/votes/uid-test' in window.__PFLOW_DB__.dump()), null, 'voix retirée'); check((await V())[0] === 'Widget 2 false', 'voix retirée');
+  await page.click('[data-act="id-envoyer"]'); check((await T(page, '#id-error')).includes('Écristonidée'), 'idée vide refusée');
+  for (let k = 1; k <= 3; k++) { await page.fill('#id-texte', 'Mon idée  numéro\n' + k); await page.click('[data-act="id-envoyer"]'); await until(page, s => s in window.__PFLOW_DB__.dump(), S + k, 'idée ' + k + ' envoyée'); await until(page, n => document.querySelectorAll('#id-miennes-list .req-row').length === n, k, 'mes idées : ' + k); }
+  let db = await dump(page); check(db[S + 1].texte === 'Mon idée numéro 1' && Object.keys(db[S + 1]).sort().join() === 'at,texte,uid' && db[S + 1].uid === 'uid-test', 'idée écrite comme le serveur l\'attend (' + JSON.stringify(db[S + 1]) + ')');
+  await page.fill('#id-texte', 'Une quatrième idée'); await page.click('[data-act="id-envoyer"]'); await page.waitForTimeout(150);
+  check((await T(page, '#id-error')).includes('Troisidéesparjour') && !(S + 4 in (await dump(page))), 'quatrième idée du jour : refusée, texte gardé (' + await page.inputValue('#id-texte') + ')');
+  await page.locator('[data-act="id-suppr"]').first().click(); await page.locator('[data-act="id-suppr"].armed').click(); await until(page, () => document.querySelectorAll('#id-miennes-list .req-row').length === 2, null, 'idée supprimée');
+  check(await page.isHidden('[data-sub="admin"]'), 'pas administrateur : pas d\'Administration'); await page.screenshot({ path: join(OUT, tag + '-p13-idees.png') });
+  // Suivi : une ligne, rien de personnel ; coupé = effacé
+  db = await dump(page); const st = Object.entries(db).filter(([k]) => k.startsWith('stats/'));
+  check(st.length === 1 && /^stats\/uid-test_(pc|mobile)$/.test(st[0][0]) && Object.keys(st[0][1]).sort().join() === 'cree,jour,plateforme,version' && st[0][1].jour === D.date, 'suivi : une ligne, quatre champs (' + JSON.stringify(st) + ')');
+  await reglages(page, 'apropos'); await page.click('#suivi-toggle', { force: true }); await until(page, () => !Object.keys(window.__PFLOW_DB__.dump()).some(k => k.startsWith('stats/')), null, 'suivi coupé : ligne effacée');
+  await page.reload(); await waitApp(page); await page.waitForTimeout(300); check(!Object.keys(await dump(page)).some(k => k.startsWith('stats/')), 'suivi coupé : reste coupé à la réouverture');
+  noErr(errors, 'idées'); await ctx.close();
+
+  // 2. Propriétaire : regrouper, mettre au vote, joindre, modifier, supprimer ; suivi ; administrateurs
+  const recues = { 'suggestions/a_1_1': { uid: 'a', texte: 'Exporter en PDF', at: 1 }, 'suggestions/b_1_1': { uid: 'b', texte: 'Export PDF du mois', at: 2 }, 'suggestions/c_1_1': { uid: 'c', texte: '<b>Mode</b> paysage', at: 3 }, 'suggestions/d_1_1': { uid: 'd', texte: 'Un widget', at: 4, idee: 'i1' } };
+  const stats = { 'stats/a_android': { jour: D.date, version: '0.2.1-beta', plateforme: 'android', cree: '2026-02' }, 'stats/a_pc': { jour: D.date, version: '0.2.1-beta', plateforme: 'pc', cree: '2026-02' }, 'stats/b_iphone': { jour: '2026-02-20', version: '0.1.9-beta', plateforme: 'iphone', cree: '2026-01' } };
+  const rel = [{ tag_name: 'v0.2.1-beta', assets: [{ name: 'P-Flow-0.2.1-beta.apk', download_count: 7 }] }, { tag_name: 'apk-test', assets: [{ name: 'x.apk', download_count: 99 }] }];
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, idees, recues, stats), Object.assign({ admin: true, releases: rel }, D))); await waitApp(page);
+  await page.locator('[data-act="view"][data-view="reglages"]:visible').click(); check((await T(page, '#sh-admin-badge')) === '3', 'pastille : trois idées à trier'); await reglages(page, 'admin');
+  await until(page, () => /idées proches/.test(document.getElementById('ad-idees').textContent) && /voix/.test(document.getElementById('ad-votes').textContent) && !/–/.test(document.getElementById('ad-votes').textContent) && /Actives/.test(document.getElementById('ad-suivi').textContent) && /0\.2\.1/.test(document.getElementById('ad-dl').textContent), null, 'administration chargée');
+  check((await page.$$eval('#ad-idees .req-row', r => r.length)) === 2 && !(await page.$('#ad-idees .who b b')), 'idées : les deux PDF ensemble, texte piégé affiché tel quel');
+  check((await T(page, '#ad-suivi')).includes('Activessur7jours1') && (await T(page, '#ad-suivi')).includes('Activessur30jours2') && (await T(page, '#ad-suivi')).includes('Appareils3'), 'suivi : totaux (' + await T(page, '#ad-suivi') + ')');
+  check((await T(page, '#ad-versions')).includes('0.2.1bêta2') && (await T(page, '#ad-dl')).includes('0.2.1bêta7') && !(await T(page, '#ad-dl')).includes('99'), 'versions et téléchargements, sans l\'APK de test');
+  await page.screenshot({ path: join(OUT, tag + '-p13-admin.png'), fullPage: true });
+  await page.locator('[data-act="ad-publier"]').first().click(); check(await page.inputValue('#ad-titre') === 'Exporter en PDF', 'titre proposé'); await page.fill('#ad-titre', 'Export en PDF'); await page.click('#ad-statut [data-v="encours"]'); await page.click('[data-act="ad-save"]');
+  await until(page, () => Object.values(window.__PFLOW_DB__.dump()).some(v => v.titre === 'Export en PDF'), null, 'mise au vote'); db = await dump(page);
+  const [ik, iv] = Object.entries(db).find(([, v]) => v.titre === 'Export en PDF'), id = ik.split('/')[1];
+  check(iv.statut === 'encours' && Object.keys(iv).sort().join() === 'at,statut,texte,titre' && db['suggestions/a_1_1'].idee === id && db['suggestions/b_1_1'].idee === id && db['suggestions/a_1_1'].texte === 'Exporter en PDF' && !db['suggestions/c_1_1'].idee, 'groupe rangé avec la nouveauté, textes intacts');
+  await until(page, () => document.querySelectorAll('#ad-idees .req-row').length === 1, null, 'groupe parti de la liste');
+  await page.click('[data-act="ad-joindre"]'); await page.click('.pop [role="option"][data-v="i1"]'); await until(page, () => window.__PFLOW_DB__.dump()['suggestions/c_1_1'].idee === 'i1', null, 'jointe à « Widget »');
+  await page.click('[data-act="ad-edit"][data-id="i1"]'); await page.click('[data-act="ad-del"]'); check('idees/i1' in (await dump(page)), 'supprimer : confirmation'); await page.click('[data-act="ad-del"]');
+  await until(page, () => !Object.keys(window.__PFLOW_DB__.dump()).some(k => k.startsWith('idees/i1')), null, 'nouveauté et ses voix supprimées'); check(!(await dump(page))['suggestions/c_1_1'].idee, 'ses idées reviennent dans la liste');
+  await page.fill('#adm-email', 'Sam@Exemple.fr'); await page.click('#adm-form button'); await until(page, () => 'administrateurs/sam@exemple.fr' in window.__PFLOW_DB__.dump(), null, 'administrateur ajouté'); db = await dump(page);
+  check(Object.keys(db['administrateurs/sam@exemple.fr']).join() === 'at' && 'allowlist/sam@exemple.fr' in db, 'administrateur : écrit comme le serveur l\'attend, accès ouvert');
+  await until(page, () => /sam@exemple/.test(document.getElementById('ad-admins').textContent), null, 'administrateur affiché'); await page.click('[data-act="ad-admin-del"]'); await page.click('[data-act="ad-admin-del"]'); await until(page, () => !('administrateurs/sam@exemple.fr' in window.__PFLOW_DB__.dump()), null, 'administrateur retiré');
+  noErr(errors, 'administration'); await ctx.close();
+
+  // 3. Administrateur ajouté (pas propriétaire) : même écran, sans la gestion des administrateurs ; règles pas encore recopiées : l'appli marche comme avant
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, idees, { 'administrateurs/test@example.invalid': { at: 1 } }), D)); await waitApp(page); await reglages(page, 'admin');
+  await until(page, () => /Widget/.test(document.getElementById('ad-votes').textContent), null, 'administrateur ajouté : écran ouvert'); check(await page.isHidden('#ad-admins-card'), 'administrateur ajouté : ne gère pas les administrateurs');
+  noErr(errors, 'administrateur ajouté'); await ctx.close();
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, idees), Object.assign({ refuse: ['idees', 'suggestions', 'stats', 'partages', 'administrateurs'] }, D))); await waitApp(page);
+  check((await T(page, '#lists')).includes('Courses'), 'anciennes règles : l\'appli s\'ouvre comme avant'); await reglages(page, 'idees'); await until(page, () => /Pas encore disponible/.test(document.getElementById('id-list').textContent), null, 'anciennes règles : idées annoncées pour plus tard');
+  await reglages(page, 'foyer'); await page.click('[data-act="iv-open"]'); await page.fill('#iv-mail', 'bob@exemple.fr'); await page.click('[data-act="iv-go"]'); await until(page, () => /Refusé/.test(document.getElementById('iv-error').textContent), null, 'anciennes règles : invitation refusée, dit clairement');
+  noErr(errors, 'anciennes règles'); await ctx.close();
+}
+
 // Check-up d'avant la 0.2.1 : chaque défaut trouvé a son contrôle.
 async function scenarioCheckup(cfg, fx) {
   const U = 'users/uid-test/', E = fx.expect, m = E._date.slice(0, 7), d = Object.assign({}, fx.docs), op = (id, amount, day) => ({ op: id, label: 'Livret test', amount, date: m + '-' + day, month: m, createdAt: 1 });
@@ -3070,7 +3221,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // ex. ONLY
 const ZONES = {
   mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Patch13|Checkup|Relecture', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup',
   saisie: 'Saisie|Patch3|Patch6|Patch12|Patch13', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture', urssaf: 'Patch4|Patch5|Patch8|Patch12',
-  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13', tuto: 'Patch6|Patch13|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
+  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13|Partage', idees: 'Idees', tuto: 'Patch6|Patch13|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
   donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9', maj: 'MisesAJour|MajAndroid|Nouveautes',
   look: 'Couleurs|Apparence|Navigation|Patch5Ecrans|Patch7|Patch11|Goutte|Checkup',
 };
@@ -3126,6 +3277,8 @@ for (const file of fixtures) {
       await go('Goutte', () => scenarioGoutte(cfg, fx));
       await go('Patch12', () => scenarioPatch12(cfg, fx, tag));
       await go('Patch13', () => scenarioPatch13(cfg, fx, tag));
+      await go('Partage', () => scenarioPartage(cfg, fx, tag));
+      await go('Idees', () => scenarioIdees(cfg, fx, tag));
       await go('Checkup', () => scenarioCheckup(cfg, fx));
       await go('Relecture', () => scenarioRelecture(cfg));
     }
