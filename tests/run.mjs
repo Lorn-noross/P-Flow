@@ -132,6 +132,8 @@ async function open(cfg, docs, opts = {}) {
   const ctx = await browser.newContext({ viewport: cfg.viewport, isMobile: !!cfg.isMobile, hasTouch: !!cfg.hasTouch, colorScheme: cfg.colorScheme, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
+  // LENT=6 : processeur ralenti, pour retrouver ici ce qui n'échoue que sur la machine de GitHub.
+  if (process.env.LENT) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.LENT });
   // Aucun accès à Internet pendant les tests : version publiée, bibliothèque Google et Drive sont simulés.
   await page.route(u => !u.href.startsWith(URL_APP), route => fakeInternet(route, opts));
   const errors = [];
