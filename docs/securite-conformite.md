@@ -56,7 +56,7 @@ Points à surveiller :
 | Administrateurs ajoutés (emails ; patch 13) | Firestore, `administrateurs` | Gérer les accès et les idées | Jusqu'au retrait par le propriétaire |
 | Liste d'accès (emails) | Firestore, `allowlist` | Contrôle d'accès | Jusqu'au retrait par l'administrateur |
 | Demande d'accès (email, nom, message ≤ 200 caractères) | Firestore, `demandes` | Demander l'accès | Jusqu'à la réponse de l'administrateur |
-| Sauvegardes (copie complète du compte en JSON) | Google Drive de la personne, dossier « P-Flow Sauvegardes » | Sauvegarde | 12 copies, les plus anciennes à la corbeille |
+| Sauvegardes (copie complète du compte en JSON) | Google Drive de la personne, dossier « Pofly Sauvegardes » (« P-Flow Sauvegardes » avant la 0.2.3, renommé sur place) | Sauvegarde | 12 copies, les plus anciennes à la corbeille |
 | Réglages d'affichage, brouillons, dernier import, verrou (`pf-verrou`, patch 9 : oui / non seulement) | Appareil (`localStorage`, cache Firestore) | Confort, hors ligne, sécurité | Sur l'appareil |
 | Empreinte, visage, code du téléphone | Restent dans le téléphone (Android) : l'appli reçoit seulement « réussi » ou « non » | Verrou (patch 9) | Jamais copiés |
 | Téléchargement des mises à jour ; nombre de téléchargements lu par l'administrateur (API publique, sans compte ; patch 13) | GitHub (releases) | Mises à jour, suivi | — |

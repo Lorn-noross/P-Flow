@@ -24,7 +24,7 @@ L'accès est réservé aux personnes autorisées par l'administrateur.
 - Ce dépôt ne contient **aucune donnée personnelle** ni aucun mot de passe.
 - Les identifiants visibles dans le code (configuration Firebase dans `src/firebase.js` et `android/app/google-services.json`, identifiant du client Google dans `src/drive.js`) sont **publics par nature** : ils désignent le projet, ils ne donnent accès à rien. Les données sont protégées par les règles Firestore (`firestore.rules`) : seules les personnes autorisées entrent, et chacune ne voit que ses propres données.
 - La clé de signature Android (`android/app/p-flow-release.p12`) est chiffrée ; son mot de passe est uniquement dans les secrets GitHub.
-- Google Drive : l'appli n'a accès qu'aux fichiers qu'elle crée (dossier « P-Flow Sauvegardes »).
+- Google Drive : l'appli n'a accès qu'aux fichiers qu'elle crée (dossier « Pofly Sauvegardes »).
 
 ## Développement
 

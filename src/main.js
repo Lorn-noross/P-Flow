@@ -1261,7 +1261,7 @@ function obRender(dir) {
         '<button type="button" class="add" data-ob="add" data-k="ep" data-l="">+ Autre compte</button></div>' +
         '<div class="ob-rows">' + OB.comptes.map((r, i) => obRowHtml('ep', r, i)).join('') + '</div>' : '');
   } else {
-    h = '<h2>Sauvegarde</h2><p>Tes données sont déjà enregistrées dans ton compte. Tu peux en plus garder une copie automatique dans ton Google Drive (dossier « P-Flow Sauvegardes ») : Pofly ne voit que les fichiers qu\'il crée.</p>' +
+    h = '<h2>Sauvegarde</h2><p>Tes données sont déjà enregistrées dans ton compte. Tu peux en plus garder une copie automatique dans ton Google Drive (dossier « Pofly Sauvegardes ») : Pofly ne voit que les fichiers qu\'il crée.</p>' +
       (OB.drive ? '<p class="notice ok">Google Drive connecté : ' + (isNative ? 'une première copie sera faite à l\'ouverture de l\'appli.' : 'à l\'ouverture de l\'appli, un bandeau te proposera la première copie (un seul toucher).') + '</p>'
         : '<div><button type="button" class="btn ghost" data-ob="drive"' + (OB.busy ? ' disabled' : '') + '>Connecter Google Drive</button></div>') +
       (OB.driveMsg ? '<p class="notice err">' + esc(OB.driveMsg) + '</p>' : '') +
@@ -3808,12 +3808,12 @@ function exportCsv() {
   for (const c of epOn() ? comptes() : []) { const b = butOf(c.key); if (b) plus(b.date || '', 'But d\'épargne', c.label, b.montant); }
   // Patch 6 : aussi sur Android, avec « Enregistrer sous » (module natif).
   if (isNative) {
-    PFlowNative.saveFile({ name: 'p-flow-' + y + '.csv', data: '﻿' + lines.join('\r\n'), mime: 'text/csv' })
+    PFlowNative.saveFile({ name: 'pofly-' + y + '.csv', data: '﻿' + lines.join('\r\n'), mime: 'text/csv' })
       .then(() => toast('Tableur enregistré'), e => { if (!(e && e.code === 'CANCELED')) toast('Le tableur n\'a pas pu être enregistré.', true); });
     return;
   }
   const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a'); a.href = url; a.download = 'p-flow-' + y + '.csv';
+  const a = document.createElement('a'); a.href = url; a.download = 'pofly-' + y + '.csv';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -5402,7 +5402,7 @@ const cleanDoc = d => { const o = {}; for (const k of Object.keys(d)) o[k] = pla
 const pad2 = n => String(n).padStart(2, '0');
 function bkName() {
   const d = new Date();
-  return 'p-flow-sauvegarde-' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + '-' + pad2(d.getHours()) + 'h' + pad2(d.getMinutes()) + '.json';
+  return 'pofly-sauvegarde-' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + '-' + pad2(d.getHours()) + 'h' + pad2(d.getMinutes()) + '.json';
 }
 // Toujours lu sur le serveur, jamais dans le cache de l'appareil (qui peut être incomplet hors ligne) :
 // une sauvegarde partielle, ou une restauration qui croirait manquants des documents existants, est impossible.
@@ -5420,6 +5420,8 @@ async function readAccount(de = cuid()) {
 function backupFrom(acc) {
   const st = acc.st;
   const dv = st.exists() ? Math.max(1, Math.min(DATA_VERSION, Number(st.data().dataVersion) || 1)) : 1;
+  // `app` garde l'ancien nom, jamais affiché : les versions d'avant le patch 15 refusent un fichier qui en porte un autre.
+  // La lecture accepte déjà les deux ; à écrire « Pofly » quand plus personne n'a une version d'avant la 0.2.3.
   const o = { app: 'P-Flow', format: 8, dataVersion: dv, appVersion: RAW_VERSION, exportedAt: new Date().toISOString(), settings: st.exists() ? cleanDoc(st.data()) : null };
   BK_COLS.forEach(c => { o[c] = acc.cols[c].map(d => Object.assign({ id: d.id }, cleanDoc(d.data()))); });
   return o;
@@ -5454,7 +5456,7 @@ function validItem(it, kind) {
 function parseBackup(text) {
   let o = null;
   try { o = JSON.parse(text); } catch (e) { /* pas du JSON */ }
-  if (!o || o.app !== 'P-Flow' || !Array.isArray(o.entries) || !Array.isArray(o.recurring)) throw new Error('Ce fichier n\'est pas une sauvegarde Pofly.');
+  if (!o || !['P-Flow', 'Pofly'].includes(o.app) || !Array.isArray(o.entries) || !Array.isArray(o.recurring)) throw new Error('Ce fichier n\'est pas une sauvegarde Pofly.');
   if ((Number(o.dataVersion) || 1) > DATA_VERSION) throw new Error('Cette sauvegarde vient d\'une version plus récente de Pofly : mets l\'appli à jour pour la restaurer.');
   const r = { when: o.exportedAt, invalid: 0 };
   for (const c of BK_COLS) {
@@ -5619,7 +5621,7 @@ function renderBackup() {
   if (!isNative) Drive.prepareWeb(S.user && S.user.email).catch(() => {});
   let h;
   if (!c.drive) {
-    h = '<p class="hint">Copie automatique de tes données dans ton Google Drive, dans un dossier « P-Flow Sauvegardes ». Pofly ne voit que les fichiers qu\'il crée, rien d\'autre de ton Drive.</p>' +
+    h = '<p class="hint">Copie automatique de tes données dans ton Google Drive, dans un dossier « Pofly Sauvegardes ». Pofly ne voit que les fichiers qu\'il crée, rien d\'autre de ton Drive.</p>' +
       '<div><button class="btn ghost" data-act="drive-connect"' + (BK.busy ? ' disabled' : '') + '>Connecter Google Drive</button></div>';
   } else {
     h = '<div class="meta-line"><span>Dernière copie sur Drive</span><b>' + (c.derniere ? esc(fmtWhen(c.derniere)) : 'pas encore') + '</b></div>' +

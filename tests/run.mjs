@@ -514,7 +514,7 @@ async function scenarioSauvegardes(cfg, fx, tag) {
   check(bk.entries.find(e => e.id === 'e2').champFutur === 'à conserver' && bk.settings.pro === true, 'export : champs et réglages complets');
   check(['dettes', 'dettes-versements'].every(c => Array.isArray(bk[c]) && bk[c].length === (NB[c] || 0)), 'export : dettes et remboursements en plus (patch 10)');
   check(['jours', 'soldes', 'pointages'].every(c => Array.isArray(bk[c]) && bk[c].length === (NB[c] || 0)), 'export : jours des fixes, soldes du compte et pointages (patch 3)');
-  check(/^p-flow-sauvegarde-\d{4}-\d{2}-\d{2}-\d{2}h\d{2}\.json$/.test(dl.suggestedFilename()), 'export : nom de fichier daté');
+  check(/^pofly-sauvegarde-\d{4}-\d{2}-\d{2}-\d{2}h\d{2}\.json$/.test(dl.suggestedFilename()), 'export : nom de fichier daté');
   await o.ctx.close();
 
   // 2. Importer dans un compte où il manque des choses, et où une opération a été modifiée depuis
@@ -557,7 +557,7 @@ async function scenarioSauvegardes(cfg, fx, tag) {
   await page.click('[data-act="drive-connect"]');
   await until(page, () => { const s = window.__PFLOW_DB__.dump()['users/uid-test/meta/settings'].sauvegarde; return s && s.drive === true && s.derniere > 0; }, null, 'Drive : connecté, date de la copie enregistrée dans le compte');
   const folders = drive.files.filter(f => f.folder), copies = () => drive.files.filter(f => !f.folder && !f.trashed);
-  check(folders.length === 1 && folders[0].name === 'P-Flow Sauvegardes', 'Drive : dossier « P-Flow Sauvegardes » créé');
+  check(folders.length === 1 && folders[0].name === 'Pofly Sauvegardes', 'Drive : dossier « Pofly Sauvegardes » créé');
   check(copies().length === 1 && JSON.parse(copies()[0].content).entries.length === NB.entries, 'Drive : première copie complète');
   for (let i = 2; i <= 13; i++) {
     await until(page, () => !document.querySelector('[data-act="drive-now"]').disabled, null, 'Drive : prêt pour la copie ' + i);
@@ -574,6 +574,18 @@ async function scenarioSauvegardes(cfg, fx, tag) {
   await page.screenshot({ path: join(OUT, tag + '-sauvegarde.png'), fullPage: true });
   check(o.errors.length === 0, 'aucune erreur dans la console (Drive)' + (o.errors.length ? ' : ' + o.errors.join(' | ') : ''));
   await o.ctx.close();
+
+  // 3 bis. Patch 15 : dossier d'avant (« P-Flow Sauvegardes ») renommé sur place, copies intactes ; refait par une version
+  // d'avant restée sur un autre appareil : les copies des deux dossiers sont proposées, rien n'est déplacé ni jeté.
+  const copie = (id, parent, h, app) => ({ id, name: 'p-flow-sauvegarde-' + h + '.json', parent, createdTime: h + 'T10:00:00.000Z', content: JSON.stringify(Object.assign(JSON.parse(copies()[0].content), { app })) });
+  const drive3 = { files: [{ id: 'vieux', name: 'P-Flow Sauvegardes', folder: true, createdTime: '2026-01-01T10:00:00.000Z' }, copie('c1', 'vieux', '2026-01-02', 'P-Flow'), copie('c2', 'vieux', '2026-02-02', 'Pofly')], calls: [] };
+  const avant = JSON.stringify(drive3.files.slice(1)), liste = (p, n) => until(p, k => document.querySelectorAll('#drive-list [data-act="drive-pick"]').length === k, n, 'Drive : ' + n + ' copies proposées');
+  o = await open(cfg, due0(fx), { date: fx.expect._date, driveToken: 'jeton-test', drive: drive3 }); await waitApp(o.page); await reglages(o.page, 'donnees'); await o.page.click('[data-act="drive-list"]'); await liste(o.page, 2);
+  check(drive3.files[0].id === 'vieux' && drive3.files[0].name === 'Pofly Sauvegardes' && !drive3.files[0].trashed && drive3.files.filter(f => f.folder).length === 1 && JSON.stringify(drive3.files.slice(1, 3)) === avant, 'Drive : dossier d\'avant renommé, copies intactes');
+  await o.page.locator('#drive-list [data-act="drive-pick"]').first().click(); await until(o.page, () => document.getElementById('restore-panel').innerText.includes('déjà tout'), null, 'sauvegarde au nom Pofly : lue'); await o.page.click('[data-act="restore-cancel"]');
+  drive3.files.push({ id: 'refait', name: 'P-Flow Sauvegardes', folder: true, createdTime: '2026-03-01T10:00:00.000Z' }, copie('c3', 'refait', '2026-03-02', 'P-Flow'));
+  await o.page.click('[data-act="drive-now"]'); await until(o.page, () => document.getElementById('backup-status').textContent.includes('Sauvegarde faite'), null, 'Drive : copie faite'); await o.page.click('[data-act="drive-list"]'); await liste(o.page, 4);
+  check(drive3.files.find(f => !f.folder && !/^c\d$/.test(f.id)).parent === 'vieux' && drive3.files.every(f => !f.trashed) && drive3.files.find(f => f.id === 'refait').name === 'P-Flow Sauvegardes', 'Drive : deux dossiers, écrit dans le nouveau, lit les deux'); noErr(o.errors, 'Drive, ancien dossier'); await o.ctx.close();
 
   // 4. Copie automatique due : bandeau (navigateur), puis copie en un toucher
   const due = JSON.parse(JSON.stringify(fx.docs));
@@ -595,6 +607,7 @@ async function scenarioSauvegardes(cfg, fx, tag) {
 }
 
 // Mises à jour (navigateur) : vérification automatique, bandeau « Recharger », vérification manuelle.
+const due0 = fx => { const d = JSON.parse(JSON.stringify(fx.docs)); d['users/uid-test/meta/settings'].sauvegarde = { drive: true, frequence: 'mensuelle', derniere: Date.parse(fx.expect._date) }; return d; }; // copies Drive activées, rien d'en retard
 async function scenarioMisesAJour(cfg, fx, tag) {
   const v = { version: '0.1.1-beta', build: 999, apk: 'https://github.com/Lorn-noross/P-Flow/releases/download/v0.1.1-beta/P-Flow-0.1.1-beta.apk' };
   let o = await open(cfg, fx.docs, { date: fx.expect._date, version: v });
@@ -3148,7 +3161,7 @@ async function scenarioPatch15(cfg, fx, tag) {
   const Q = 'problemes/uid-test_' + jour + '_', MOI = 'test@example.invalid';
   // 1. Nom : partout à l'écran, sauf ce qui ne doit jamais changer (dossier Drive)
   let { ctx, page, errors } = await open(cfg, fx.docs, D); await waitApp(page);
-  check(await page.title() === 'Pofly' && !/P-Flow|Pocket/.test((await page.evaluate(() => document.body.textContent)).replace(/P-Flow Sauvegardes|https:\S+/g, '')), 'nouveau nom : plus d\'ancien nom à l\'écran');
+  check(await page.title() === 'Pofly' && !/P-Flow|Pocket/.test((await page.evaluate(() => document.body.textContent)).replace(/https:\S+/g, '')), 'nouveau nom : plus d\'ancien nom à l\'écran');
   // Phrase sur l'URSSAF
   if (await page.locator('#urssaf-line').isVisible()) { await page.click('#urssaf-line'); check((await T(page, '#urssaf-card')).includes('Estimation,pasuncalculofficiel'), 'URSSAF : « Estimation, pas un calcul officiel »'); }
   // 2. « Un problème ? » : écrire, trois par jour, supprimer

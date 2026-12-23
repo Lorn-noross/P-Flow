@@ -1,11 +1,11 @@
-// Google Drive : sauvegardes de P-Flow dans un dossier « P-Flow Sauvegardes ».
-// Accès limité aux fichiers créés par P-Flow (drive.file) : P-Flow ne voit rien d'autre du Drive.
+// Google Drive : sauvegardes de Pofly dans un dossier « Pofly Sauvegardes » (« P-Flow Sauvegardes » avant le patch 15).
+// Accès limité aux fichiers créés par Pofly (drive.file) : Pofly ne voit rien d'autre du Drive.
 // Android : jeton via le module natif PFlowNative (sans fenêtre si l'accès est déjà accordé).
 // Navigateur : Google Identity Services, qui ouvre une fenêtre Google (il faut un geste de l'utilisateur).
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
-const FOLDER = 'P-Flow Sauvegardes';
+const FOLDER = 'Pofly Sauvegardes', ANCIEN = 'P-Flow Sauvegardes';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const GIS_URL = 'https://accounts.google.com/gsi/client';
 export const KEEP = 12; // sauvegardes gardées ; les plus anciennes vont à la corbeille du Drive
@@ -128,15 +128,22 @@ async function api(method, url, opts = {}) {
 }
 const q = s => encodeURIComponent(s);
 
-async function folderId() {
+// Patch 15 : le dossier d'avant est renommé sur place (même dossier, copies intactes). Une version d'avant, encore ouverte sur
+// un autre appareil, ne le retrouve pas et en refait un à l'ancien nom : on garde alors les deux, et on lit les copies des deux.
+// Rend les identifiants des dossiers, celui où écrire en premier.
+async function dossiers() {
   const found = await api('GET', API + '/files?spaces=drive&pageSize=10&fields=' + q('files(id,name)') +
-    '&q=' + q("name = '" + FOLDER + "' and mimeType = '" + FOLDER_MIME + "' and trashed = false"));
-  if (found.files && found.files.length) return found.files[0].id;
+    '&q=' + q("(name = '" + FOLDER + "' or name = '" + ANCIEN + "') and mimeType = '" + FOLDER_MIME + "' and trashed = false"));
+  const tous = found.files || [], neufs = tous.filter(f => f.name === FOLDER), vieux = tous.filter(f => f.name !== FOLDER);
+  if (tous.length) {
+    if (!neufs.length) { try { await api('PATCH', API + '/files/' + q(vieux[0].id) + '?fields=id', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: FOLDER }) }); } catch (e) { /* il garde son ancien nom, tout marche pareil */ } }
+    return neufs.concat(vieux).map(f => f.id);
+  }
   const created = await api('POST', API + '/files?fields=id', {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: FOLDER, mimeType: FOLDER_MIME }),
   });
-  return created.id;
+  return [created.id];
 }
 
 async function listIn(fid) {
@@ -146,11 +153,14 @@ async function listIn(fid) {
 }
 
 // Liste des sauvegardes, de la plus récente à la plus ancienne.
-export async function list() { return listIn(await folderId()); }
+export async function list() {
+  const L = await Promise.all((await dossiers()).map(listIn));
+  return [].concat(...L).sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime)));
+}
 
 // Envoie une sauvegarde, puis met à la corbeille celles au-delà des KEEP plus récentes.
 export async function upload(name, text) {
-  const fid = await folderId();
+  const fid = (await dossiers())[0];
   const b = 'pflow' + Math.random().toString(36).slice(2);
   const meta = { name, parents: [fid], mimeType: 'application/json', appProperties: { pflow: '1' } };
   const body = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) +

@@ -1,4 +1,4 @@
-// P-Flow : cache hors ligne de l'appli web (iPhone, PC).
+// Pofly : cache hors ligne de l'appli web (iPhone, PC).
 // - Page de l'appli : réseau d'abord, copie de secours en cache.
 // - Fichiers versionnés (assets/*) : cache d'abord.
 // - Page de téléchargement, version.json et APK : jamais mis en cache (toujours la dernière version).

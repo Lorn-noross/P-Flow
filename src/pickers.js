@@ -1,4 +1,4 @@
-// Sélecteurs maison de P-Flow (patch 3) : calendrier, liste de choix et teinte, en verre, aux couleurs du thème.
+// Sélecteurs maison de Pofly (patch 3) : calendrier, liste de choix et teinte, en verre, aux couleurs du thème.
 // Ils remplacent les fenêtres natives d'Android (sélecteur de date, liste <select>, sélecteur de couleur) :
 // voir CLAUDE.md, « Sous-interfaces aux couleurs de l'appli ».
 // Une seule fenêtre à la fois, posée sous l'élément touché (ou au-dessus s'il n'y a pas la place).
