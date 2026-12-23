@@ -26,10 +26,10 @@ const PC = { width: 1360, height: 850 };
 const COURSES = { [U + 'entries/site1']: { type: 'depense', label: 'Courses', amount: 42.8, urssaf: false, date: '2026-10-22', month: '2026-10', createdAt: Date.parse('2026-10-22T17:00:00Z') } };
 const NU = '.glow,.top,.tabbar,.tabs,nav,.toast,.scrim{display:none!important}html,body{background:transparent!important}';
 const SHOTS = {
-  mois: { jour: '2026-10-20', ls: { 'pf-reperes': '0' }, f: async p => { await haut(p, 'body', 0); } },
+  mois: { jour: '2026-10-20', sans: ['#hero-amount'], ls: { 'pf-reperes': '0' }, f: async p => { await haut(p, 'body', 0); } },
   fixes: { jour: '2026-10-20', el: '#fix-list', f: async p => { await vue(p, 'fixes'); } },
-  noter: { jour: '2026-10-22', f: async p => { await p.click('[data-act="add"]:visible'); await rest(p); await p.fill('#f-amount', '42,80'); await p.fill('#f-label', 'Courses'); await p.evaluate(() => document.activeElement.blur()); await rest(p, 500); } },
-  parts: { jour: '2026-10-31', plus: COURSES, el: '#pc-card', f: async p => { await p.click('#pc-card .row'); await rest(p); } },
+  noter: { jour: '2026-10-22', y0: 78, sans: ['#f-amount', '#f-label', '#f-cat-txt'], f: async p => { await p.click('[data-act="add"]:visible'); await rest(p); await p.fill('#f-amount', '42,80'); await p.fill('#f-label', 'Courses'); await p.evaluate(() => document.activeElement.blur()); await rest(p, 500); } },
+  parts: { jour: '2026-10-31', plus: COURSES, el: '#pc-card', sans: ['#pc-card .bar', '#pc-card .bar i'], barres: '#pc-card .bar i{visibility:hidden!important}', f: async p => { await p.click('#pc-card .row'); await rest(p); } },
   pc: { jour: '2026-10-20', ls: { 'pf-reperes': '0' }, vp: PC, f: async p => { await haut(p, 'body', 0); } },
 };
 for (const [name, s] of Object.entries(SHOTS)) {
@@ -44,6 +44,8 @@ for (const [name, s] of Object.entries(SHOTS)) {
     await p.goto(URL_APP); await p.waitForFunction(() => { const h = document.getElementById('hero-amount'), b = document.getElementById('s-boot'); return h && h.textContent !== '…' && b.hidden; }); await rest(p);
     try { await s.f(p); } catch (e) { console.log(name, scheme, e.message.split('\n')[0]); }
     await rest(p); const path = join(OUT, name + '-' + scheme + '.png');
+    // Montants et barres animés sur le site : retirés de l'image (`sans`), redessinés par-dessus en HTML à la même place (mesures en % de l'image).
+    if (s.sans) { if (scheme === 'light') console.log(name, JSON.stringify(await p.evaluate(([sel, el, y0]) => { const o = el ? document.querySelector(el).getBoundingClientRect() : { left: 0, top: y0 || 0, width: innerWidth, height: innerHeight }; return sel.map(q => [...document.querySelectorAll(q)].filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return { q, x: +(r.left - o.left).toFixed(2), y: +(r.top - o.top).toFixed(2), l: +r.width.toFixed(2), h: +r.height.toFixed(2), W: +o.width.toFixed(2), H: +o.height.toFixed(2), f: c.fontSize, g: c.fontWeight, e: c.letterSpacing, p: c.paddingLeft, c: c.color, b: c.backgroundColor, t: (e.value || e.textContent || '').slice(0, 24) }; })).flat(); }, [s.sans, s.el, s.y0]), null, 0)); await p.addStyleTag({ content: s.sans.join(',') + '{color:transparent!important;-webkit-text-fill-color:transparent!important}' + (s.barres || '') }); await rest(p, 300); }
     if (s.el) { await p.addStyleTag({ content: NU }); await rest(p, 300); await p.locator(s.el).screenshot({ path, omitBackground: true }); console.log(name, scheme, (await p.locator(s.el).innerText()).replace(/\s+/g, ' ').slice(0, 600)); }
     else await p.screenshot({ path });
     await ctx.close();

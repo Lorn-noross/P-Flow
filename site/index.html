@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Pofly est une appli de budget en français. Elle part de ton solde, retire ce qui doit encore passer (loyer, abonnements, URSSAF) et affiche ce que tu auras sur ton compte à la fin du mois.">
 <meta name="theme-color" content="#E2E9F8" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#111A2B" media="(prefers-color-scheme:dark)">
+<link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- Site de présentation (patch 15). Une page, sans bibliothèque, sans cookie, sans rien chargé d’ailleurs ; lisible sans script.
@@ -19,7 +20,7 @@
   --surface:#FFF;--surface-2:#EEF1F6;--ink:#0F1722;--muted:#556272;--line:#E1E6EE;--trait:rgba(15,23,34,.10);
   --accent:#2A5BD7;--accent-soft:#E2E9FB;--accent-ink:#FFF;--glass:rgba(255,255,255,.74);--glass-line:rgba(15,23,34,.08);
   --brut:#1F4FC0;--net:#2E7BE0;--urssaf:#D9622B;--fixes:#6A7D90;--dep:#C23B35;--reste:#13865A;--ep:#7A5AF8;
-  --shadow:0 10px 30px rgba(20,35,70,.14);--shadow-pill:0 4px 16px rgba(20,35,70,.10);--cadre:#0F1722;
+  --glass-op:rgba(255,255,255,.88);--shadow:0 10px 30px rgba(20,35,70,.14);--shadow-pill:0 4px 16px rgba(20,35,70,.10);--cadre:#0F1722;
   --sheen:linear-gradient(180deg,rgba(255,255,255,.40) 0%,rgba(255,255,255,0) 58%);
   --rim:inset 0 .6px 0 rgba(255,255,255,.85),inset 0 -.6px 0 rgba(15,23,34,.035);--ease:cubic-bezier(.2,.8,.2,1)}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;
@@ -27,7 +28,7 @@
   --surface:#131922;--surface-2:#1B232E;--ink:#E8EDF3;--muted:#9AA8B6;--line:#222B36;--trait:rgba(255,255,255,.10);
   --accent:#7DA3FF;--accent-soft:#1A2744;--accent-ink:#0A0E14;--glass:rgba(22,29,39,.72);--glass-line:rgba(255,255,255,.07);
   --brut:#4C86F5;--net:#9DBEFF;--urssaf:#F28A52;--fixes:#8B9BAD;--dep:#E5534B;--reste:#4DC48B;--ep:#A58BFF;
-  --shadow:0 10px 30px rgba(0,0,0,.45);--shadow-pill:0 6px 20px rgba(0,0,0,.40);--cadre:#242E3A;
+  --glass-op:rgba(28,36,48,.92);--shadow:0 10px 30px rgba(0,0,0,.45);--shadow-pill:0 6px 20px rgba(0,0,0,.40);--cadre:#242E3A;
   --sheen:linear-gradient(180deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 55%);
   --rim:inset .5px .6px 0 rgba(255,255,255,.11),inset -.5px -.6px 0 rgba(255,255,255,.03)}}
 *{box-sizing:border-box;min-width:0}
@@ -78,7 +79,7 @@ a{color:var(--accent);text-underline-offset:3px}
 .jours h3{font-size:clamp(24px,2.3vw,28px);font-weight:700;letter-spacing:-.018em}
 .jours .dit p{margin-top:10px;font-size:clamp(17px,1.5vw,19px);max-width:27em}
 .jours img{width:100%;border-radius:22px}.jours img.f{border-radius:30px 30px 22px 22px}
-@media (max-width:819px){.jours>li{grid-template-columns:minmax(0,1fr)}.jours .dit{position:static}.jours li>picture,.jours li>.card{max-width:400px}}
+@media (max-width:819px){.jours>li{grid-template-columns:minmax(0,1fr)}.jours .dit{position:static}.jours li>picture,.jours li>.vue,.jours li>.card{max-width:400px}}
 
 /* Le calcul en barres de l’écran Mois (.cascade de l’appli). */
 .calc{padding:8px 18px}
@@ -117,6 +118,25 @@ a{color:var(--accent);text-underline-offset:3px}
 .pied{border-top:1px solid var(--trait);padding-block:34px 44px;font-size:16px}
 .pied .l{display:flex;flex-wrap:wrap;gap:22px 56px}.pied .l>:first-child{margin-right:auto}
 .pied b{font-weight:700;font-size:18px}.pied p,.pied span{color:var(--muted)}.pied li+li{margin-top:7px}.pied a{color:var(--ink)}
+/* Animations : mêmes pilules, onde, ressorts et durées que l’accueil de l’appli (src/accueil.js, growBars, rollNumber).
+   Une scène ne sert qu’à montrer un calcul ou un geste ; jouée une fois, quand on la voit. Sans script, ou avec « réduire les
+   animations », tout est déjà à sa place : l’état écrit ici est l’état final. Les captures n’ont pas ces montants ni ces barres
+   (docs/maquettes/site/captures.mjs, `sans`) : ils sont posés dessus, en cqw = 1 % de la largeur de l’image. */
+main{overflow-x:clip}
+.vue{position:relative;container-type:inline-size}.vue>b,.vue>span{position:absolute;white-space:nowrap}
+.tel{position:relative}
+.vue .ecran{inset:0;overflow:hidden;border-radius:38px;pointer-events:none}
+.onde{position:absolute;left:50%;top:22.3%;width:640px;height:640px;margin:-320px 0 0 -320px;border-radius:50%;opacity:0;background:radial-gradient(circle closest-side,transparent 82%,color-mix(in srgb,var(--accent) 14%,transparent) 90%,rgba(255,255,255,.72) 94.5%,color-mix(in srgb,var(--accent) 60%,transparent) 96.8%,color-mix(in srgb,var(--accent) 16%,transparent) 98.5%,transparent 100%)}
+.vue .gros{left:0;right:0;top:19.23%;text-align:center;font-size:13cqw;line-height:13.256cqw;font-weight:750;letter-spacing:-.04em;color:var(--reste)}
+.op{position:absolute;left:50%;top:calc(8px + (100% - 16px)*.223);display:flex;align-items:center;gap:9px;height:46px;margin-top:-23px;padding:0 17px;border-radius:999px;white-space:nowrap;font-size:16px;font-weight:600;background:var(--sheen),var(--glass-op);border:1px solid var(--glass-line);box-shadow:var(--shadow-pill),var(--rim);opacity:0;pointer-events:none}
+.op b{font-weight:700;color:var(--dep)}
+.vue .s-mt{left:5.38%;top:33.29%;font-size:10.26cqw;line-height:15.9cqw;font-weight:700;letter-spacing:-.02em}
+.vue .s-lb,.vue .s-ct{left:9.23%;font-size:4.1cqw}.vue .s-lb{top:53.88%;line-height:12.3cqw}.vue .s-ct{top:90.51%;line-height:5.95cqw}
+.vue .curs::after{content:"";display:inline-block;width:2px;height:1.05em;margin-left:2px;vertical-align:-.16em;border-radius:1px;background:var(--accent)}
+.vue .part{left:18.715%;width:75.98%;height:2.234cqw;display:flex;gap:.56cqw}.vue .part i{border-radius:1.12cqw;background:var(--c);transform-origin:left center;flex:var(--l) 0 0}
+.part.un{top:21.6%}.part.deux2{top:83.92%}.part .co{--c:var(--dep);opacity:.5}
+.calc .bar i{transform-origin:left center}
+.lu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
 </head>
@@ -138,7 +158,7 @@ a{color:var(--accent);text-underline-offset:3px}
     <div class="act"><a class="btn primary" href="https://lorn-noross.github.io/P-Flow/">Ouvrir Pofly</a><a class="btn verre" href="https://lorn-noross.github.io/P-Flow/telecharger.html">Télécharger pour Android</a></div>
     <p>Pofly est en bêta&nbsp;: c’est gratuit, et l’accès se demande à l’inscription.</p>
   </div>
-  <div class="tel"><picture><source srcset="img/mois-sombre.webp" media="(prefers-color-scheme:dark)"><img src="img/mois-clair.webp" width="660" height="1428" alt="Écran Mois de Pofly : 1 343,40 € prévus sur le compte le 31 octobre."></picture></div>
+  <div class="tel" id="tel"><div class="vue"><picture><source srcset="img/mois-sombre.webp" media="(prefers-color-scheme:dark)"><img src="img/mois-clair.webp" width="660" height="1428" alt="Écran Mois de Pofly : 1 343,40 € prévus sur le compte le 31 octobre."></picture><span class="ecran" aria-hidden="true"><i class="onde"></i><i class="onde"></i></span><b class="gros" id="gros" aria-hidden="true">1&#8239;343,40&nbsp;€</b></div><span class="op" aria-hidden="true">Internet <b>−&nbsp;30&nbsp;€</b></span><span class="op" aria-hidden="true">Forfait mobile <b>−&nbsp;13&nbsp;€</b></span></div>
 </section>
 
 <section class="sec" id="exemple" aria-labelledby="t-ex"><div class="l">
@@ -147,32 +167,33 @@ a{color:var(--accent);text-underline-offset:3px}
   <ol class="jours">
     <li><div class="dit"><h3>En janvier, une bonne fois</h3><p>Ils notent ce qui revient tous les mois&nbsp;: le loyer, l’électricité, les assurances, le salaire d’Alex. Depuis, Pofly les compte tout seul, au bon jour.</p></div>
       <picture><source srcset="img/fixes-sombre.webp" media="(prefers-color-scheme:dark)"><img src="img/fixes-clair.webp" width="716" height="1088" loading=lazy alt="Liste des fixes : loyer 820 € le 5, électricité 96 € le 8, assurance auto, mutuelle, internet, forfait mobile, et le salaire d’Alex, 1 780 € le 2."></picture></li>
-    <li><div class="dit"><h3>Le 20 octobre</h3><p>Leur banque affiche 1&nbsp;386,40&nbsp;€. Camille le note dans Pofly. Il reste Internet et son forfait à passer avant la fin du mois, donc ils auront 1&nbsp;343,40&nbsp;€ le 31.</p></div>
-      <dl class="card calc">
-        <div><dt><i></i><b style="--c:var(--brut)"></b>Solde du 20 octobre</dt><dd>1&nbsp;386,40&nbsp;€</dd></div>
+    <li><div class="dit"><h3>Le 20 octobre</h3><p>Leur banque affiche 1&#8239;386,40&nbsp;€. Camille le note dans Pofly. Il reste Internet et son forfait à passer avant la fin du mois, donc ils auront 1&#8239;343,40&nbsp;€ le 31.</p></div>
+      <dl class="card calc" id="le20">
+        <div><dt><i></i><b style="--c:var(--brut)"></b>Solde du 20 octobre</dt><dd>1&#8239;386,40&nbsp;€</dd></div>
         <div><dt><i>−</i><b style="--c:var(--fixes)"></b>Internet, le 24</dt><dd>30,00&nbsp;€</dd></div>
         <div><dt><i>−</i><b style="--c:var(--fixes)"></b>Forfait mobile, le 28</dt><dd>13,00&nbsp;€</dd></div>
-        <div class="tot"><dt><i>=</i><b style="--c:var(--reste)"></b>Prévu le 31 octobre</dt><dd>1&nbsp;343,40&nbsp;€</dd></div>
+        <div class="tot"><dt><i>=</i><b style="--c:var(--reste)"></b>Prévu le 31 octobre</dt><dd>1&#8239;343,40&nbsp;€</dd></div>
       </dl></li>
     <li><div class="dit"><h3>Le 22 octobre</h3><p>Alex fait les courses. Il tape 42,80 et «&nbsp;Courses&nbsp;», Pofly reconnaît la catégorie. C’est pour eux deux, alors il laisse «&nbsp;Commun&nbsp;».</p></div>
-      <picture><source srcset="img/noter-sombre.webp" media="(prefers-color-scheme:dark)"><img class="f" src="img/noter-clair.webp" width="716" height="953" loading=lazy alt="Fenêtre d’ajout : 42,80 €, Courses, Commun, catégorie Courses trouvée automatiquement."></picture></li>
+      <div class="vue" id="le22"><picture><source srcset="img/noter-sombre.webp" media="(prefers-color-scheme:dark)"><img class="f" src="img/noter-clair.webp" width="716" height="953" loading=lazy alt="Fenêtre d’ajout : 42,80 €, Courses, Commun, catégorie Courses trouvée automatiquement."></picture><span class="s-mt" aria-hidden="true">42,80</span><span class="s-lb" aria-hidden="true">Courses</span><span class="s-ct" aria-hidden="true">Courses · auto</span></div></li>
     <li><div class="dit"><h3>Le 31 octobre</h3><p>Ils ont choisi de partager les dépenses communes selon leurs revenus&nbsp;: 46&nbsp;% pour Camille, 54&nbsp;% pour Alex. On peut aussi faire moitié-moitié.</p><p>Il reste 528,36&nbsp;€ à Camille et 571,06&nbsp;€ à Alex. Ils voient les mêmes comptes, chacun sur son téléphone.</p></div>
-      <picture><source srcset="img/parts-sombre.webp" media="(prefers-color-scheme:dark)"><img src="img/parts-clair.webp" width="716" height="940" loading=lazy alt="Part de chacun : Camille paie 659,31 € du commun et garde 528,36 € ; il reste 571,06 € à Alex."></picture></li>
+      <div class="vue" id="le31"><picture><source srcset="img/parts-sombre.webp" media="(prefers-color-scheme:dark)"><img src="img/parts-clair.webp" width="716" height="940" loading=lazy alt="Part de chacun : Camille paie 659,31 € du commun et garde 528,36 € ; il reste 571,06 € à Alex."></picture><span class="part un" aria-hidden="true"><i class="co" style="--l:117.75"></i><i class="pe" style="--l:27.88;--c:var(--dep)"></i><i class="ep" style="--l:25.98;--c:var(--ep)"></i><i class="re" style="--l:94.38;--c:var(--reste)"></i></span><span class="part deux2" aria-hidden="true"><i class="co" style="--l:117.77"></i><i class="pe" style="--l:32.34;--c:var(--dep)"></i><i class="ep" style="--l:30.56;--c:var(--ep)"></i><i class="re" style="--l:85.33;--c:var(--reste)"></i></span></div></li>
   </ol>
 </div></section>
 
 <section class="sec" id="urssaf" aria-labelledby="t-urs"><div class="l deux">
   <div>
     <h2 id="t-urs">Pour les auto-entrepreneurs</h2>
-    <p>Camille est à son compte. Elle a facturé 1&nbsp;890&nbsp;€ en octobre, et 400,68&nbsp;€ partiront à l’URSSAF d’ici le 30 novembre. Pofly les retire dès qu’elle note ses factures&nbsp;: elle ne risque pas de les dépenser.</p>
+    <p>Camille est à son compte. Elle a facturé 1&#8239;890&nbsp;€ en octobre, et 400,68&nbsp;€ partiront à l’URSSAF d’ici le 30 novembre. Pofly les retire dès qu’elle note ses factures&nbsp;: elle ne risque pas de les dépenser.</p>
     <p>Tu règles ton taux, la déclaration tous les mois ou tous les trois mois, et le versement libératoire si tu l’as choisi. Pofly suit aussi les seuils de TVA et le plafond de la micro-entreprise.</p>
   </div>
   <div>
     <dl class="card calc" id="calc">
-      <div style="--c:var(--brut)"><dt><i></i><b></b><label for="fact">Tu factures</label></dt><dd class="saisie"><input id="fact" inputmode="decimal" autocomplete="off" value="1&nbsp;890">€</dd><div class="bar"><i style="--l:100%"></i></div></div>
+      <div style="--c:var(--brut)"><dt><i></i><b></b><label for="fact">Tu factures</label></dt><dd class="saisie"><input id="fact" inputmode="decimal" autocomplete="off" value="1&#8239;890">€</dd><div class="bar"><i style="--l:100%"></i></div></div>
       <div style="--c:var(--urssaf)"><dt><i>−</i><b></b>URSSAF (21,2&nbsp;%)</dt><dd id="v-urs">400,68&nbsp;€</dd><div class="bar"><i style="--l:21.2%;--d:78.8%"></i></div></div>
-      <div class="tot" style="--c:var(--net)"><dt><i>=</i><b></b>Pour toi</dt><dd id="v-net" aria-live="polite">1&nbsp;489,32&nbsp;€</dd><div class="bar"><i style="--l:78.8%"></i></div></div>
+      <div class="tot" style="--c:var(--net)"><dt><i>=</i><b></b>Pour toi</dt><dd id="v-net">1&#8239;489,32&nbsp;€</dd><div class="bar"><i style="--l:78.8%"></i></div></div>
     </dl>
+    <span class="lu" role="status" id="v-dit"></span>
     <p class="note">Change le montant pour essayer. 21,2&nbsp;% est un exemple, ton taux dépend de ton activité. C’est une estimation, pas un calcul officiel de l’URSSAF.</p>
   </div>
 </div></section>
@@ -224,12 +245,71 @@ a{color:var(--accent);text-underline-offset:3px}
 
 <script>
 {
-  const $ = i => document.getElementById(i), f = $('fact');
-  const eur = n => n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '\u00a0') + '\u00a0€';
+  const $ = i => document.getElementById(i), NB = '\u00a0', eur = n => n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '\u202f') + NB + '€';
+  const EASE_IN = 'cubic-bezier(.4,0,1,1)', SPRING = 'cubic-bezier(.2,1.18,.32,1)', EAU = 'cubic-bezier(.2,.7,.3,1)', bouge = !matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  // Montant qui défile (rollNumber de l'appli) : repart toujours de ce qui est affiché.
+  const V = new Map();
+  function roule(el, a, d = 520) {
+    const de = V.get(el) ?? a, t0 = performance.now(), n = (roule.n = (roule.n || 0) + 1); el.dataset.n = n;
+    const pas = t => { if (+el.dataset.n !== n) return; const p = bouge ? Math.min(1, Math.max(0, (t - t0) / d)) : 1, v = p < 1 ? de + (a - de) * (1 - (1 - p) ** 3) : a; V.set(el, v); el.textContent = eur(v); if (p < 1) requestAnimationFrame(pas); };
+    pas(t0);
+  }
+
+  // L'URSSAF
+  let dit = 0; const f = $('fact'); V.set($('v-urs'), 400.68); V.set($('v-net'), 1489.32);
   f.addEventListener('input', () => {
     const n = Math.min(Math.max(parseFloat(f.value.replace(/\s/g, '').replace(',', '.')) || 0, 0), 999999), u = Math.round(n * 21.2) / 100;
-    $('v-urs').textContent = eur(u); $('v-net').textContent = eur(n - u);
+    roule($('v-urs'), u, 320); roule($('v-net'), n - u, 320);
+    clearTimeout(dit); dit = setTimeout(() => { $('v-dit').textContent = 'URSSAF ' + eur(u) + ', pour toi ' + eur(n - u); }, 900);
   });
+
+  // Une scène : `pret` pose l'état de départ (animations en pause), `joue` part quand on la voit ; à la fin, tout revient à l'état écrit dans la page.
+  function scene(cible, seuil, faire) {
+    const A = [], an = (el, k, delay, duration, easing = 'linear') => { const x = el.animate(k, { delay, duration, easing, fill: 'both' }); x.pause(); A.push(x); }, a = (ms, g) => setTimeout(g, ms), joue = faire(an, a);
+    new IntersectionObserver((e, o) => {
+      if (!e.some(x => x.isIntersecting)) return;
+      o.disconnect(); if (joue) joue(); A.forEach(x => x.play());
+      Promise.all(A.map(x => x.finished)).then(() => A.forEach(x => x.cancel()), () => {});
+    }, { threshold: seuil }).observe(cible);
+  }
+
+  if (bouge && 'IntersectionObserver' in window && Element.prototype.animate) {
+    // Le téléphone : ce qui doit encore passer arrive en pilules et tombe dans le montant, qui baisse d'autant.
+    const gros = $('gros'), ondes = document.querySelectorAll('.onde'), ops = document.querySelectorAll('.op');
+    V.set(gros, 1386.4); gros.textContent = eur(1386.4);
+    document.fonts.ready.then(() => scene(gros, 1, (an, a) => () => {
+      const c = $('tel').getBoundingClientRect(), mil = c.left + c.width / 2, L = document.documentElement.clientWidth;
+      [[-1, 176, 74, 450, 1650, 1356.4], [1, 168, -62, 760, 2450, 1343.4]].forEach(([cote, x, y, t, out, reste], i) => {
+        const w = ops[i].offsetWidth / 2, X = cote * Math.max(0, Math.min(x, (cote < 0 ? mil : L - mil) - w - 12)), D = out + 430 - t;
+        an(ops[i], [{ opacity: 0, transform: `translate(${X + cote * 150 - w}px,${y + 30}px) scale(.8)`, easing: SPRING }, { opacity: 1, transform: `translate(${X - w}px,${y}px)`, offset: 620 / D, easing: 'ease-in-out' }, { opacity: 1, transform: `translate(${X - w}px,${y - 7}px)`, offset: (out - t) / D, easing: EASE_IN }, { opacity: 0, transform: `translate(${-w}px,0) scale(.25)` }], t, D);
+        an(ondes[i], [{ transform: 'scale(.05)', opacity: 0, offset: 0 }, { transform: 'scale(.06)', opacity: .9, offset: .02 }, { opacity: .5, offset: .6 }, { transform: 'scale(1)', opacity: 0 }], out + 400, 1300, EAU);
+        a(out + 390, () => roule(gros, reste, 620));
+      });
+    }));
+
+    // Le 20 : le calcul se pose ligne par ligne, le résultat suit.
+    scene($('le20'), .7, (an, a) => {
+      const l = $('le20').children, r = l[3].querySelector('dd');
+      V.set(r, 1386.4); r.textContent = eur(1386.4);
+      [0, 1000, 1800, 160].forEach((t, i) => an(l[i], [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], t, 460, SPRING));
+      return () => { a(1250, () => roule(r, 1356.4)); a(2050, () => roule(r, 1343.4)); };
+    });
+
+    // Le 22 : la saisie, puis la catégorie trouvée.
+    scene($('le22'), .55, (an, a) => {
+      const [m, b, c] = ['.s-mt', '.s-lb', '.s-ct'].map(q => $('le22').querySelector(q)), M = '42,80', B = 'Courses';
+      m.textContent = b.textContent = '';
+      const tape = (el, txt, t, d) => { a(t, () => el.classList.add('curs')); [...txt].forEach((_, i) => a(t + 260 + i * d, () => { el.textContent = txt.slice(0, i + 1); })); const fin = t + 260 + txt.length * d + 180; a(fin, () => el.classList.remove('curs')); return fin; };
+      an(c, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 2560, 460, SPRING);
+      return () => { tape(b, B, tape(m, M, 250, 130) + 60, 95); };
+    });
+
+    // Barres qui poussent depuis la gauche (growBars) : la part de chacun le 31, puis l'URSSAF.
+    const pousse = (an, els, pas) => els.forEach((e, i) => an(e, [{ transform: 'scaleX(0)' }, { transform: 'none' }], 150 + i * pas, 560, SPRING));
+    scene($('le31'), .55, an => { document.querySelectorAll('.part').forEach(p => pousse(an, [...p.children], 130)); });
+    scene($('calc'), .7, an => { pousse(an, [...document.querySelectorAll('#calc .bar i')], 160); });
+  }
 }
 </script>
 </body>
