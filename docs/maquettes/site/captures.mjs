@@ -22,13 +22,15 @@ const URL_APP = 'http://127.0.0.1:' + server.address().port + '/', browser = awa
 const rest = (p, t = 900) => p.waitForTimeout(t), vue = async (p, v) => { await p.click(`[data-act="view"][data-view="${v}"]:visible`); await rest(p, 1200); };
 const haut = (p, sel, top) => p.evaluate(([s, t]) => { const r = document.querySelector(s).getBoundingClientRect(); scrollTo({ top: scrollY + r.top - t, behavior: 'instant' }); }, [sel, top]);
 const PC = { width: 1360, height: 850 };
+// Un seul mois, le même foyer inventé, de jour en jour : `jour` = « aujourd'hui », `plus` = ce qui a été noté entre-temps, `el` = seulement cette carte, détourée (posée sur le fond du site, qui est celui de l'appli).
+const COURSES = { [U + 'entries/site1']: { type: 'depense', label: 'Courses', amount: 42.8, urssaf: false, date: '2026-10-22', month: '2026-10', createdAt: Date.parse('2026-10-22T17:00:00Z') } };
+const NU = '.glow,.top,.tabbar,.tabs,nav,.toast,.scrim{display:none!important}html,body{background:transparent!important}';
 const SHOTS = {
-  noter: { f: async p => { await p.click('[data-act="add"]:visible'); await rest(p); await p.fill('#f-amount', '42,80'); await p.fill('#f-label', 'Courses'); await p.evaluate(() => document.activeElement.blur()); await rest(p, 500); } },
-  mois: { f: async p => { await haut(p, 'body', 0); } },
-  annee: { ls: { 'pf-graphes': '{"top":"anneau","annee":"courbe"}' }, f: async p => { await vue(p, 'annee'); } },
-  anneau: { ls: { 'pf-graphes': '{"top":"anneau","annee":"courbe"}' }, f: async p => { await vue(p, 'annee'); await haut(p, '#y-top', 200); } },
-  foyer: { f: async p => { await p.click('#pc-card .row'); await rest(p); await haut(p, '#pc-card', 84); } },
-  pc: { vp: PC, f: async p => { await haut(p, 'body', 0); } },
+  mois: { jour: '2026-10-20', ls: { 'pf-reperes': '0' }, f: async p => { await haut(p, 'body', 0); } },
+  fixes: { jour: '2026-10-20', el: '#fix-list', f: async p => { await vue(p, 'fixes'); } },
+  noter: { jour: '2026-10-22', f: async p => { await p.click('[data-act="add"]:visible'); await rest(p); await p.fill('#f-amount', '42,80'); await p.fill('#f-label', 'Courses'); await p.evaluate(() => document.activeElement.blur()); await rest(p, 500); } },
+  parts: { jour: '2026-10-31', plus: COURSES, el: '#pc-card', f: async p => { await p.click('#pc-card .row'); await rest(p); } },
+  pc: { jour: '2026-10-20', ls: { 'pf-reperes': '0' }, vp: PC, f: async p => { await haut(p, 'body', 0); } },
 };
 for (const [name, s] of Object.entries(SHOTS)) {
   if (!ONLY.test(name)) continue;
@@ -36,12 +38,15 @@ for (const [name, s] of Object.entries(SHOTS)) {
     const ctx = await browser.newContext({ viewport: s.vp || { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: !s.vp, hasTouch: !s.vp, colorScheme: scheme, locale: 'fr-FR', timezoneId: 'Europe/Paris' }), p = await ctx.newPage();
     p.setDefaultTimeout(8000); p.on('pageerror', e => console.log(name, 'ERREUR', e.message));
     await p.route(u => !u.href.startsWith(URL_APP), r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
-    await p.clock.setFixedTime(new Date(TODAY + 'T12:00:00+02:00'));
-    const ls = Object.assign({ 'pf-nouveautes': latestNotes().version, 'pf-tuto': 'vu', 'pf-solde-plus-tard': TODAY + '|fin', 'pf-copie-uid-test': '2027-01-01', 'pf-suivi': '0', 'pf-offre-ep': '2026-01-01|9' }, s.ls);
-    await p.addInitScript(([s, ls]) => { window.__PFLOW_SEED__ = s; for (const k in ls) localStorage.setItem(k, ls[k]); }, [Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, docs), ls]);
+    await p.clock.setFixedTime(new Date((s.jour || TODAY) + 'T12:00:00Z'));
+    const ls = Object.assign({ 'pf-nouveautes': latestNotes().version, 'pf-tuto': 'vu', 'pf-solde-plus-tard': (s.jour || TODAY) + '|fin', 'pf-copie-uid-test': '2027-01-01', 'pf-suivi': '0', 'pf-offre-ep': '2026-01-01|9' }, s.ls);
+    await p.addInitScript(([s, ls]) => { window.__PFLOW_SEED__ = s; for (const k in ls) localStorage.setItem(k, ls[k]); }, [Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, docs, s.plus), ls]);
     await p.goto(URL_APP); await p.waitForFunction(() => { const h = document.getElementById('hero-amount'), b = document.getElementById('s-boot'); return h && h.textContent !== '…' && b.hidden; }); await rest(p);
     try { await s.f(p); } catch (e) { console.log(name, scheme, e.message.split('\n')[0]); }
-    await rest(p); await p.screenshot({ path: join(OUT, name + '-' + scheme + '.png') }); await ctx.close();
+    await rest(p); const path = join(OUT, name + '-' + scheme + '.png');
+    if (s.el) { await p.addStyleTag({ content: NU }); await rest(p, 300); await p.locator(s.el).screenshot({ path, omitBackground: true }); console.log(name, scheme, (await p.locator(s.el).innerText()).replace(/\s+/g, ' ').slice(0, 600)); }
+    else await p.screenshot({ path });
+    await ctx.close();
   }
 }
 await browser.close(); server.close();
