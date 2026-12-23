@@ -1,0 +1,14 @@
+/* Maquettes du patch 15, confiance (23/12/2026) : seulement ce qui s'ajoute à src/style.css. Point de départ du code, jamais chargé par l'appli.
+   Tout le reste (cartes, lignes, boutons, champs, fenêtres, interrupteurs) réutilise les classes existantes. */
+.set-foot.two-b{display:grid;gap:12px}
+.lg-fold{display:grid;margin:-8px 0}
+.lg-fold>div+div{border-top:1px solid var(--line)}
+.lg-fold .color-head{min-height:52px;width:calc(100% + 8px)}
+.lg-fold .color-head .chev{margin-left:auto}
+.lg-fold .color-head[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.lg-fold .lg-txt{display:grid;gap:10px;padding:2px 0 16px;color:var(--muted);font-size:calc(14*var(--u))}
+.lg-bref{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.lg-bref li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start}
+.lg-bref svg.i{width:18px;height:18px;margin-top:2px;color:var(--accent)}
+.lg-ok{text-align:center} .lg-ok a{color:var(--accent);font-weight:650;text-decoration:none}
+.uc-est{padding-top:12px}
