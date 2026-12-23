@@ -17,6 +17,7 @@ let dire = () => {};
 export function onAuthStateChanged(auth, cb) {
   if (window.__PFLOW_PASS__) USER.providerData = [{ providerId: 'password' }];
   dire = u => setTimeout(() => { auth.currentUser = u; cb(u); }, 0);
+  window.__PFLOW_ENTRER__ = () => dire(USER); // patch 15 : connexion réussie
   dire(window.__PFLOW_NO_USER__ || sessionStorage.getItem('faux-parti') ? null : USER);
   return () => {};
 }

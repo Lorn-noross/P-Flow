@@ -158,7 +158,7 @@ async function open(cfg, docs, opts = {}) {
   if (opts.android) await page.addInitScript(refuse => {
     const m = (names, rtype = 'promise') => names.map(name => ({ name, rtype }));
     window.__NATIF__ = []; window.androidBridge = { postMessage() {} };
-    const call = (p, f, o) => { window.__NATIF__.push({ p, f, o }); return refuse.includes(f) ? Promise.reject(new Error('refusé')) : Promise.resolve(f === 'setSystemBars' ? { top: 24 } : {}); };
+    const call = (p, f, o) => { window.__NATIF__.push({ p, f, o }); return refuse.includes(f) ? Promise.reject(new Error('refusé')) : Promise.resolve(f === 'setSystemBars' ? { top: 24 } : f === 'authenticate' && window.__VERROU__ ? window.__VERROU__ : {}); };
     window.Capacitor = { nativePromise: call, nativeCallback: (p, f, o) => { call(p, f, o); return Promise.resolve('cb'); }, PluginHeaders: [
       { name: 'PFlowNative', methods: m(['authorizeDrive', 'saveFile', 'openUpdatePage', 'setSystemBars', 'authenticate', 'setPrivacy']) },
       ...['App', 'Keyboard'].map(name => ({ name, methods: [...m(['addListener'], 'callback'), ...m(['removeListener', 'exitApp', 'getInfo'])] })) ] };
@@ -3244,6 +3244,21 @@ async function scenarioPatch15(cfg, fx, tag) {
   check(await page.evaluate(() => document.querySelector('#s-login').getAnimations({ subtree: true }).length === 0 && getComputedStyle(document.querySelector('.lockup svg')).opacity === '1'), 'après : connexion prête, rien en cours'); await page.fill('#l-email', 'a@b.fr');
   await page.reload(); await until(page, () => !document.getElementById('s-login').hidden, null, 'deuxième ouverture'); await page.waitForTimeout(200); check(!(await page.$('.accueil')), 'accueil : une seule fois'); noErr(errors, 'accueil'); await ctx.close();
   ({ ctx, page, errors } = await open(cfg, {}, Object.assign({ noUser: true, ls: { 'pf-accueil': '', 'pf-effets': 'reduits' } }, D))); await until(page, () => !document.getElementById('s-login').hidden, null, 'effets réduits : connexion directe'); await page.waitForTimeout(200); check(!(await page.$('.accueil')), 'effets réduits : pas d\'animation'); await ctx.close();
+
+  // 9. Verrou (Android) : seulement avec un compte ouvert (retour sur l'APK 174)
+  const natif = f => page.evaluate(f => window.__NATIF__.filter(x => x.f === f).map(x => x.o && x.o.hide), f), verrou = () => page.evaluate(() => document.documentElement.classList.contains('locked') + '|' + localStorage.getItem('pf-verrou') + '|' + localStorage.getItem('pf-deconnecte'));
+  const login = l => until(page, () => !document.getElementById('s-login').hidden && !document.documentElement.classList.contains('locked'), null, l);
+  ({ ctx, page, errors } = await open(cfg, fx.docs, Object.assign({ android: true, ls: { 'pf-verrou': '1' } }, D))); await until(page, () => window.__NATIF__.some(x => x.f === 'authenticate'), null, 'verrou : demandé à l\'ouverture');
+  check(await verrou() === 'true|1|null' && await page.isVisible('#s-lock'), 'verrou : l\'écran reste caché tant que ce n\'est pas déverrouillé (' + await verrou() + ')');
+  await until(page, () => /Réessaie/.test(document.getElementById('lk-error').textContent), null, 'verrou : refus'); await page.waitForTimeout(700); await page.evaluate(() => { window.__VERROU__ = { ok: true }; }); await page.click('#lk-btn'); await waitApp(page); await until(page, () => !document.documentElement.classList.contains('locked'), null, 'verrou : ouvert');
+  await page.evaluate(() => { window.__PFLOW_ANCIEN__ = true; window.__NATIF__.length = 0; }); await reglages(page, 'compte'); await page.locator('[data-act="logout"]:visible').first().click(); await login('déconnexion : écran de connexion, sans verrou');
+  check(await verrou() === 'false|1|1' && String(await natif('setPrivacy')) === 'false', 'déconnexion : réglage du verrou gardé, aperçu plus caché (' + await verrou() + ', ' + await natif('setPrivacy') + ')');
+  await page.evaluate(() => window.dispatchEvent(new Event('pf-locked'))); check(!(await natif('authenticate')).length, 'déconnecté : retour dans l\'appli, rien n\'est demandé');
+  await page.evaluate(() => { window.__NATIF__.length = 0; window.__PFLOW_ENTRER__(); }); await waitApp(page); check(await verrou() === 'false|1|null' && String(await natif('setPrivacy')) === 'true' && !(await natif('authenticate')).length, 'reconnexion : verrou de nouveau actif, pas demandé tout de suite');
+  noErr(errors.filter(e => !/not implemented/.test(e)), 'verrou'); await page.reload(); await until(page, () => window.__NATIF__.some(x => x.f === 'authenticate') && document.documentElement.classList.contains('locked'), null, 'ouverture suivante : verrou demandé'); await ctx.close();
+  ({ ctx, page, errors } = await open(cfg, {}, Object.assign({ android: true, noUser: true, ls: { 'pf-verrou': '1' } }, D))); await login('déjà déconnecté avant la mise à jour : le verrou s\'efface'); await page.reload(); await login('ouverture sans compte : connexion directe');
+  check(!(await natif('authenticate')).length && !(await natif('setPrivacy')).length, 'ouverture sans compte : aucun déverrouillage'); await ctx.close();
+  ({ ctx, page, errors } = await open(cfg, fx.docs, Object.assign({ android: true, ls: { 'pf-verrou': '1', 'pf-deconnecte': '1' } }, D))); await until(page, () => window.__NATIF__.some(x => x.f === 'authenticate'), null, 'compte retrouvé alors que l\'appareil le croyait fermé : verrou demandé'); check(await verrou() === 'true|1|null', 'compte retrouvé : écran verrouillé (' + await verrou() + ')'); await ctx.close();
 }
 
 // Patch 15 : textes légaux (À propos, écran de connexion) et contact.

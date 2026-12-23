@@ -32,7 +32,7 @@
     // patch 11 : fond (et sa couleur s'il est uni), réglés pour cet appareil
     var fo = g('pf-fond'); if (/^(aurore|halo|lumiere|crepuscule|soie|uni)$/.test(fo || '')) d.setAttribute('data-fond', fo);
     var te = g('pf-teinte'); if (fo === 'uni') d.setAttribute('data-teinte', /^(ardoise|nuit|sauge|sable|lavande|rose)$/.test(te || '') ? te : 'neutre');
-    if (g('pf-verrou') === '1') d.classList.add('locked'); // patch 9 : verrou (Android), écran caché dès le départ
+    if (g('pf-verrou') === '1' && g('pf-deconnecte') !== '1') d.classList.add('locked'); // patch 9 : verrou (Android), écran caché dès le départ ; patch 15 : sauf sans compte ouvert
   } catch (e) { /* apparence par défaut */ }
 })();
 </script>

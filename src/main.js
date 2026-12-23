@@ -147,7 +147,8 @@ const amountStr = v => (Number.isInteger(r2(v)) ? NUM : NUM2).format(v).replace(
 if (isNative) document.body.classList.add('native');
 // Patch 9 : verrou de l'appli (voir plus bas, « verrou de l'appli »).
 const LOCK_DELAY = 60000;
-const LOCK = { on: isNative && lsGet('pf-verrou') === '1', busy: false, away: 0 };
+// out : aucun compte ouvert sur cet appareil (patch 15, pf-deconnecte = '1'). vu : Firebase a répondu une première fois.
+const LOCK = { on: isNative && lsGet('pf-verrou') === '1', busy: false, away: 0, out: isNative && lsGet('pf-deconnecte') === '1', vu: false };
 
 /* ---------- apparence (propre à chaque appareil) ---------- */
 // pf-theme : auto | clair | sombre ; pf-noir : 1 ; pf-texte : grand ; pf-effets : reduits.
@@ -914,6 +915,7 @@ function accueil() {
   return true;
 }
 onAuthStateChanged(auth, user => {
+  lockCompte(user);
   if (!user) { stopData(); stopReq(); stopPartages(); commuStop(); S.user = null; if (LOGIN.part) return; setLoginMode('login'); const m = loginMsg(); if (m || !accueil()) show('s-login'); return; }
   routeUser(user);
 });
@@ -5296,7 +5298,7 @@ if (isNative) CapApp.addListener('appStateChange', st => { if (st && st.isActive
 // Réglage de l'appareil pf-verrou = '1'. À l'ouverture et au retour après plus d'une minute ailleurs : empreinte,
 // visage ou code du téléphone (PFlowNative.authenticate). Écran caché dès qu'on quitte l'appli (applis récentes,
 // setPrivacy). Le petit script de index.html pose html.locked avant le premier affichage. Rien dans Firestore.
-if (!LOCK.on) document.documentElement.classList.remove('locked');
+if (!LOCK.on || LOCK.out) document.documentElement.classList.remove('locked');
 const isLocked = () => document.documentElement.classList.contains('locked');
 function lockShow() {
   if (isLocked()) return;
@@ -5323,22 +5325,35 @@ async function lockAsk() {
   return false;
 }
 $('#lk-btn').addEventListener('click', () => { lockAsk(); });
-if (LOCK.on) {
+if (LOCK.on && !LOCK.out) {
   PFlowNative.setPrivacy({ hide: true }).catch(() => {});
   lockAsk();
+}
+// Patch 15 (retour sur l'APK 174) : sans compte ouvert, rien à protéger, donc ni verrou ni aperçu caché ; il revient tout
+// seul à la connexion, sans être demandé (on vient de prouver qui on est). Compte retrouvé au démarrage alors que
+// l'appareil le croyait fermé : verrou quand même, avant d'afficher quoi que ce soit. Le réglage pf-verrou ne change pas.
+function lockCompte(user) {
+  if (!isNative) return;
+  const debut = !LOCK.vu, out = LOCK.out;
+  LOCK.vu = true; LOCK.out = !user;
+  if (user) lsDel('pf-deconnecte'); else lsSet('pf-deconnecte', '1');
+  if (!LOCK.on || out === LOCK.out) return;
+  LOCK.away = 0;
+  PFlowNative.setPrivacy({ hide: !!user }).catch(() => {});
+  if (!user) lockHide(); else if (debut) { lockShow(); lockAsk(); }
 }
 // Retour de l'APK de test 124 : plus d'écran du verrou qui clignote au retour rapide. L'aperçu des applis récentes
 // est caché en natif (setPrivacy) ; après ~1 min dehors, la page est cachée en natif et l'écran du verrou posé avant
 // qu'elle réapparaisse (PFlowNativePlugin.handleOnResume). Ici : seulement redemander le déverrouillage.
 if (isNative) CapApp.addListener('appStateChange', st => {
-  if (!LOCK.on || LOCK.busy || !st) return;
+  if (!LOCK.on || LOCK.out || LOCK.busy || !st) return;
   if (!st.isActive) { if (!isLocked()) LOCK.away = Date.now(); return; }
   if (!LOCK.away) return;
   const t = Date.now() - LOCK.away; LOCK.away = 0;
   if (t >= LOCK_DELAY) { lockShow(); lockAsk(); }
 });
 // Page cachée en natif pendant l'absence (voir ci-dessus) : redemander tout de suite.
-window.addEventListener('pf-locked', () => { if (LOCK.on) { LOCK.away = 0; lockAsk(); } });
+window.addEventListener('pf-locked', () => { if (LOCK.out) lockHide(); else if (LOCK.on) { LOCK.away = 0; lockAsk(); } });
 async function setVerrou(on) {
   const box = $('#verrou-toggle');
   if (!isNative) { box.checked = false; return; }
