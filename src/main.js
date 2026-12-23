@@ -914,7 +914,10 @@ function accueil() {
   import('./accueil.js').then(m => {
     if (S.user) return;
     const t = m.tirage(parseInt(lsGet('pf-accueil'), 10)); lsSet('pf-accueil', String(t.i));
-    $('#s-login').hidden = false; m.jouer({ $, $$, EASE, SPRING, EASE_IN, apres: Math.max(0, 1250 - performance.now()) + 380, t }); show('s-login');
+    // L'appli s'efface et la page remonte d'abord (retour sur la « test 1 ») : à la déconnexion, la place du logo était
+    // mesurée avec l'appli encore au-dessus et la page défilée, et il partait du bas de l'écran. Tout dans la même image.
+    show('s-login'); window.scrollTo({ top: 0, behavior: 'instant' });
+    m.jouer({ $, $$, EASE, SPRING, EASE_IN, apres: Math.max(0, 1250 - performance.now()) + 380, t });
   }, () => { if (!S.user) show('s-login'); });
   return true;
 }
