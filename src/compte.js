@@ -2,7 +2,7 @@
 // Tout se fait sur le compte de la personne (`S.user.uid`), jamais sur le foyer partagé qu'elle a ouvert (`cuid()`).
 // Ordre, pour ne jamais laisser une moitié de compte :
 //   1. preuve que c'est elle (fenêtre Google ou mot de passe : Firebase refuse sinon de supprimer un compte) ;
-//   2. essai sans dégât (retirer sa demande d'accès) : si les règles du serveur sont d'avant le patch 15, tout s'arrête là ;
+//   2. essai sans dégât (chercher ses messages, retirer sa demande d'accès) : si les règles du serveur sont d'avant le patch 15, tout s'arrête là ;
 //   3. les personnes invitées perdent l'accès, puis ses opérations sont effacées ;
 //   4. point de non-retour noté sur l'appareil (`pf-suppr-<uid>` = 1, puis 2) : si l'appli se coupe, elle finit toute
 //      seule à la connexion suivante (`reprendre`) ;
@@ -97,7 +97,7 @@ export function creer(c) {
       await preuve(u);
       if (S.user !== u) throw new Error('compte changé');
       etape = 'essai'; btn.textContent = 'Suppression…';
-      await attend(deleteDoc(doc(db, 'demandes', mail(u))));
+      await trouver('problemes', 'uid', u.uid); await attend(deleteDoc(doc(db, 'demandes', mail(u))));
       const acc = await attend(readAccount(u.uid)); // relu juste avant : tout ce qui est là maintenant
       etape = 'efface'; fermer();
       await effacer(await trouver('partages', 'de', u.uid));

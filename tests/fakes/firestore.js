@@ -81,7 +81,7 @@ export async function getDoc(ref) { if (interdit(ref.path)) throw REFUS(); retur
 export async function getDocs(ref) { if (interdit(ref.path)) throw REFUS(); return snapFor(ref); }
 export async function getCountFromServer(ref) { if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); const n = snapFor(ref).size; return { data: () => ({ count: n }) }; }
 export async function getDocFromServer(ref) { if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return snapFor(ref); }
-export async function getDocsFromServer(ref) { if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return snapFor(ref); }
+export async function getDocsFromServer(ref) { if (interdit(ref.path)) throw REFUS(); if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return snapFor(ref); }
 // Comme le vrai Firestore, une collection écoutée dit ce qui a changé depuis l'instantané d'avant (`docChanges()` :
 // vide quand rien n'a changé dans ses documents, ce que l'appli traite comme un simple changement de métadonnées).
 function snapForListener(l) {

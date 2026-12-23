@@ -3210,10 +3210,12 @@ async function scenarioPatch15(cfg, fx, tag) {
   const ap = await page.evaluate(() => JSON.parse(sessionStorage.getItem('faux-parti'))); check(!Object.keys(ap).some(k => k.startsWith(U)) && Object.keys(autres).every(k => JSON.stringify(ap[k]) === JSON.stringify(autres[k])), 'invité dans un foyer : le foyer reste intact');
   noErr(errors, 'suppression mot de passe'); await ctx.close();
 
-  // 6. Règles pas encore recopiées : tout s'arrête avant d'effacer
-  ({ ctx, page, errors } = await open(cfg, plein, Object.assign({ refuse: ['demandes', 'problemes'] }, D))); await waitApp(page); await ouvre(page); const av = JSON.stringify(await dump(page));
+  // 6. Règles pas encore recopiées : tout s'arrête avant d'effacer (même pour un administrateur ajouté, qui avait déjà le droit sur `demandes`)
+  for (const refuse of [['demandes'], ['problemes']]) {
+  ({ ctx, page, errors } = await open(cfg, plein, Object.assign({ refuse }, D))); await waitApp(page); await ouvre(page); const av = JSON.stringify(await dump(page));
   await page.fill('#sp-confirm', 'SUPPRIMER'); await page.click('[data-act="sp-go"]'); await until(page, () => /Pas encore possible/.test(document.getElementById('sp-error').textContent), null, 'anciennes règles : dit'); check(JSON.stringify(await dump(page)) === av, 'anciennes règles : rien d\'effacé');
   noErr(errors, 'anciennes règles'); await ctx.close();
+  }
 
   // 7. Coupée en route : reprise seule à l'ouverture ; connexion trop ancienne : demande de se reconnecter, sans boucle
   const coupe = Object.assign({}, plein); Object.keys(coupe).filter(k => k.startsWith(U) && !k.endsWith('meta/settings')).forEach(k => delete coupe[k]);
