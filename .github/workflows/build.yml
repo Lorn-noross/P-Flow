@@ -102,6 +102,10 @@ jobs:
           echo "IS_PRERELEASE=$([[ "$V" == *-* ]] && echo true || echo false)" >> "$GITHUB_ENV"
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
 
+      # Patch 15 : mêmes textes légaux dans l'appli et sur le site, licences à jour (à la sortie publique : ajouter --complet).
+      - name: "Textes légaux : à jour partout"
+        run: node tests/textes.mjs
+
       - name: Construire la version web
         run: npm run build
 

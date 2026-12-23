@@ -64,7 +64,9 @@ const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet'
 const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const MI = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const VIEWS = ['mois', 'fixes', 'annee', 'reglages'];
-const SUBS = { compte: 'Mon compte', foyer: 'Foyer', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager Pofly', idees: 'Tes idées', aide: 'Un problème\u00a0?', admin: 'Administration', apropos: 'À propos' };
+const SUBS = { compte: 'Mon compte', foyer: 'Foyer', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager Pofly', idees: 'Tes idées', aide: 'Un problème\u00a0?', admin: 'Administration', apropos: 'À propos', confidentialite: 'Confidentialité', conditions: 'Conditions d\'utilisation', mentions: 'Mentions légales', outils: 'Outils libres' };
+// Patch 15 : sous-pages ouvertes depuis une autre sous-page (« Textes » d'À propos) : le retour y ramène.
+const SUB_DE = { confidentialite: 'apropos', conditions: 'apropos', mentions: 'apropos', outils: 'apropos' };
 // Couleurs personnalisables : clé (variable CSS --c-<clé>), libellé, réservée au profil auto-entrepreneur.
 // Patch 3 : + Autres revenus (sans URSSAF), Fixes (pastilles du calendrier) et Épargne (affichée si l'épargne est suivie) ;
 // nouvelles clés facultatives de `couleurs`, ignorées par les versions d'avant (elles ne lisent que leurs clés).
@@ -277,7 +279,7 @@ function growBars(els, axis) {
 // ~70 % de l'entrée) avant d'être retiré. Les en-têtes sont souvent redessinés avec leur liste : la flèche est
 // tournée en Web Animations (la transition CSS ne joue pas sur un élément neuf).
 const FOLDING = new Set();
-const chevTurn = h => (h.classList.contains('uc-line') || h.classList.contains('pc-row') ? 'rotate(180deg)' : 'rotate(90deg)');
+const chevTurn = h => (h.classList.contains('uc-line') || h.classList.contains('pc-row') || h.classList.contains('lg-head') ? 'rotate(180deg)' : 'rotate(90deg)');
 function foldOut(head, els) {
   const out = [], chev = head && head.querySelector('.chev');
   if (chev) out.push(anim(chev, [{ transform: chevTurn(head) }, { transform: 'none' }], { duration: 180, easing: EASE_IN, fill: 'forwards' }));
@@ -3559,7 +3561,7 @@ function renderReglages() {
   const wide = setWide(), sub = S.sub || (wide ? 'compte' : null);
   $('#set-home').hidden = !!S.sub && !wide;
   Object.keys(SUBS).forEach(k => { $('#sub-' + k).hidden = sub !== k; });
-  $$('#set-home [data-act="sub"]').forEach(b => { if (wide && b.dataset.sub === sub) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $$('#set-home [data-act="sub"]').forEach(b => { if (wide && b.dataset.sub === (SUB_DE[sub] || sub)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const email = (S.user && S.user.email) || '';
   $('#acc-email').textContent = email; $('#pb-mail').textContent = email; // patch 15 : là tout de suite, avant src/commu.js
   $('#acc-version').textContent = APP_VERSION;
@@ -3576,6 +3578,7 @@ function renderReglages() {
   const badge = $('#sh-admin-badge'); badge.hidden = !afaire; badge.textContent = afaire;
   $('#suivi-toggle').checked = suiviOn();
   if (sub === 'idees' || sub === 'admin' || sub === 'aide') commuOpen(sub);
+  if (sub === 'apropos' || SUB_DE[sub]) texteRend(sub);
   $$('#profile-seg button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.pro === '1') === isPro())));
   const rates = $('#rates');
   if (isPro() && !rates.contains(document.activeElement)) {
@@ -4932,6 +4935,7 @@ document.addEventListener('click', e => {
   if (a === 'logout') { logout(); return; }
   if (a === 'inv-oui') { invOui(t); return; } // patch 13 : aussi pendant le premier démarrage guidé
   if (a === 'inv-non') { invNon(t); return; }
+  if (/^(texte|contact)-/.test(a)) { texteAct(a, t); return; } // patch 15 : aussi sur l'écran de connexion
   if (!S.ready) return;
   if (a === 'view') setView(t.dataset.view);
   else if (a === 'prev-month') setMonth(addM(S.month, -1), -1);
@@ -5082,7 +5086,7 @@ document.addEventListener('click', e => {
   else if (a === 'draft-del') draftDrop();
   else if (a === 'goto-month') { hideBubble(); S.month = t.dataset.month; S.year = pYM(S.month).y; setView('mois'); }
   else if (a === 'sub') setSub(t.dataset.sub, 1);
-  else if (a === 'sub-back') setSub(null, -1);
+  else if (a === 'sub-back') setSub(SUB_DE[S.sub] || null, -1);
   else if (a === 'sub-admin') { if (S.view !== 'reglages') setView('reglages'); setSub('admin', 1); }
   else if (a === 'theme') setAppearance('theme', t.dataset.t);
   else if (a === 'fond') { const f = t.dataset.t; if (FOND_KEYS.includes(f) && f !== APP.fond) { pressBounce($('.fond-p', t)); setAppearance('fond', f); } }
@@ -5216,7 +5220,7 @@ if (isNative) {
       else CapApp.exitApp();
       return;
     }
-    if (S.ready && S.view === 'reglages' && S.sub) { setSub(null, -1); return; }
+    if (S.ready && S.view === 'reglages' && S.sub) { setSub(SUB_DE[S.sub] || null, -1); return; }
     if (S.ready && S.view !== 'mois') { setView('mois'); return; }
     CapApp.exitApp();
   });
@@ -5826,6 +5830,38 @@ $('#suivi-toggle').addEventListener('change', e => {
   lsSet('pf-suivi', on ? '1' : '0'); lsDel('pf-suivi-' + u.uid);
   if (on) suiviPing(u); else write(deleteDoc(doc(db, 'stats', u.uid + '_' + plateforme())), 'Suivi coupé et effacé');
 });
+
+/* ----- textes légaux et contact (patch 15) : src/textes.js, chargé en arrivant dans À propos ou d'un toucher sur l'écran de connexion ----- */
+const TX = { load: null, m: null, pli: '' };
+function texteOpen(f) {
+  if (TX.m) { f(TX.m); return; }
+  if (!TX.load) TX.load = import('./textes.js').then(m => (TX.m = m));
+  TX.load.then(f, () => { TX.load = null; toast('Écran indisponible hors ligne.', true); });
+}
+function texteRend(k) {
+  texteOpen(m => {
+    if (k === 'apropos') return; // seulement chargé d'avance : la page suivante arrive déjà écrite
+    const el = $('#sub-' + k), sig = setWide() ? 'large' : 'seul'; if (el.dataset.sig === sig) return;
+    // PC et tablette : la liste reste à gauche et la barre du haut dit « Réglages » ; le titre et le retour sont ici.
+    el.dataset.sig = sig; TX.pli = '';
+    el.innerHTML = (sig === 'large' ? '<div class="lg-tete"><button type="button" class="pill back" data-act="sub-back" aria-label="Retour à À propos">' + ico('left') + '</button><h2>' + esc(SUBS[k]) + '</h2></div>' : '') + m.rendu(k, 's', '', ico);
+  });
+}
+function texteAct(a, t) {
+  const k = t.dataset.k;
+  if (a === 'texte-pli') {
+    const open = TX.pli !== k, prev = TX.pli && TX.pli[0] === k[0] ? TX.pli : '', boite = t.closest('.lg-fold');
+    foldToggle({ sel: foldSel(a, k), open, block: true, out: open && prev ? foldSel(a, prev) : null, items: h => $$('.lg-txt', h.parentElement),
+      apply: () => { // mêmes en-têtes gardés : seuls les textes entrent et sortent
+        TX.pli = open ? k : '';
+        const neuf = document.createElement('template'); neuf.innerHTML = TX.m.rendu(k.split('-')[1], k[0], TX.pli, ico);
+        $$('.lg-head', boite).forEach(h => { const n = neuf.content.querySelector('[data-k="' + h.dataset.k + '"]'); h.setAttribute('aria-expanded', n.getAttribute('aria-expanded')); if (h.nextElementSibling) h.nextElementSibling.remove(); if (n.nextElementSibling) h.after(n.nextElementSibling); });
+      } });
+  } else if (a === 'texte-voir') texteOpen(m => { TX.pli = ''; openPanel(m.TEXTES[k].t, m.rendu(k, 'p', '', ico)); });
+  else if (a === 'texte-licences') fetch('./licences.txt').then(r => (r.ok ? r.text() : Promise.reject(r.status))).then(x => openPanel('Licences', '<pre class="lg-lic">' + esc(x) + '</pre>'), () => toast('Écran indisponible hors ligne.', true));
+  else if (a === 'contact-aide') texteOpen(m => openPanel('Un problème pour te connecter\u00a0?', '<p>Écris-nous depuis l\'email de ton compte et dis-nous ce qui bloque.</p><p><b>' + m.CONTACT + '</b></p><div class="btn-row"><a class="btn primary" href="mailto:' + m.CONTACT + '?subject=' + encodeURIComponent('Pofly\u00a0: connexion') + '">Écrire un email</a><button type="button" class="btn ghost" data-act="contact-copie">Copier l\'adresse</button></div>'));
+  else if (a === 'contact-copie') navigator.clipboard.writeText(TX.m.CONTACT).then(() => toast('Adresse copiée'), () => toast('Copie impossible. Note l\'adresse.', true));
+}
 
 /* ----- supprimer son compte (patch 15) : src/compte.js, chargé à l'ouverture de la fenêtre ----- */
 const CP = { load: null, api: null };

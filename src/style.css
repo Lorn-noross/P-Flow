@@ -1389,3 +1389,16 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 body.invite .own-only{display:none!important}
 .inv-top{display:grid;justify-items:center;text-align:center;gap:12px;padding:6px 0 2px} .inv-top p{font-size:calc(17*var(--u))}
 .inv-top .av{--p:var(--accent);width:60px;height:60px} .inv-top .av svg.i{width:30px;height:30px}
+
+/* ---------- Patch 15 : textes légaux (À propos, écran de connexion) ---------- */
+.lg-fold{display:grid;margin:-8px 0} .lg-fold>div+div{border-top:1px solid var(--line)}
+.lg-fold .lg-head{min-height:52px} .lg-fold .lg-head .chev{margin-left:auto;transition:none} .lg-fold .lg-head[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.lg-txt{display:grid;gap:10px;color:var(--muted);font-size:calc(14*var(--u))} .lg-fold .lg-txt{padding:8px 0 16px}
+.lg-txt b{color:var(--ink);font-weight:600} .lg-txt a{color:var(--accent);font-weight:600}
+.lg-bref{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.lg-bref li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start} .lg-bref svg.i{width:18px;height:18px;margin-top:2px;color:var(--accent)}
+.lg-outils{display:grid;gap:12px} .lg-outils .meta-line{flex-wrap:nowrap;align-items:baseline} .lg-outils span{color:var(--ink)} .lg-outils small{display:block;color:var(--muted);font-size:calc(12.5*var(--u))} .lg-outils b{white-space:nowrap;font-weight:600}
+.lg-lic{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:calc(12*var(--u))/1.5 var(--f-body);color:var(--muted)}
+.lg-ok{text-align:center} .lg-ok .link{font-size:inherit}
+.lg-tete{display:flex;align-items:center;gap:12px} .lg-tete h2{margin:0} .lg-tete .back{flex:none;width:44px;padding:0;justify-content:center;color:var(--accent)}
+.panel-body .lg-bref{display:grid;gap:12px;margin:0;padding:0} .panel-body .lg-bref li{margin:0} .panel-body a.btn{text-decoration:none;color:var(--accent-ink)}

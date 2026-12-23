@@ -28,6 +28,7 @@ if (!process.argv.includes('--no-build')) {
 execFileSync(process.execPath, ['tests/icones.mjs'], { cwd: ROOT, stdio: 'inherit' });
 execFileSync(process.execPath, ['tests/foyer.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : calcul du foyer
 execFileSync(process.execPath, ['tests/commu.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : idées et suivi
+execFileSync(process.execPath, ['tests/textes.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 15 : textes légaux
 
 // ---------- petit serveur local ----------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
@@ -3232,6 +3233,31 @@ async function scenarioPatch15(cfg, fx, tag) {
   ({ ctx, page, errors } = await open(cfg, {}, Object.assign({ noUser: true, ls: { 'pf-accueil': '', 'pf-effets': 'reduits' } }, D))); await until(page, () => !document.getElementById('s-login').hidden, null, 'effets réduits : connexion directe'); await page.waitForTimeout(200); check(!(await page.$('.accueil')), 'effets réduits : pas d\'animation'); await ctx.close();
 }
 
+// Patch 15 : textes légaux (À propos, écran de connexion) et contact.
+async function scenarioTextes(cfg, fx, tag) {
+  const D = { date: fx.expect._date }, T = (p, sel) => p.locator(sel).first().innerText().then(clean);
+  let { ctx, page, errors } = await open(cfg, fx.docs, D); await waitApp(page); await reglages(page, 'apropos'); const large = await page.isVisible('#set-home'); // liste gardée à gauche
+  for (const [k, mot] of [['confidentialite', 'Enbref'], ['conditions', 'niunebanque'], ['mentions', 'OVHSAS'], ['outils', 'Firebase']]) {
+    await page.click('#sub-apropos [data-sub="' + k + '"]'); await until(page, s => document.querySelector(s).textContent.length > 80, '#sub-' + k, 'texte ' + k);
+    check((await T(page, '#sub-' + k)).toLowerCase().includes(mot.toLowerCase()) && await page.evaluate(() => document.querySelectorAll('.set-sub:not([hidden])').length === 1), 'textes : ' + k + ' affiché seul');
+    check(large ? await page.getAttribute('#set-home [data-sub="apropos"]', 'aria-current') === 'page' && await page.locator('#sub-' + k + ' .lg-tete h2').count() === 1 : /Confidentialit|Condition|Mention|Outil/.test(await page.innerText('#ctx h1')), 'textes : ' + k + ' a son titre');
+    if (k === 'confidentialite') {
+      const h = i => page.locator('[data-k="s-confidentialite-' + i + '"]'), garde = await h(0).elementHandle(); await h(0).click(); await until(page, () => document.querySelectorAll('#sub-confidentialite .lg-txt').length === 1, null, 'pli ouvert');
+      await page.waitForTimeout(350); await h(5).click(); await until(page, () => { const x = document.querySelectorAll('#sub-confidentialite .lg-txt'); return x.length === 1 && /CNIL/.test(x[0].textContent); }, null, 'un seul pli ouvert à la fois');
+      check(await garde.evaluate(e => e.isConnected && e.getAttribute('aria-expanded') === 'false'), 'plis : en-têtes gardés, jamais recréés'); await page.waitForTimeout(350); await h(5).click(); await until(page, () => !document.querySelector('#sub-confidentialite .lg-txt'), null, 'pli refermé');
+      check(await page.evaluate(() => [...document.querySelectorAll('#sub-confidentialite a[target]')].every(a => a.rel.includes('noopener') && a.href.startsWith('https://'))), 'liens dehors : sûrs');
+    }
+    if (k === 'outils') { await page.click('[data-act="texte-licences"]'); await until(page, () => /Apache License/.test((document.querySelector('#panel .lg-lic') || {}).textContent || ''), null, 'licences complètes'); await page.keyboard.press('Escape'); await until(page, () => document.getElementById('panel-bg').hidden, null, 'licences fermées'); }
+    await page.locator('[data-act="sub-back"]:visible').first().click(); await until(page, () => !document.getElementById('sub-apropos').hidden, null, 'retour à À propos');
+  }
+  noErr(errors, 'textes'); await ctx.close();
+  // Écran de connexion : lisibles avant d'avoir un compte, et une adresse pour qui ne peut plus entrer
+  ({ ctx, page, errors } = await open(cfg, {}, Object.assign({ noUser: true, ls: { 'pf-accueil': 'vu' } }, D))); await until(page, () => !document.getElementById('s-login').hidden && document.getElementById('s-boot').hidden, null, 'connexion');
+  for (const k of ['conditions', 'confidentialite']) { await page.click('#login-form [data-k="' + k + '"]'); await until(page, () => document.querySelector('#panel .lg-fold'), null, k + ' avant la connexion'); await page.click('#panel [data-k="p-' + k + '-0"]'); await until(page, () => document.querySelector('#panel .lg-txt'), null, k + ' : pli dans la fenêtre'); await page.waitForTimeout(350); await page.click('#panel-close'); await until(page, () => document.getElementById('panel-bg').hidden, null, 'fenêtre fermée'); }
+  await page.click('[data-act="contact-aide"]'); await until(page, () => /contact@pofly\.fr/.test(document.getElementById('panel-body').textContent), null, 'aide à la connexion'); check(/^mailto:contact@pofly\.fr\?subject=/.test(await page.getAttribute('#panel a.btn', 'href')), 'aide : écrit à la bonne adresse');
+  await page.screenshot({ path: join(OUT, tag + '-p15-aide.png') }); noErr(errors, 'textes, connexion'); await ctx.close();
+}
+
 // Check-up d'avant la 0.2.1 : chaque défaut trouvé a son contrôle.
 async function scenarioCheckup(cfg, fx) {
   const U = 'users/uid-test/', E = fx.expect, m = E._date.slice(0, 7), d = Object.assign({}, fx.docs), op = (id, amount, day) => ({ op: id, label: 'Livret test', amount, date: m + '-' + day, month: m, createdAt: 1 });
@@ -3359,7 +3385,7 @@ const ZONES = {
   mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Patch13|Checkup|Relecture', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup',
   saisie: 'Saisie|Patch3|Patch6|Patch12|Patch13', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture', urssaf: 'Patch4|Patch5|Patch8|Patch12',
   epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13|Partage', idees: 'Idees|Patch15', compte: 'Patch15|Patch8|Acces', aide: 'Patch15|Idees', tuto: 'Patch6|Patch13|Patch15|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
-  donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9|Patch15', maj: 'MisesAJour|MajAndroid|Nouveautes',
+  donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9|Patch15|Textes', textes: 'Textes', maj: 'MisesAJour|MajAndroid|Nouveautes',
   look: 'Couleurs|Apparence|Navigation|Patch5Ecrans|Patch7|Patch11|Goutte|Checkup',
 };
 const CIBLE = (process.argv.find(a => a.startsWith('--cible=')) || '').slice(8).split(',').filter(Boolean);
@@ -3416,7 +3442,7 @@ for (const file of fixtures) {
       await go('Patch13', () => scenarioPatch13(cfg, fx, tag));
       await go('Partage', () => scenarioPartage(cfg, fx, tag));
       await go('Idees', () => scenarioIdees(cfg, fx, tag));
-      await go('Patch15', () => scenarioPatch15(cfg, fx, tag));
+      await go('Patch15', () => scenarioPatch15(cfg, fx, tag)); await go('Textes', () => scenarioTextes(cfg, fx, tag));
       await go('Checkup', () => scenarioCheckup(cfg, fx));
       await go('Relecture', () => scenarioRelecture(cfg));
     }

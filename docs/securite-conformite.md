@@ -41,7 +41,9 @@ Points à surveiller :
 ## Registre des données (à tenir à jour : sert de base à la future politique de confidentialité)
 | Donnée | Où | Pourquoi | Durée |
 |---|---|---|---|
-| Email, identifiant, nom affiché du compte | Firebase Auth (Google) | Connexion | Tant que le compte existe |
+| Email, identifiant, nom affiché et adresse de la photo de profil (avec Google) | Firebase Auth (Google, États-Unis) | Connexion | Tant que le compte existe ; copies de secours 180 jours au plus |
+| Adresse IP (notée par les hébergeurs, jamais lue par l'appli) | Google, GitHub, OVH | Sécurité | Google : quelques semaines ; GitHub et OVH : selon leurs règles |
+| Emails envoyés à contact@pofly.fr (patch 15) | Boîte OVH du propriétaire | Répondre, aider quelqu'un qui ne peut plus se connecter | Un an au plus : **à effacer à la main par le propriétaire** |
 | Opérations, fixes, épargne, soldes, URSSAF, catégories, réglages (montants, libellés, dates) | Firestore, `users/{uid}/…` (Google) | Fonction principale | Tant que la personne ne les efface pas |
 | Dettes et remboursements en plus (nom, montants, dates ; patch 10) | Firestore, `users/{uid}/dettes`, `users/{uid}/dettes-versements` (Google) | Suivre ce qu'il reste à payer | Tant que la personne ne les efface pas |
 | Budgets par catégorie, buts d'épargne et notes du mois (texte libre, 500 caractères ; patch 12) | Firestore, `users/{uid}/budgets`, `users/{uid}/buts`, `users/{uid}/notes` (Google) | Prévoir ses dépenses et son épargne, garder une note | Tant que la personne ne les efface pas |
@@ -61,7 +63,7 @@ Points à surveiller :
 
 **Demandes d'accès inconnues** (20/12/2026) : une adresse « prénomnom.5 chiffres@gmail.com » avec un message sans sens, le jour où une APK est analysée, vient sans doute d'un robot de test de Google (même forme que ceux du rapport de pré-lancement). La refuser. Sans accord, une personne connectée ne peut écrire que sa propre demande (`firestore.rules`).
 
-À vérifier dans la console Firebase : région d'hébergement de Firestore (à indiquer dans la politique de confidentialité).
+**Textes légaux (patch 15)** : `src/textes.js`, une seule source pour l'appli et le site ; `node scripts/textes.mjs` réécrit les pages du site et `public/licences.txt`, `tests/textes.mjs` vérifie tout. Une ligne de ce tableau qui change = le texte change aussi, avec sa date (`MAJ`). Sources vérifiées le 23/12/2026 : contenu obligatoire (cnil.fr/fr/node/489), Firebase (firebase.google.com/support/privacy), GitHub (docs.github.com, déclaration de confidentialité), société Google pour la France (cloud.google.com/terms/google-entity), mentions légales (LCEN, article 1-1 : un éditeur non professionnel peut ne donner que son hébergeur). **Avant la sortie publique** : `EDITEUR` et `REGION` (région de Firestore, dans la console), `node tests/textes.mjs --complet` ; dès qu'une offre est payante : adresse, téléphone et SIRET de l'éditeur, médiateur de la consommation, conditions de vente, à faire relire par un juriste.
 
 ## À faire
 **Dans le code** (patch 9, point 0 de la feuille de route ; rien ne change à l'écran ni dans les données) :
@@ -77,8 +79,8 @@ Points à surveiller :
 8. Vérifier la longueur du mot de passe de la clé de signature.
 
 **Avant un lancement public** (obligatoire, en plus de `docs/en-reflexion.md`) :
-9. Politique de confidentialité et mentions légales à partir du registre ci-dessus ; formulaire « Sécurité des données » sur le Play Store.
-10. ✅ (patch 15, `src/compte.js`) « Supprimer mon compte » dans l'appli : données, `partages`, `suggestions`, votes, `stats`, `problemes`, accès, compte Firebase, copie hors ligne et réglages de l'appareil. Page web `public/supprimer-compte.html` (exigée par Google Play ; reste à y mettre l'email de contact). Copies de secours de Google : 180 jours au plus (firebase.google.com/support/privacy et docs.cloud.google.com/docs/security/deletion, vérifiés le 23/12/2026).
+9. ✅ (patch 15, `src/textes.js`) Politique de confidentialité, conditions et mentions légales ; reste le nom de l'éditeur et la région (voir plus haut) ; formulaire « Sécurité des données » sur le Play Store.
+10. ✅ (patch 15, `src/compte.js`) « Supprimer mon compte » dans l'appli : données, `partages`, `suggestions`, votes, `stats`, `problemes`, accès, compte Firebase, copie hors ligne et réglages de l'appareil. Page web `public/supprimer-compte.html` (exigée par Google Play). Copies de secours de Google : 180 jours au plus (firebase.google.com/support/privacy et docs.cloud.google.com/docs/security/deletion, vérifiés le 23/12/2026).
 11. ✅ (patch 10) Version Play Store sans mise à jour intégrée ni `REQUEST_INSTALL_PACKAGES`. Y retirer aussi le lien vers la page de téléchargement.
 12. App Check imposé, inscriptions ouvertes protégées (abus, quotas).
 13. ✅ (patch 9, Android) Verrou de l'appli (code ou empreinte), écran masqué dans les applis récentes.

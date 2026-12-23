@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mentions légales de Pofly</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Page écrite par scripts/textes.mjs à partir de src/textes.js : ne pas la modifier ici. -->
+<meta name="theme-color" content="#E2E9F8" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#111A2B" media="(prefers-color-scheme:dark)">
+<link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+@font-face{font-family:Figtree;src:url(figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light;
+  --bg:#EEF2F8;--bg-top:#E2E9F8;--glow:rgba(56,104,236,.20);--glow-2:rgba(108,92,231,.10);
+  --surface:#FFF;--surface-2:#EEF1F6;--ink:#0F1722;--muted:#556272;--line:#E1E6EE;--trait:rgba(15,23,34,.10);
+  --accent:#2A5BD7;--accent-soft:#E2E9FB;--accent-ink:#FFF;--glass:rgba(255,255,255,.74);--glass-line:rgba(15,23,34,.08);
+  --brut:#1F4FC0;--net:#2E7BE0;--urssaf:#D9622B;--fixes:#6A7D90;--dep:#C23B35;--reste:#13865A;--ep:#7A5AF8;
+  --glass-op:rgba(255,255,255,.88);--shadow:0 10px 30px rgba(20,35,70,.14);--shadow-pill:0 4px 16px rgba(20,35,70,.10);--cadre:#0F1722;
+  --sheen:linear-gradient(180deg,rgba(255,255,255,.40) 0%,rgba(255,255,255,0) 58%);
+  --rim:inset 0 .6px 0 rgba(255,255,255,.85),inset 0 -.6px 0 rgba(15,23,34,.035);--ease:cubic-bezier(.2,.8,.2,1)}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;
+  --bg:#0A0E14;--bg-top:#111A2B;--glow:rgba(84,124,255,.24);--glow-2:rgba(122,90,248,.12);
+  --surface:#131922;--surface-2:#1B232E;--ink:#E8EDF3;--muted:#9AA8B6;--line:#222B36;--trait:rgba(255,255,255,.10);
+  --accent:#7DA3FF;--accent-soft:#1A2744;--accent-ink:#0A0E14;--glass:rgba(22,29,39,.72);--glass-line:rgba(255,255,255,.07);
+  --brut:#4C86F5;--net:#9DBEFF;--urssaf:#F28A52;--fixes:#8B9BAD;--dep:#E5534B;--reste:#4DC48B;--ep:#A58BFF;
+  --glass-op:rgba(28,36,48,.92);--shadow:0 10px 30px rgba(0,0,0,.45);--shadow-pill:0 6px 20px rgba(0,0,0,.40);--cadre:#242E3A;
+  --sheen:linear-gradient(180deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 55%);
+  --rim:inset .5px .6px 0 rgba(255,255,255,.11),inset -.5px -.6px 0 rgba(255,255,255,.03)}}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}img{display:block;height:auto;max-width:100%}
+h1{font-size:clamp(36px,4.5vw,54px);line-height:1.08;font-weight:750;letter-spacing:-.03em;text-wrap:balance}
+h2{font-size:clamp(27px,2.9vw,36px);line-height:1.18;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+h3{font-size:17px;line-height:1.35;font-weight:650}
+a{color:var(--accent);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:10px}
+.l{max-width:1120px;margin-inline:auto;padding-inline:clamp(18px,4vw,36px)}
+.saut{position:absolute;left:-999px}.saut:focus{left:12px;top:12px;z-index:9;background:var(--surface);padding:12px 18px;border-radius:14px}
+.glow{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,var(--bg-top) 0,var(--bg) 420px)}
+.glow i{position:absolute}
+.glow i:first-child{width:140%;height:76%;left:-52%;top:-32%;background:radial-gradient(closest-side,var(--glow) 0%,transparent 70%)}
+.glow i:last-child{width:120%;height:68%;left:32%;top:-20%;background:radial-gradient(closest-side,var(--glow-2) 0%,transparent 70%)}
+
+.pill{display:flex;align-items:center;height:52px;border-radius:999px;background:var(--sheen),var(--glass);border:1px solid var(--glass-line);box-shadow:var(--shadow-pill),var(--rim);-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:999px;font-weight:650;text-decoration:none;white-space:nowrap;transition:transform .15s var(--ease)}
+.btn:active{transform:scale(.96)}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.verre{color:var(--ink);background:var(--sheen),var(--glass);border:1px solid var(--glass-line);box-shadow:var(--shadow-pill),var(--rim)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:22px}
+
+.tete{position:sticky;top:12px;z-index:5;display:flex;justify-content:space-between;gap:12px;margin-top:12px}
+/* Fondu du haut, comme dans l’appli : ce qui défile s’efface derrière les pilules. */
+.tete::before{content:"";position:fixed;z-index:-1;inset:0 0 auto;height:84px;pointer-events:none;background:linear-gradient(180deg,var(--bg-top) 0,transparent 100%)}
+.marque{gap:10px;padding:0 20px 0 16px;font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.marque svg{height:23px;width:25px;fill:currentColor}
+.tete nav{padding:4px 4px 4px 12px;gap:2px}
+.tete nav a:not(.btn){padding:9px 12px;color:var(--ink);text-decoration:none;font-size:16px;font-weight:550;border-radius:999px}
+@media (hover:hover){.tete nav a:not(.btn):hover{background:var(--accent-soft)}}
+.tete .btn{min-height:42px;padding-inline:18px;font-size:16px;margin-left:6px}
+@media (max-width:819px){.tete nav a:not(.btn){display:none}.tete nav{padding-left:4px}.tete .btn{margin:0}}
+
+.debut{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:48px clamp(40px,8vw,110px);align-items:center;padding-block:clamp(36px,5vw,60px) clamp(64px,8vw,104px)}
+.debut h1+p{margin:22px 0 28px;font-size:19px;color:var(--muted);max-width:33em}
+.act{display:flex;flex-wrap:wrap;gap:12px}.act+p{margin-top:18px;font-size:15.5px;color:var(--muted)}
+.tel{width:min(316px,80vw);padding:8px;border-radius:46px;background:var(--cadre);box-shadow:var(--shadow)}.tel img{border-radius:38px;width:100%}
+@media (max-width:819px){.debut{grid-template-columns:minmax(0,1fr)}.debut .tel{justify-self:center}}
+
+.sec{padding-block:clamp(56px,7vw,92px);border-top:1px solid var(--trait)}
+.sec h2+p{margin-top:12px;color:var(--muted);max-width:38em}
+
+.jours>li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:22px clamp(40px,7vw,96px);margin-top:clamp(52px,6vw,76px);align-items:start}
+.jours .dit{position:sticky;top:104px}
+.jours h3{font-size:clamp(24px,2.3vw,28px);font-weight:700;letter-spacing:-.018em}
+.jours .dit p{margin-top:10px;font-size:clamp(17px,1.5vw,19px);max-width:27em}
+.jours img{width:100%;border-radius:22px}.jours img.f{border-radius:30px 30px 22px 22px}
+@media (max-width:819px){.jours>li{grid-template-columns:minmax(0,1fr)}.jours .dit{position:static}.jours li>picture,.jours li>.vue,.jours li>.card{max-width:400px}}
+
+/* Le calcul en barres de l’écran Mois (.cascade de l’appli). */
+.calc{padding:8px 18px}
+.calc>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px 12px;padding:12px 0}
+.calc>div+div{border-top:1px solid var(--line)}
+.calc dt{display:flex;align-items:center;gap:9px;font-size:16px;color:var(--muted)}
+.calc dt i{width:10px;flex:none;text-align:center;font-style:normal}.calc dt b{width:10px;height:10px;border-radius:3px;flex:none;background:var(--c)}
+.calc dd{font-size:16.5px;white-space:nowrap}.calc .tot dt,.calc .tot dd{color:var(--ink);font-weight:650}
+.calc .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.calc .bar i{display:block;height:100%;border-radius:3px;background:var(--c);width:var(--l);margin-left:var(--d,0)}
+.calc .saisie{display:flex;align-items:center;gap:8px;font-size:16.5px}
+.calc input{width:124px;height:46px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:650 18px Figtree,system-ui,sans-serif;text-align:right;padding:0 12px}
+.calc input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.calc label{color:var(--ink);font-weight:550}
+.note{margin-top:14px;font-size:15px;color:var(--muted)}
+
+.deux{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,430px);gap:32px clamp(40px,8vw,110px);align-items:center}
+.deux p+p{margin-top:14px}.deux h2+p{color:var(--ink)}
+@media (max-width:899px){.deux{grid-template-columns:minmax(0,1fr)}.deux>div:last-child{max-width:430px}}
+
+.fonc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:30px;padding:10px 26px;column-gap:52px}
+.fonc li{display:flex;gap:14px;padding:17px 0;border-top:1px solid var(--line)}.fonc li:nth-child(-n+2){border-top:0}
+.fonc p{color:var(--muted);font-size:16px}
+.ico{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--surface-2);color:var(--c,var(--accent))}
+.ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ico.ep{--c:var(--ep)}.ico.fx{--c:var(--fixes)}.ico.dp{--c:var(--dep)}.ico.rs{--c:var(--reste)}
+@media (max-width:719px){.fonc{grid-template-columns:minmax(0,1fr);padding:6px 18px}.fonc li:nth-child(2){border-top:1px solid var(--line)}}
+
+.pc{margin-top:32px;border:1px solid var(--glass-line);border-radius:22px;overflow:hidden;box-shadow:var(--shadow)}.pc img{width:100%}
+.inst{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 44px;margin-top:36px}.inst p{margin-top:4px;font-size:16.5px}
+@media (max-width:719px){.inst{grid-template-columns:minmax(0,1fr)}.pc img{width:183%;max-width:none}}
+
+.faq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 64px;margin-top:30px}.faq p{margin-top:5px}
+@media (max-width:719px){.faq{grid-template-columns:minmax(0,1fr)}}
+
+.pied{border-top:1px solid var(--trait);padding-block:34px 44px;font-size:16px}
+.pied .l{display:flex;flex-wrap:wrap;gap:22px 56px}.pied .l>:first-child{margin-right:auto}
+.pied b{font-weight:700;font-size:18px}.pied p,.pied span{color:var(--muted)}.pied li+li{margin-top:7px}.pied a{color:var(--ink)}
+/* Animations : mêmes pilules, onde, ressorts et durées que l’accueil de l’appli (src/accueil.js, growBars, rollNumber).
+   Une scène ne sert qu’à montrer un calcul ou un geste ; jouée une fois, quand on la voit. Sans script, ou avec « réduire les
+   animations », tout est déjà à sa place : l’état écrit ici est l’état final. Les captures n’ont pas ces montants ni ces barres
+   (docs/maquettes/site/captures.mjs, `sans`) : ils sont posés dessus, en cqw = 1 % de la largeur de l’image. */
+main{overflow-x:clip}
+.vue{position:relative;container-type:inline-size}.vue>b,.vue>span{position:absolute;white-space:nowrap}
+.tel{position:relative}
+.vue .ecran{inset:0;overflow:hidden;border-radius:38px;pointer-events:none}
+.onde{position:absolute;left:50%;top:22.3%;width:640px;height:640px;margin:-320px 0 0 -320px;border-radius:50%;opacity:0;background:radial-gradient(circle closest-side,transparent 82%,color-mix(in srgb,var(--accent) 14%,transparent) 90%,rgba(255,255,255,.72) 94.5%,color-mix(in srgb,var(--accent) 60%,transparent) 96.8%,color-mix(in srgb,var(--accent) 16%,transparent) 98.5%,transparent 100%)}
+.vue .gros{left:0;right:0;top:19.23%;text-align:center;font-size:13cqw;line-height:13.256cqw;font-weight:750;letter-spacing:-.04em;color:var(--reste)}
+.op{position:absolute;left:50%;top:calc(8px + (100% - 16px)*.223);display:flex;align-items:center;gap:9px;height:46px;margin-top:-23px;padding:0 17px;border-radius:999px;white-space:nowrap;font-size:16px;font-weight:600;background:var(--sheen),var(--glass-op);border:1px solid var(--glass-line);box-shadow:var(--shadow-pill),var(--rim);opacity:0;pointer-events:none}
+.op b{font-weight:700;color:var(--dep)}
+.vue .s-mt{left:5.38%;top:33.29%;font-size:10.26cqw;line-height:15.9cqw;font-weight:700;letter-spacing:-.02em}
+.vue .s-lb,.vue .s-ct{left:9.23%;font-size:4.1cqw}.vue .s-lb{top:53.88%;line-height:12.3cqw}.vue .s-ct{top:90.51%;line-height:5.95cqw}
+.vue .curs::after{content:"";display:inline-block;width:2px;height:1.05em;margin-left:2px;vertical-align:-.16em;border-radius:1px;background:var(--accent)}
+.vue .part{left:18.715%;width:75.98%;height:2.234cqw;display:flex;gap:.56cqw}.vue .part i{border-radius:1.12cqw;background:var(--c);transform-origin:left center;flex:var(--l) 0 0}
+.part.un{top:21.6%}.part.deux2{top:83.92%}.part .co{--c:var(--dep);opacity:.5}
+.calc .bar i{transform-origin:left center}
+.lu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.legal{max-width:760px;padding-block:clamp(36px,5vw,60px) clamp(56px,7vw,92px)}.legal h1{font-size:clamp(32px,4vw,44px)}.legal .maj{margin-top:10px;color:var(--muted);font-size:16px}
+.legal h2{margin:38px 0 10px;font-size:22px}.legal p+p{margin-top:10px}.legal .bref{margin-top:28px;padding:20px 22px 20px 40px;list-style:disc;display:grid;gap:8px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="saut" href="#contenu">Aller au contenu</a>
+<div class="glow" aria-hidden="true"><i></i><i></i></div>
+<header class="l tete">
+  <a class="pill marque" href="index.html"><svg viewBox="0 0 100.28 94.47" aria-hidden="true"><path d="M58.65,18.47c-1.26-3.54-3.2-6.64-5.91-9.35-2.67-2.76-6.16-4.94-10.37-6.59-4.22-1.65-9.26-2.52-15.12-2.52H0v94.42h19.39v-38.39h7.85c5.77,0,10.76-.78,14.93-2.28,4.22-1.55,7.66-3.59,10.37-6.11,2.76-2.52,4.75-5.38,6.06-8.63,1.26-3.25,1.89-6.49,1.89-9.79,0-3.68-.58-7.22-1.84-10.76ZM36.35,34.99c-2.13,1.7-5.43,2.52-9.98,2.52h-6.98v-19h6.98c4.56,0,7.85,1.07,9.98,3.1,2.08,2.08,3.15,4.46,3.15,7.08s-1.07,4.6-3.15,6.3Z"/><path d="M100.28,4.7v89.76h-16.48v-48.18c-3.44,4.36-7.61,8.63-12.6,12.6v35.58h-14.54v-25.25c-15.41,12.07-17.69,21.96-17.98,25.25h-16.48c.19-7.76,5.31-25.38,34.98-44.33,26.71-17.06,26.58-42.14,26.63-45.05v-.29l16.48-.1Z"/></svg>Pofly</a>
+  <nav class="pill" aria-label="Menu"><a href="index.html#exemple">Exemple</a><a href="index.html#urssaf">Auto-entrepreneurs</a><a href="index.html#installer">Installer</a><a href="index.html#questions">Questions</a><a class="btn primary" href="https://lorn-noross.github.io/P-Flow/">Se connecter</a></nav>
+</header>
+<main id="contenu" class="l legal">
+<h1>Mentions légales</h1>
+<p class="maj">Mis à jour le 23 décembre 2026</p>
+<h2>Éditeur</h2>
+<p>Pofly est une appli en bêta, proposée par un particulier. Son nom sera indiqué ici à la sortie publique.</p>
+<p>Contact : <a href="mailto:contact@pofly.fr">contact@pofly.fr</a></p>
+<h2>Hébergement</h2>
+<p><b>Site pofly.fr</b> : OVH SAS, 2 rue Kellermann, 59100 Roubaix, France. Téléphone : 1007.</p>
+<p><b>Version web et téléchargements</b> : GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis. Téléphone : +1 877 448 4820.</p>
+<p><b>Comptes et données</b> (Firebase) : Google Cloud France, 8 rue de Londres, 75009 Paris, France.</p>
+<h2>Indépendance</h2>
+<p>Pofly n'est lié ni à l'URSSAF, ni aux impôts, ni à une banque. Les noms et marques cités sont à leurs propriétaires.</p>
+</main>
+<footer class="pied"><div class="l">
+  <div><b>Pofly</b><p>Appli de budget, en bêta.</p></div>
+  <ul><li><a href="https://lorn-noross.github.io/P-Flow/">Se connecter</a></li><li><a href="https://lorn-noross.github.io/P-Flow/telecharger.html">Télécharger pour Android</a></li><li><a href="index.html#questions">Questions</a></li></ul>
+<ul><li><a href="confidentialite.html">Confidentialité</a></li><li><a href="conditions.html">Conditions d’utilisation</a></li><li><a href="mentions-legales.html">Mentions légales</a></li><li><a href="mailto:contact@pofly.fr">contact@pofly.fr</a></li></ul>
+</div></footer>
+</body>
+</html>

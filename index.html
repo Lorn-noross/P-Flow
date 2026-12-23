@@ -117,6 +117,9 @@
       <button type="button" class="link" id="l-switch">Créer un compte</button>
       <button type="button" class="link" id="l-forgot">Mot de passe oublié ?</button>
     </div>
+    <!-- Patch 15 : textes légaux et contact -->
+    <p class="hint lg-ok">En continuant, tu acceptes les <button type="button" class="link" data-act="texte-voir" data-k="conditions">conditions</button> et tu as lu la <button type="button" class="link" data-act="texte-voir" data-k="confidentialite">confidentialité</button>.</p>
+    <div class="lg-ok"><button type="button" class="link" data-act="contact-aide">Un problème pour te connecter&nbsp;?</button></div>
     <p class="hint" id="login-version" style="text-align:center"></p>
   </form>
 </div>
@@ -660,6 +663,16 @@
           <div class="meta-line"><span>Version</span><b id="acc-version"></b></div>
           <div><button class="link" data-act="news">À propos de cette mise à jour</button></div>
         </article>
+        <!-- Patch 15 : textes légaux (src/textes.js) -->
+        <article class="card stack">
+          <h3>Textes</h3>
+          <div class="fy-list">
+            <button type="button" class="row" data-act="sub" data-sub="confidentialite"><span class="row-main"><span class="row-label">Confidentialité</span><span class="row-meta">Tes données, en clair</span></span><svg class="i chev"><use href="#i-right"/></svg></button>
+            <button type="button" class="row" data-act="sub" data-sub="conditions"><span class="row-main"><span class="row-label">Conditions d'utilisation</span></span><svg class="i chev"><use href="#i-right"/></svg></button>
+            <button type="button" class="row" data-act="sub" data-sub="mentions"><span class="row-main"><span class="row-label">Mentions légales</span></span><svg class="i chev"><use href="#i-right"/></svg></button>
+            <button type="button" class="row" data-act="sub" data-sub="outils"><span class="row-main"><span class="row-label">Outils libres</span><span class="row-meta">Licences</span></span><svg class="i chev"><use href="#i-right"/></svg></button>
+          </div>
+        </article>
         <!-- Patch 13 : suivi de l'appli (information et opposition) -->
         <article class="card stack">
           <h3>Suivi de l'appli</h3>
@@ -673,6 +686,10 @@
           <button type="button" class="input pick upd-pick" id="upd-auto" data-act="upd-auto-open" aria-haspopup="listbox" aria-expanded="false"><span class="upd-v"><span class="upd-l">Vérification automatique</span><b id="upd-auto-txt"></b></span><svg class="i"><use href="#i-down"/></svg></button>
         </article>
       </div>
+      <div class="set-sub" id="sub-confidentialite" hidden></div>
+      <div class="set-sub" id="sub-conditions" hidden></div>
+      <div class="set-sub" id="sub-mentions" hidden></div>
+      <div class="set-sub" id="sub-outils" hidden></div>
     </section>
   </main>
 
