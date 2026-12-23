@@ -1365,3 +1365,7 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .fy-vide b{font-family:var(--f-display);font-size:calc(19*var(--u));font-weight:700;letter-spacing:-.01em}
 .fy-vide .btn{margin-top:4px}
 .news-go{margin-top:8px}
+/* Foyer partagé : réglages du propriétaire seulement, cachés dans le foyer de quelqu'un d'autre. */
+body.invite .own-only{display:none!important}
+.inv-top{display:grid;justify-items:center;text-align:center;gap:12px;padding:6px 0 2px} .inv-top p{font-size:calc(17*var(--u))}
+.inv-top .av{--p:var(--accent);width:60px;height:60px} .inv-top .av svg.i{width:30px;height:30px}

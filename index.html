@@ -380,7 +380,7 @@
         <article class="card stack">
           <h3>Configuration</h3>
           <p class="hint">Revoir les étapes du premier démarrage : profil, revenus et charges fixes, compte en banque, épargne, sauvegarde. Rien de ce que tu as déjà noté n'est supprimé.</p>
-          <div class="btn-row"><button class="btn ghost" data-act="redo-setup">Refaire la configuration</button><button class="btn ghost" data-act="tuto-start">Revoir le didacticiel</button></div>
+          <div class="btn-row"><button class="btn ghost own-only" data-act="redo-setup">Refaire la configuration</button><button class="btn ghost" data-act="tuto-start">Revoir le didacticiel</button></div>
         </article>
         <!-- Patch 4 : « Se déconnecter » tout en bas. -->
         <div class="set-foot"><button class="btn ghost block" data-act="logout"><svg class="i"><use href="#i-logout"/></svg>Se déconnecter</button></div>
@@ -388,6 +388,13 @@
 
       <!-- Patch 13 : foyer à plusieurs (rempli par renderFoyer) -->
       <div class="set-sub" id="sub-foyer" hidden>
+        <!-- Foyer partagé : côté invité (rempli par renderPartages) -->
+        <article class="card stack" id="fy-compte" hidden>
+          <h3>Foyer partagé</h3>
+          <div id="fy-invits"></div>
+          <div class="seg qui" id="fy-compte-seg" role="group" aria-label="Compte ouvert" hidden></div>
+          <div id="fy-quitter" hidden><button type="button" class="btn ghost danger block" data-act="fy-quitter">Quitter ce foyer</button></div>
+        </article>
         <article class="card fy-vide" id="fy-vide" hidden>
           <span class="av" aria-hidden="true"><svg class="i"><use href="#i-foyer"/></svg></span>
           <b>Vous êtes plusieurs ?</b>
@@ -408,6 +415,12 @@
           </div>
           <p class="hint" id="partage-hint"></p>
           <div class="fy-part" id="fy-part" hidden></div>
+        </article>
+        <article class="card stack" id="fy-tel" hidden>
+          <h3>Chacun sur son téléphone</h3>
+          <p class="hint">Invite les autres : même compte, chacun avec sa connexion.</p>
+          <div id="fy-tel-list"></div>
+          <button type="button" class="btn ghost block" data-act="iv-open" id="fy-tel-add"><svg class="i"><use href="#i-plus"/></svg>Inviter</button>
         </article>
       </div>
 
@@ -488,9 +501,9 @@
         <article class="card stack">
           <h3>Sauvegarde</h3>
           <p class="hint">Tes données sont enregistrées dans ton compte et synchronisées entre tes appareils. Tu peux en plus garder des copies.</p>
-          <p class="h3">Google Drive</p>
-          <div class="stack" id="drive-box"></div>
-          <div class="stack" id="drive-list" hidden></div>
+          <p class="h3 own-only">Google Drive</p>
+          <div class="stack own-only" id="drive-box"></div>
+          <div class="stack own-only" id="drive-list" hidden></div>
           <p class="h3">Fichier</p>
           <div class="btn-row">
             <button class="btn ghost" data-act="backup-export">Enregistrer une copie</button>
@@ -526,9 +539,9 @@
           <button type="button" class="input pick" id="er-pick" data-act="er-pick" aria-haspopup="dialog" aria-expanded="false"><span id="er-txt"></span><svg class="i"><use href="#i-mois"/></svg></button>
           <div><button type="button" class="btn ghost danger" data-act="er-open">Effacer</button></div>
           <p class="hint">Les fixes restent. Une copie de ton compte est faite avant.</p>
-          <p class="h3">Tout remettre à zéro</p>
-          <p class="hint">Tout est effacé, réglages compris. Tu restes connecté.</p>
-          <div><button type="button" class="btn ghost danger" data-act="er-reset">Tout effacer</button></div>
+          <p class="h3 own-only">Tout remettre à zéro</p>
+          <p class="hint own-only">Tout est effacé, réglages compris. Tu restes connecté.</p>
+          <div class="own-only"><button type="button" class="btn ghost danger" data-act="er-reset">Tout effacer</button></div>
         </article>
       </div>
 

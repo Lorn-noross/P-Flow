@@ -8,6 +8,7 @@ let writes = 0;
 let ids = 0;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const refus = [], interdit = path => refus.some(p => path.startsWith(p)), REFUS = () => Object.assign(new Error('refusé'), { code: 'permission-denied' });
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 const seed = (typeof window !== 'undefined' && window.__PFLOW_SEED__) || {};
@@ -18,6 +19,9 @@ if (typeof window !== 'undefined') {
     writes: () => writes,
     // Simule une écriture faite par un autre appareil (ex. l'administrateur qui accepte une demande).
     set: (path, data) => { store.set(path, clone(data)); notify(); },
+    del: path => { store.delete(path); notify(); },
+    // Patch 13 : le serveur refuse désormais tout ce qui commence par ce chemin (accès retiré à distance).
+    refuse: prefix => { refus.push(prefix); setTimeout(() => { for (const l of Array.from(listeners)) if (listeners.has(l) && interdit(l.ref.path)) { listeners.delete(l); if (l.err) l.err(REFUS()); } }, 0); },
   };
 }
 
@@ -63,7 +67,8 @@ function snapFor(ref) {
   return { docs, size: docs.length, metadata };
 }
 export async function getDoc(ref) { return snapFor(ref); }
-export async function getDocs(ref) { return snapFor(ref); }
+export async function getDocs(ref) { if (interdit(ref.path)) throw REFUS(); return snapFor(ref); }
+export async function getCountFromServer(ref) { if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); const n = snapFor(ref).size; return { data: () => ({ count: n }) }; }
 export async function getDocFromServer(ref) { if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return snapFor(ref); }
 export async function getDocsFromServer(ref) { if (window.__PFLOW_OFFLINE__) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return snapFor(ref); }
 // Comme le vrai Firestore, une collection écoutée dit ce qui a changé depuis l'instantané d'avant (`docChanges()` :
@@ -78,10 +83,11 @@ function snapForListener(l) {
   snap.docChanges = () => ch;
   return snap;
 }
-export function onSnapshot(ref, opts, next) {
-  if (typeof opts === 'function') next = opts;
-  const l = { ref, next, prev: null };
+export function onSnapshot(ref, opts, next, err) {
+  if (typeof opts === 'function') { err = next; next = opts; }
+  const l = { ref, next, err, prev: null };
   listeners.add(l);
+  if (interdit(ref.path)) { setTimeout(() => { if (listeners.delete(l) && err) err(REFUS()); }, 0); return () => { listeners.delete(l); }; }
   setTimeout(() => { if (listeners.has(l)) next(snapForListener(l)); }, 0);
   return () => { listeners.delete(l); };
 }
@@ -102,6 +108,7 @@ function deepMerge(a, b) {
   return o;
 }
 export async function setDoc(ref, data, opt) {
+  if (interdit(ref.path)) throw REFUS();
   const v = resolve(data, ref.path);
   store.set(ref.path, opt && opt.merge ? deepMerge(store.get(ref.path) || {}, v) : v);
   writes++;
