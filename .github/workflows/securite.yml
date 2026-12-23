@@ -1,0 +1,41 @@
+name: Contrôles des branches
+
+# Patch 13 : tests d'intrusion et calculs à chaque envoi sur une branche de travail (patch-N).
+# Aucun secret, lecture seule : rien n'est compilé ni publié ici (voir build.yml pour l'APK et les versions).
+on:
+  push:
+    branches: ['patch-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: controles-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  securite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: "Calculs : dettes et foyer (montants fictifs)"
+        run: node tests/dettes.mjs && node tests/foyer.mjs
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Installer l'émulateur Firebase
+        working-directory: tests/securite/emulateur
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: "Sécurité : tentatives d'intrusion sur les règles Firestore (émulateur, aucune donnée réelle)"
+        run: tests/securite/emulateur/node_modules/.bin/firebase emulators:exec --only firestore --project demo-pflow "node tests/securite/regles.mjs"

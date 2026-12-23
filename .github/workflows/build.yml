@@ -41,6 +41,9 @@ jobs:
       - name: "Dettes : échéancier (calcul seul, montants fictifs)"
         run: node tests/dettes.mjs
 
+      - name: "Foyer : part de chacun (calcul seul, montants fictifs)"
+        run: node tests/foyer.mjs
+
       - name: "Sécurité : failles connues des bibliothèques"
         run: node tests/securite/audit.mjs
 
