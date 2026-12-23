@@ -59,6 +59,7 @@
   <symbol id="i-cloud-ok" viewBox="0 0 24 24"><path d="M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.1a4.75 4.75 0 0 0 .4 9.4z"/><path d="M9.6 14l1.9 1.9 3.4-3.4"/></symbol>
   <symbol id="i-cloud-up" viewBox="0 0 24 24"><path d="M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.1a4.75 4.75 0 0 0 .4 9.4z"/><path d="M12 16.3v-4.6M9.9 13.6l2.1-2.1 2.1 2.1"/></symbol>
   <symbol id="i-cloud-off" viewBox="0 0 24 24"><path d="M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.1a4.75 4.75 0 0 0 .4 9.4z"/><path d="M4 4l16 16"/></symbol>
+  <symbol id="i-foyer" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.3 2.9-5 6-5s5.4 1.7 6 5"/><path d="M15.6 5.6a3.2 3.2 0 0 1 0 5.8M17.4 14.9c1.9.7 3.2 2.2 3.6 4.6"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></symbol>
   <symbol id="i-pro" viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3.5 12.5h17"/></symbol>
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.6-1-2.6 0-.9.7-1.6 1.6-1.6h2.1a4 4 0 0 0 4-4C20.5 6.6 16.7 3.5 12 3.5z"/><circle cx="7.8" cy="11" r=".9"/><circle cx="10.5" cy="7.5" r=".9"/><circle cx="15" cy="7.8" r=".9"/></symbol>
@@ -262,6 +263,8 @@
             <div class="an-leg" id="an-leg" hidden></div>
             <dl class="cascade" id="legend"></dl>
           </article>
+          <!-- Patch 13 : part de chacun (rempli par renderParts) -->
+          <article class="card pc-card" id="pc-card" hidden></article>
           <!-- Patch 12 : budgets par catégorie (rempli par renderBudgetCard) -->
           <article class="card dt-card" id="bg-card" hidden></article>
           </div>
@@ -300,6 +303,8 @@
         <div class="chart-wrap"><div id="chart"></div><div class="bubble" id="bubble" role="status" hidden></div></div>
         <p class="period" id="y-period"></p>
       </article>
+      <!-- Patch 13 : part de chacun, cumul depuis janvier -->
+      <article class="card pc-card" id="y-pc" hidden></article>
       <div class="two">
         <article class="card"><h3>Détail par mois</h3><div class="tbl-wrap" id="y-table"></div></article>
         <div class="stack">
@@ -326,6 +331,7 @@
       <div class="set-home" id="set-home">
         <nav class="set-list" aria-label="Réglages">
           <button data-act="sub" data-sub="compte"><span class="si"><svg class="i"><use href="#i-user"/></svg></span><span class="sl"><b>Mon compte</b><small id="sh-compte"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
+          <button data-act="sub" data-sub="foyer"><span class="si"><svg class="i"><use href="#i-foyer"/></svg></span><span class="sl"><b>Foyer</b><small id="sh-foyer"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="pro" class="pro-only"><span class="si"><svg class="i"><use href="#i-pro"/></svg></span><span class="sl"><b>Auto-entrepreneur</b><small id="sh-pro"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="apparence"><span class="si"><svg class="i"><use href="#i-palette"/></svg></span><span class="sl"><b>Apparence</b><small id="sh-apparence"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
           <button data-act="sub" data-sub="donnees"><span class="si"><svg class="i"><use href="#i-data"/></svg></span><span class="sl"><b>Mes données</b><small id="sh-donnees"></small></span><svg class="i chev"><use href="#i-right"/></svg></button>
@@ -378,6 +384,31 @@
         </article>
         <!-- Patch 4 : « Se déconnecter » tout en bas. -->
         <div class="set-foot"><button class="btn ghost block" data-act="logout"><svg class="i"><use href="#i-logout"/></svg>Se déconnecter</button></div>
+      </div>
+
+      <!-- Patch 13 : foyer à plusieurs (rempli par renderFoyer) -->
+      <div class="set-sub" id="sub-foyer" hidden>
+        <article class="card fy-vide" id="fy-vide" hidden>
+          <span class="av" aria-hidden="true"><svg class="i"><use href="#i-foyer"/></svg></span>
+          <b>Vous êtes plusieurs ?</b>
+          <p class="hint">Note qui gagne et qui dépense, et vois la part de chacun.</p>
+          <button type="button" class="btn primary block" data-act="mb-add"><svg class="i"><use href="#i-plus"/></svg>Ajouter une personne</button>
+        </article>
+        <article class="card stack" id="fy-gens" hidden>
+          <h3>Personnes</h3>
+          <div class="fy-list" id="fy-list"></div>
+          <button type="button" class="btn ghost block" data-act="mb-add" id="fy-add"><svg class="i"><use href="#i-plus"/></svg>Ajouter une personne</button>
+          <p class="hint" id="fy-note"></p>
+        </article>
+        <article class="card stack" id="fy-partage" hidden>
+          <h3>Dépenses communes</h3>
+          <div class="seg" id="partage-seg" role="group" aria-label="Partage des dépenses communes">
+            <button type="button" data-act="partage" data-v="egal">Parts égales</button>
+            <button type="button" data-act="partage" data-v="revenus">Selon les revenus</button>
+          </div>
+          <p class="hint" id="partage-hint"></p>
+          <div class="fy-part" id="fy-part" hidden></div>
+        </article>
       </div>
 
       <div class="set-sub" id="sub-pro" hidden>
@@ -589,6 +620,11 @@
       <input class="input" id="f-label" autocomplete="off" maxlength="80" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="f-suggest">
       <ul class="suggest" id="f-suggest" role="listbox" aria-label="Libellés déjà utilisés" hidden></ul>
       <div class="acc-chips" id="f-accounts" role="group" aria-label="Tes comptes d'épargne" hidden></div>
+    </div>
+    <!-- Patch 13 : à qui est l'opération (foyer d'au moins deux personnes ; rempli par quiUi) -->
+    <div class="field" id="f-qui-field" hidden>
+      <span class="field-label" id="f-qui-label">Qui&nbsp;?</span>
+      <div class="seg qui" id="qui-seg" role="group" aria-labelledby="f-qui-label"></div>
     </div>
     <!-- Patch 6 : catégorie de la dépense, devinée d'après le libellé ; la changer la retient pour ce libellé. -->
     <div class="field" id="f-cat-field" hidden>

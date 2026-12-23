@@ -1308,3 +1308,52 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .heat-leg{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;margin:10px 6px 2px;font-size:calc(12*var(--u));color:var(--muted)}
 .heat-leg b{color:var(--ink);font-weight:650}
 .heat-leg .sc{display:inline-flex;align-items:center;gap:4px} .heat-leg .sc i{width:16px;height:10px;border-radius:3px;background:var(--c-dep);opacity:var(--q)}
+
+/* ---------- patch 13 : foyer à plusieurs ---------- */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Une personne : même rond que .row-ico, son initiale dans sa couleur (teintes de l'accentuation) ; commun = icône grise. */
+.av{--p:var(--muted);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--surface-2);color:var(--p);font-weight:700;font-size:calc(15*var(--u));line-height:1}
+@supports (color:color-mix(in srgb,red,blue)){.av{background:color-mix(in srgb,var(--p) 16%,var(--surface))}}
+.av svg.i{width:19px;height:19px}
+.av.duo{font-size:calc(13*var(--u));letter-spacing:-.02em}
+.av-bleu{--p:#2A5BD7} .av-violet{--p:#6B4BE0} .av-rose{--p:#BD3477} .av-rouge{--p:#C4362E} .av-orange{--p:#B24C17} .av-ambre{--p:#965E00} .av-vert{--p:#117A52} .av-turquoise{--p:#097681} .av-graphite{--p:#3A4656}
+:root[data-scheme="dark"] .av-bleu{--p:#7DA3FF} :root[data-scheme="dark"] .av-violet{--p:#A992FF} :root[data-scheme="dark"] .av-rose{--p:#F48CC0} :root[data-scheme="dark"] .av-rouge{--p:#FF7A70} :root[data-scheme="dark"] .av-orange{--p:#FF9A5C} :root[data-scheme="dark"] .av-ambre{--p:#F2B84B} :root[data-scheme="dark"] .av-vert{--p:#4DC48B} :root[data-scheme="dark"] .av-turquoise{--p:#45C8D6} :root[data-scheme="dark"] .av-graphite{--p:#B9C4D2}
+/* Petit rond d'un bouton à choix, et pastille au coin de l'icône d'une ligne. */
+.av.s{width:20px;height:20px;font-size:calc(11*var(--u))} .av.s.duo{font-size:calc(9.5*var(--u))} .av.s svg.i{width:13px;height:13px}
+.row-ico{position:relative}
+.av.b{position:absolute;right:-5px;bottom:-4px;width:18px;height:18px;font-size:calc(10*var(--u));background:var(--p);color:#fff;box-shadow:0 0 0 2px var(--surface)}
+.av.b.duo{font-size:calc(8.5*var(--u))}
+:root[data-scheme="dark"] .av.b{color:#0A0E14}
+/* « Qui ? » : un bouton par personne ; à partir de trois, l'initiale passe au-dessus du nom. */
+.seg.qui{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}
+.seg.qui button{display:flex;align-items:center;justify-content:center;gap:7px;font-size:calc(13.5*var(--u));min-width:0}
+.seg.qui button>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg.qui.haut,.seg.qui.haut .seg-ind{border-radius:22px}
+.seg.qui.haut button{flex-direction:column;gap:4px;padding:7px 2px;border-radius:18px;font-size:calc(12*var(--u))}
+.seg.qui.haut .seg-ind{border-radius:18px}
+.seg.qui.haut button>span:last-child{max-width:100%}
+
+/* Part de chacun (Mois et Année) : la ligne d'une personne, sa barre, son détail. */
+.pc-card{display:grid;gap:4px}
+.pc-item+.pc-item{border-top:1px solid var(--line)}
+.pc-item .row{padding:12px 0 8px}
+.pc-item .chev{width:18px;height:18px;color:var(--muted);flex:none;margin-left:-2px}
+.pc-row[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.pc-item .row-amt{font-weight:650;font-size:calc(16*var(--u))} .pc-item .row-amt small{font-weight:450} .pc-item .row-amt.neg{color:var(--neg)}
+.pc-item .bar{height:8px;border-radius:4px;display:flex;gap:2px;margin:0 0 14px 48px}
+.pc-item .bar i{width:auto;min-width:4px;border-radius:4px}
+.b-com,.pc-item .bar .b-com{background:var(--c-dep);opacity:.48} .b-per,.pc-item .bar .b-per{background:var(--c-dep)} .b-ep,.pc-item .bar .b-ep{background:var(--c-ep)} .b-res,.pc-item .bar .b-res{background:var(--c-reste)}
+.pc-item .cascade{margin:-4px 0 10px 48px} .pc-item .cascade>div{padding:8px 0}
+.pc-leg{padding:12px 0 0;border-top:1px solid var(--line);justify-content:space-between;gap:8px 12px}
+
+/* Réglages → Foyer */
+.fy-list{display:grid;margin:-6px -8px} .fy-list .chev{width:18px;height:18px;color:var(--muted);flex:none}
+.fy-part{display:grid;gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.fy-part .r{display:grid;grid-template-columns:minmax(0,1fr) 48px auto;align-items:center;gap:8px}
+.fy-part .l{display:flex;align-items:center;gap:10px;font-weight:580;min-width:0;overflow-wrap:anywhere}
+.fy-part .p{text-align:right;color:var(--muted);font-size:calc(13.5*var(--u))}
+.fy-part .a{min-width:84px;text-align:right;font-family:var(--f-data);font-size:calc(14*var(--u));font-variant-numeric:tabular-nums;white-space:nowrap}
+.fy-vide{display:grid;justify-items:center;text-align:center;gap:14px;padding:26px 18px 20px}
+.fy-vide .av{--p:var(--accent);width:60px;height:60px} .fy-vide .av svg.i{width:30px;height:30px}
+.fy-vide b{font-family:var(--f-display);font-size:calc(19*var(--u));font-weight:700;letter-spacing:-.01em}
+.fy-vide .btn{margin-top:4px}

@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { DETTE_MAX, detteOk, versementOk, mensAt, mensPour, echeancier, payeAu, resteAu } from './dettes.js';
 import { calculeReperes, choisitRepere, niveaux, couleursAnneau, parMois } from './reperes.js';
+import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, partsMois, partsTotal } from './foyer.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
@@ -63,7 +64,7 @@ const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet'
 const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const MI = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const VIEWS = ['mois', 'fixes', 'annee', 'reglages'];
-const SUBS = { compte: 'Mon compte', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager P-Flow', admin: 'Administration', apropos: 'À propos' };
+const SUBS = { compte: 'Mon compte', foyer: 'Foyer', pro: 'Auto-entrepreneur', apparence: 'Apparence', donnees: 'Mes données', partage: 'Partager P-Flow', admin: 'Administration', apropos: 'À propos' };
 // Couleurs personnalisables : clé (variable CSS --c-<clé>), libellé, réservée au profil auto-entrepreneur.
 // Patch 3 : + Autres revenus (sans URSSAF), Fixes (pastilles du calendrier) et Épargne (affichée si l'épargne est suivie) ;
 // nouvelles clés facultatives de `couleurs`, ignorées par les versions d'avant (elles ne lisent que leurs clés).
@@ -276,7 +277,7 @@ function growBars(els, axis) {
 // ~70 % de l'entrée) avant d'être retiré. Les en-têtes sont souvent redessinés avec leur liste : la flèche est
 // tournée en Web Animations (la transition CSS ne joue pas sur un élément neuf).
 const FOLDING = new Set();
-const chevTurn = h => (h.classList.contains('uc-line') ? 'rotate(180deg)' : 'rotate(90deg)');
+const chevTurn = h => (h.classList.contains('uc-line') || h.classList.contains('pc-row') ? 'rotate(180deg)' : 'rotate(90deg)');
 function foldOut(head, els) {
   const out = [], chev = head && head.querySelector('.chev');
   if (chev) out.push(anim(chev, [{ transform: chevTurn(head) }, { transform: 'none' }], { duration: 180, easing: EASE_IN, fill: 'forwards' }));
@@ -465,9 +466,11 @@ const S = {
   dettes: [], dettesVers: [],
   // Patch 12 : budgets par catégorie (`budgets/{cat}`), buts d'épargne (`buts/{id}`) et notes du mois (`notes/{AAAA-MM}`), rangés à part.
   budgets: [], buts: [], notes: [],
+  // Patch 13 : à qui est une opération, un fixe ou une dette (`qui/{id}`), rangé à part ; les personnes sont dans le réglage `foyer`.
+  qui: [], pcOpen: new Set(),
   settings: null, settingsExists: false, readOnly: false,
-  loaded: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false },
-  pend: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false },
+  loaded: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false },
+  pend: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false },
   showFixed: lsGet('pf-showFixed') === '1', grouped: lsGet('pf-groupe') === '1', openGroups: new Set(),
   showEnded: false, colorOpen: null, ucOpen: false, simOpen: false, bubble: null, info: null,
   showFixedRev: lsGet('pf-showFixedRev') === '1',
@@ -505,7 +508,9 @@ function normSettings(d) {
   const objectif = okAmt(d.objectif) ? r2(d.objectif) : null;
   // Champ facultatif `rappelSolde` (patch 6) : jours du mois où l'appli demande le solde ([] = jamais, absent = le dernier jour).
   const rappelSolde = Array.isArray(d.rappelSolde) ? Array.from(new Set(d.rappelSolde.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 31))).sort((a, b) => a - b) : null;
-  return { pro: !!d.pro, taux, vl, periodicite: d.periodicite === 'trimestrielle' ? 'trimestrielle' : 'mensuelle', couleurs, sauvegarde, epargne, accent, objectif, objectifs, rappelSolde };
+  // Champ facultatif `foyer` (patch 13) : personnes et partage des dépenses communes (voir foyer.js).
+  const foyer = normFoyer(d.foyer, ACCENTS.map(([k]) => k));
+  return { foyer, pro: !!d.pro, taux, vl, periodicite: d.periodicite === 'trimestrielle' ? 'trimestrielle' : 'mensuelle', couleurs, sauvegarde, epargne, accent, objectif, objectifs, rappelSolde };
 }
 // Objectif de fin de mois du mois m (patch 4) : réglé pour ce mois, sinon celui de tous les mois, sinon null.
 function objectifOf(m) {
@@ -598,8 +603,8 @@ const firstWday = (m, wday, from) => hebDates({ type: 'depense', amount: 1, wday
 // demandait plus de 1 500 fois). Vidés à chaque rendu, à chaque arrivée de données et à la fin de la tâche en cours :
 // jamais un résultat d'avant un changement. Les appelants ne modifient pas ces objets (yearData y ajoute seulement
 // `fut` / `now`, toujours les mêmes).
-const CALC = { items: new Map(), data: new Map(), dettes: null, queued: false };
-function calcReset() { CALC.items.clear(); CALC.data.clear(); CALC.dettes = null; }
+const CALC = { items: new Map(), data: new Map(), dettes: null, foyer: null, queued: false };
+function calcReset() { CALC.items.clear(); CALC.data.clear(); CALC.dettes = null; CALC.foyer = null; }
 const afterTask = window.queueMicrotask ? f => queueMicrotask(f) : f => Promise.resolve().then(f); // vieux WebView (< 71)
 function calcKeep() { if (!CALC.queued) { CALC.queued = true; afterTask(() => { CALC.queued = false; calcReset(); }); } }
 // Patch 10 : chaque dette valable avec son échéancier ([{ d, e, byM }], e = voir dettes.js ; byM = mensualité par mois).
@@ -608,6 +613,42 @@ function dettes() {
   CALC.dettes = S.dettes.filter(detteOk).map(d => { const e = echeancier(d, S.dettesVers); return { d, e, byM: new Map(e.lignes.map(l => [l.m, l])) }; });
   calcKeep();
   return CALC.dettes;
+}
+/* ----- foyer à plusieurs (patch 13, calcul : foyer.js) ----- */
+// Personnes et attributions, relues à chaque changement. all : tout le monde, retirés compris (leurs opérations gardent leur
+// nom : le passé ne change pas) ; ms : ceux du foyer aujourd'hui ; pro : auto-entrepreneurs (compte auto-entrepreneur sans
+// personne marquée : la première) ; multi : au moins deux personnes à montrer ; propre : quelqu'un a son propre taux URSSAF.
+function foyer() {
+  if (CALC.foyer) return CALC.foyer;
+  const all = S.settings ? S.settings.foyer.membres : [], ms = all.filter(m => !m.off), par = new Map(all.map(m => [m.id, m]));
+  const qui = new Map(S.qui.filter(q => q.membre === COMMUN || par.has(q.membre)).map(q => [q.id, q.membre]));
+  const pros = isPro() ? ms.filter(m => m.pro).map(m => m.id) : [];
+  const pro = pros.length || !isPro() || !ms.length || all.some(m => m.pro) ? pros : [ms[0].id];
+  const partis = new Set(all.filter(m => m.off).map(m => m.id));
+  CALC.foyer = { all, ms, par, qui, pro, multi: ms.length > 1 || (all.length > 1 && Array.from(qui.values()).some(v => partis.has(v))), propre: isPro() && all.some(m => Object.keys(m.taux).length) };
+  calcKeep();
+  return CALC.foyer;
+}
+const foyerOn = () => foyer().ms.length > 1; // au moins deux personnes : « Qui ? » et la part de chacun ont un sens
+// À qui est une opération : la personne notée, sinon commun pour une dépense ou l'épargne et la première personne pour un
+// revenu (l'auto-entrepreneur s'il est soumis à l'URSSAF). '' = commun.
+function quiOf(it) {
+  const f = foyer(), v = f.qui.get(it.id);
+  if (v) return v === COMMUN ? '' : v;
+  if (it.type !== 'revenu' || it.op || !f.ms.length) return '';
+  return it.urssaf && f.pro.length ? f.pro[0] : f.ms[0].id;
+}
+// Taux prélevé sur un revenu : celui de sa personne si elle a le sien (seulement quand elle est notée), sinon celui du compte.
+function rateQui(id, y) { const t = foyer().propre && id ? tauxPropre(foyer().par.get(id), y) : null; return t == null ? rateTot(y) : t; }
+const rateIt = (it, y) => rateQui(foyer().qui.get(it.id), y);
+// Part de chacun pour le mois m (null : une seule personne). Une personne retirée ne compte que les mois où elle a des opérations.
+function partsDuMois(m) {
+  const f = foyer(); if (!f.multi) return null;
+  const d = monthData(m), y = pYM(m).y, L = [];
+  for (const it of d.items) { const a = Number(it.amount) || 0, rev = it.type === 'revenu'; L.push({ t: rev ? 'rev' : 'dep', a, qui: quiOf(it), u: rev && it.urssaf && isPro() ? a * rateIt(it, y) / 100 : 0 }); }
+  for (const e of d.eps.concat(d.autos)) L.push({ t: 'ep', a: (e.op === 'retrait' ? -1 : 1) * (Number(e.amount) || 0), qui: quiOf(e) });
+  const ids = f.all.filter(x => !x.off || L.some(l => l.qui === x.id)).map(x => x.id);
+  return ids.length > 1 ? partsMois(ids, S.settings.foyer.partage, L, d.urssaf) : null;
 }
 // Date jusqu'à laquelle on compte ce qui est payé : aujourd'hui pour le mois en cours, sinon la fin du mois m.
 const detteRef = m => (m === CUR ? TODAY : m + '-' + pad(dimOf(m)));
@@ -672,14 +713,15 @@ function monthData0(m) {
   const y = pYM(m).y;
   const { ents, recs, pers, hebs, dets, detv, items } = monthItems(m);
   const rate = rateTot(y), vl = vlFor(y);
-  let brut = 0, base = 0, dep = 0;
+  const propre = foyer().propre; // patch 13 : quelqu'un du foyer a son propre taux
+  let brut = 0, base = 0, dep = 0, estP = 0;
   for (const it of items) {
     const a = Number(it.amount) || 0;
-    if (it.type === 'revenu') { brut += a; if (it.urssaf && isPro()) base += a; } else dep += a;
+    if (it.type === 'revenu') { brut += a; if (it.urssaf && isPro()) { base += a; if (propre) estP += a * rateIt(it, y); } } else dep += a;
   }
   brut = r2(brut); base = r2(base); dep = r2(dep);
   // Patch 4 : une fois payée, le montant réel remplace l'estimation partout (cascade, reste, écran Année, solde).
-  const urssafEst = r2(base * rate / 100), reel = urssafReel(m, base);
+  const urssafEst = r2((propre ? estP : base * rate) / 100), reel = urssafReel(m, base);
   const urssaf = reel != null ? reel : urssafEst;
   const net = r2(brut - urssaf);
   // Épargne : dépôts (et versements automatiques) baissent le reste, les retraits le remontent.
@@ -691,7 +733,7 @@ function monthData0(m) {
   for (const p of autos) epIn += Number(p.amount) || 0;
   epIn = r2(epIn); epOut = r2(epOut);
   const ep = r2(epIn - epOut);
-  return { m, items, ents, recs, pers, hebs, dets, detv, eps, autos, rate, vl, brut, base, urssaf, urssafEst, urssafReel: reel != null, net, dep, epIn, epOut, ep, reste: r2(net - dep - ep) };
+  return { m, items, ents, recs, pers, hebs, dets, detv, eps, autos, rate, mixte: propre && Math.abs(estP - base * rate) > 0.5, vl, brut, base, urssaf, urssafEst, urssafReel: reel != null, net, dep, epIn, epOut, ep, reste: r2(net - dep - ep) };
 }
 // Comptes d'épargne : solde = dernier « J'ai actuellement » + dépôts − retraits notés depuis (versements automatiques compris).
 // upTo (AAAA-MM) : solde à la fin de ce mois (par défaut le mois en cours).
@@ -733,7 +775,7 @@ function urssafPeriod(m) {
     return { id, pay, title: 'URSSAF du ' + ['1er', '2e', '3e', '4e'][q] + ' trimestre', short: 'du ' + ['1er', '2e', '3e', '4e'][q] + ' trimestre', sub: MS[q * 3] + ' → ' + MS[q * 3 + 2], total: r2(total), est: r2(est), base: r2(base), dl };
   }
   const d = monthData(m);
-  return { id, pay, title: 'URSSAF ' + deMois(mm - 1), short: deMois(mm - 1), sub: '', total: d.urssaf, est: d.urssafEst, base: d.base, dl: new Date(y, mm + 1, 0), rate: d.rate };
+  return { id, pay, title: 'URSSAF ' + deMois(mm - 1), short: deMois(mm - 1), sub: '', total: d.urssaf, est: d.urssafEst, base: d.base, dl: new Date(y, mm + 1, 0), rate: d.mixte ? null : d.rate };
 }
 
 /* ---------- authentification ---------- */
@@ -938,14 +980,14 @@ function stopData() {
   S.unsubs = [];
   if (S.unsubEntries) { try { S.unsubEntries(); } catch (e) { /* ignoré */ } }
   toastUndoFn = null; // « Annuler » ne doit jamais écrire dans un autre compte
-  S.unsubEntries = null; S.entriesYear = null; S.entriesFrom = null; S.entriesWant = null; S.entries = []; S.recurring = []; S.periodiques = []; S.epargne = []; S.demandes = []; S.jours = []; S.soldes = []; S.pointages = []; S.urssafPay = []; S.hebdo = []; S.categories = []; S.dettes = []; S.dettesVers = []; S.budgets = []; S.buts = []; S.notes = []; S.dataVersion = 1; anStop();
+  S.unsubEntries = null; S.entriesYear = null; S.entriesFrom = null; S.entriesWant = null; S.entries = []; S.recurring = []; S.periodiques = []; S.epargne = []; S.demandes = []; S.jours = []; S.soldes = []; S.pointages = []; S.urssafPay = []; S.hebdo = []; S.categories = []; S.dettes = []; S.dettesVers = []; S.budgets = []; S.buts = []; S.notes = []; S.qui = []; S.pcOpen.clear(); S.dataVersion = 1; anStop();
   DRAFT = null; draftUi(); tutoEnd(true);
   S.settings = null; S.allow = []; S.sub = null; S.justOnboarded = false; S.bubble = null;
   S.readOnly = false; S.settingsServer = false; S.settingsSig = null; $('#outdated').hidden = true; applyColors();
   // Le message « Supprimé · Annuler » d'un compte ne reste pas affiché après la déconnexion (patch 4).
   clearTimeout(toastT); $('#toast').hidden = true;
   resetBackupState();
-  S.loaded = { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false };
+  S.loaded = { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false };
   S.ready = false;
 }
 function startData() {
@@ -1005,6 +1047,8 @@ function startData() {
   sub('budgets', 'budgets');
   sub('buts', 'buts');
   sub('notes', 'notes');
+  // Patch 13 : à qui est chaque opération (couvert par la règle users/{uid}/…), ignoré par les versions d'avant.
+  sub('qui', 'qui');
   if (S.isAdmin) {
     S.unsubs.push(onSnapshot(collection(db, 'allowlist'), snap => {
       S.allow = snap.docs.map(d => d.id).sort(); renderAllow();
@@ -1819,7 +1863,7 @@ function rowHtml(it, rate, extraCls) {
   if (it.kind === 'heb') meta.push('chaque ' + WDAYS[it.wday - 1] + (it.n > 1 ? ' · ' + it.n + ' fois' : ''));
   if (it.kind === 'ep') meta.push(OP_LABEL[it.op] || '');
   if (it.kind === 'auto') meta.push('versement automatique');
-  if (isRev && isPro()) meta.push(it.urssaf ? 'URSSAF ' + MINUS + eur(it.amount * rate / 100) : 'sans URSSAF');
+  if (isRev && isPro()) meta.push(it.urssaf ? 'URSSAF ' + MINUS + eur(it.amount * (foyer().propre ? rateIt(it, +(it.date || S.month).slice(0, 4)) : rate) / 100) : 'sans URSSAF');
   // Patch 5 (point 10) : plus d'étiquette « fixe » dans les groupes « Charges fixes » / « Revenus fixes » (le titre le
   // dit), mais le jour où il passe ; ailleurs (bulle du jour du calendrier) l'étiquette reste.
   const inGroup = extraCls === 'in-fixed';
@@ -1836,7 +1880,7 @@ function rowHtml(it, rate, extraCls) {
   // couleur des revenus, l'orange des Fixes ne sert qu'aux charges fixes ; le vert ne sert plus qu'au Reste.
   const fixe = !isRev && isFix;
   const icCls = isEp ? 'ep' : isRev ? (isPro() && !it.urssaf ? 'aut' : 'in') : isDette(it) ? 'dt' : fixe ? 'fix' : 'out';
-  const ic = '<span class="row-ico ' + icCls + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : isDette(it) ? 'calc' : 'out') + '</span>';
+  const ic = '<span class="row-ico ' + icCls + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : isDette(it) ? 'calc' : 'out') + quiBadge(it) + '</span>';
   return '<button class="row' + (extraCls ? ' ' + extraCls : '') + '" data-act="' + ROW_ACT[it.kind] + '" data-id="' + esc(it.id) + '">' + ic +
     '<span class="row-main"><span class="row-label">' + esc(it.label) + tag + '</span>' +
     (meta.length || cat ? '<span class="row-meta">' + (cat ? '<span class="cat">' + esc(cat) + '</span>' + (meta.length ? ' · ' : '') : '') + esc(meta.filter(Boolean).join(' · ')) + '</span>' : '') + '</span>' +
@@ -1986,8 +2030,8 @@ function casInfoText(k, d, pro) {
   const T = {
     brut: 'Ce que tu as facturé ce mois-ci, avant l\'URSSAF : seulement les revenus marqués « soumis à l\'URSSAF ».',
     urssaf: pay ? (isQuarterly() ? 'Ta part de l\'URSSAF du trimestre réellement payée (' + eur(pay.montant) + ' le ' + dShort(pay.date) + '), répartie selon ce que tu as facturé chaque mois. L\'estimation était de ' + eur(d.urssafEst) + ' pour ce mois.'
-      : 'Le montant que tu as réellement payé le ' + dShort(pay.date) + '. L\'estimation à ' + pctf(d.rate) + ' était de ' + eur(d.urssafEst) + '.')
-      : 'Ta part URSSAF sur ce chiffre d\'affaires (' + pctf(d.rate) + (d.vl ? ', impôt compris' : '') + '). Elle est retirée dès maintenant, alors qu\'elle se paie' + (dl ? ' d\'ici le ' + dl : ' plus tard') + '.',
+      : 'Le montant que tu as réellement payé le ' + dShort(pay.date) + '. L\'estimation' + (d.mixte ? '' : ' à ' + pctf(d.rate)) + ' était de ' + eur(d.urssafEst) + '.')
+      : 'Ta part URSSAF sur ce chiffre d\'affaires (' + (d.mixte ? 'chacun à son taux' : pctf(d.rate) + (d.vl ? ', impôt compris' : '')) + '). Elle est retirée dès maintenant, alors qu\'elle se paie' + (dl ? ' d\'ici le ' + dl : ' plus tard') + '.',
     autres: 'Ce que tu as reçu sans URSSAF : CAF, France Travail, pension, remboursements…',
     net: pro ? 'Ce qui te reste de tes revenus une fois l\'URSSAF retirée.' : 'Tout ce qui est rentré ce mois-ci : ce que tu as noté et tes revenus fixes.',
     dep: 'Tout ce qui est sorti ce mois-ci : tes dépenses notées et tes charges fixes.',
@@ -2016,7 +2060,7 @@ function cascadeHtml(d, ok, pro, on) {
     const apresU = r2(d.base - d.urssaf);
     R('', 's-brut', 'Revenus bruts', d.base, bar('s-brut', 0, d.base), 'brut');
     // Patch 4 : montant réellement payé (noté avec « URSSAF payée ? ») à la place de l'estimation.
-    R(MINUS, 's-urssaf', d.urssafReel ? 'URSSAF' : 'URSSAF (' + pctf(d.rate) + ')', d.urssaf, bar('s-urssaf', apresU, d.base), 'urssaf', '', d.urssafReel ? (isQuarterly() ? 'part du montant réel' : 'montant réel') : '');
+    R(MINUS, 's-urssaf', d.urssafReel || d.mixte ? 'URSSAF' : 'URSSAF (' + pctf(d.rate) + ')', d.urssaf, bar('s-urssaf', apresU, d.base), 'urssaf', '', d.urssafReel ? (isQuarterly() ? 'part du montant réel' : 'montant réel') : '');
     if (autres > 0) R('+', 's-autres', 'Autres revenus', autres, bar('s-autres', apresU, d.net), 'autres', '', 'sans URSSAF');
     R('=', 's-net', 'Revenus nets', d.net, bar('s-net', 0, d.net), 'net', 'sub');
   } else R('', 's-net', 'Revenus', d.brut, bar('s-net', 0, d.brut), 'net');
@@ -2069,6 +2113,7 @@ function renderMois() {
     $('#hero-sub').innerHTML = ok ? heroSubHtml(d, m) + soldeLinkHtml(m) : '<span>Chargement…</span>';
   }
   renderCascade(m, d, ok, pro, on); // patch 12 : cascade, ou face à l'an dernier
+  renderParts($('#pc-card'), m, ok ? partsDuMois(m) : null, ok); // patch 13
   // Patch 4 : l'offre d'épargne perd son « Nouveau » au bout d'un mois, puis se range après quelques ouvertures
   // (le choix reste dans Réglages → Mon compte).
   const eo = epOffer();
@@ -3088,7 +3133,7 @@ function renderFixes() {
   const dep = act.filter(r => r.type !== 'revenu' && !(r.kind === 'per' && r.type === 'epargne'));
   const perMonth = x => (x.freq === 'semaine' ? (Number(x.amount) || 0) * 52 / 12 : (Number(x.amount) || 0) / (FREQ[x.freq] || 1));
   const rate = rateTot(NOW.getFullYear());
-  const revM = r2(rev.reduce((a, x) => a + perMonth(x) * (pro && x.urssaf ? 1 - rate / 100 : 1), 0));
+  const revM = r2(rev.reduce((a, x) => a + perMonth(x) * (pro && x.urssaf ? 1 - (foyer().propre ? rateIt(x, NOW.getFullYear()) : rate) / 100 : 1), 0));
   const depM = r2(dep.reduce((a, x) => a + perMonth(x), 0)), epM = r2(epx.reduce((a, x) => a + perMonth(x), 0));
   const left = r2(revM - depM - epM);
   const smooth = act.some(x => x.freq !== 'mois');
@@ -3117,7 +3162,7 @@ function renderFixes() {
     if (isRev && pro) meta.push(r.urssaf ? 'soumis URSSAF' : 'sans URSSAF');
     const cat = !isRev && !isEp ? catTxt(r) : null;
     // Patch 4 : charges fixes dans la couleur des Fixes, revenus et épargne dans les leurs.
-    const ic = '<span class="row-ico ' + (isEp ? 'ep' : isRev ? (pro && !r.urssaf ? 'aut' : 'in') : r.kind === 'det' ? 'dt' : 'fix') + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : r.kind === 'det' ? 'calc' : 'out') + '</span>';
+    const ic = '<span class="row-ico ' + (isEp ? 'ep' : isRev ? (pro && !r.urssaf ? 'aut' : 'in') : r.kind === 'det' ? 'dt' : 'fix') + '">' + ico(isEp ? 'epargne' : isRev ? 'in' : r.kind === 'det' ? 'calc' : 'out') + quiBadge(r) + '</span>';
     return '<button class="row" data-act="' + ROW_ACT[r.kind] + '" data-id="' + esc(r.id) + '">' + ic + '<span class="row-main"><span class="row-label">' + esc(r.label) + '</span><span class="row-meta">' + (cat ? '<span class="cat">' + esc(cat) + '</span> · ' : '') + esc(meta.join(' · ')) + '</span></span>' +
       '<span class="row-amt' + (isEp ? ' ep' : isRev ? (pro && !r.urssaf ? ' aut' : ' in') : '') + '">' + (isRev ? '+' : MINUS) + eur(r.amount) + '<small>' + FREQ_UNIT[r.freq] + '</small></span></button>';
   };
@@ -3285,6 +3330,8 @@ function renderAnneeBottom(yd, ok, pro, on) {
       infoBubble('tva', 'Calculé sur les revenus marqués « soumis à l\'URSSAF ». Franchise de TVA (prestations de services) : au-delà de 37 500 € sur l\'année, la TVA s\'applique au 1er janvier suivant ; au-delà de 41 250 €, dès le dépassement.');
   }
   renderRepAnnee(yd, ok); // patch 12
+  const pm = ok && foyer().multi ? yd.counted.map(d => partsDuMois(d.m)).filter(Boolean) : [];
+  renderParts($('#y-pc'), y, pm.length ? partsTotal(pm) : null, ok); // patch 13
   armInfo();
 }
 // Patch 12 : « Où part l'argent » en anneau : les six plus grosses catégories, le reste en gris (« Autres »).
@@ -3484,7 +3531,8 @@ function renderReglages() {
   $('#acc-email').textContent = email;
   $('#acc-version').textContent = APP_VERSION;
   $('#sh-compte').textContent = email;
-  $('#sh-pro').textContent = isPro() ? 'Taux ' + pctf(rateFor(NOW.getFullYear())) + (vlFor(NOW.getFullYear()) ? ' + impôt ' + pctf(vlFor(NOW.getFullYear())) : '') + ' · déclaration ' + S.settings.periodicite : '';
+  renderFoyer(); // patch 13
+  $('#sh-pro').textContent = isPro() ? (foyerOn() ? joinFr(foyer().pro.map(id => foyer().par.get(id).nom)) + ' · taux ' : 'Taux ') + pctf(rateFor(NOW.getFullYear())) + (vlFor(NOW.getFullYear()) ? ' + impôt ' + pctf(vlFor(NOW.getFullYear())) : '') + ' · déclaration ' + S.settings.periodicite : '';
   $('#sh-apparence').textContent = (ACCENTS.find(([k]) => k === S.settings.accent) || ACCENTS[0])[1] + ' · ' + { auto: 'thème automatique', clair: 'thème clair', sombre: 'thème sombre' }[APP.theme] + (APP.noir ? ' · noir absolu' : '') + (APP.texte === 'grand' ? ' · grand texte' : '');
   $('#sh-donnees').textContent = bkCfg().drive ? 'Copies sur Google Drive activées' : 'Sauvegardes et export';
   $('#sh-apropos').textContent = 'Version ' + APP_VERSION;
@@ -3690,25 +3738,28 @@ function exportCsv() {
   // formule par le tableur : une apostrophe devant le garde en texte.
   const q = s => '"' + String(s).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
   const n = v => String(r2(v)).replace('.', ',');
-  const lines = ['Date;Mois;Type;Libellé;Montant;Soumis URSSAF;URSSAF;Fixe'];
+  // Patch 13 : dernière colonne « Qui » quand le foyer a plusieurs personnes.
+  const fy = foyer().multi, who = it => { const m = foyer().par.get(quiOf(it)); return fy ? ';' + (m ? q(m.nom) : 'Commun') : ''; };
+  const lines = ['Date;Mois;Type;Libellé;Montant;Soumis URSSAF;URSSAF;Fixe' + (fy ? ';Qui' : '')];
   for (let i = 1; i <= 12; i++) {
     const d = monthData(ym(y, i)); if (d.m > CUR) break;
     // Patch 7 (point 9) : URSSAF payée notée → le montant réel, réparti selon chaque revenu (le dernier prend l'arrondi).
     const subj = d.items.filter(it => it.type === 'revenu' && it.urssaf && isPro()), share = new Map();
+    const est = it => (Number(it.amount) || 0) * (fy ? rateIt(it, y) : d.rate) / 100, tot = subj.reduce((a, it) => a + est(it), 0);
     if (d.urssafReel && d.base > 0) {
       let left = d.urssaf;
-      subj.forEach((it, k) => { const v = k === subj.length - 1 ? r2(left) : r2(d.urssaf * (Number(it.amount) || 0) / d.base); share.set(it, v); left = r2(left - v); });
+      subj.forEach((it, k) => { const v = k === subj.length - 1 ? r2(left) : r2(d.urssaf * (tot > 0 ? est(it) / tot : (Number(it.amount) || 0) / d.base)); share.set(it, v); left = r2(left - v); });
     }
     for (const it of d.items) {
       const rev = it.type === 'revenu', u = rev && it.urssaf && isPro();
-      lines.push([it.kind === 'entry' || isDette(it) ? it.date : it.kind === 'heb' ? it.dates[0] : d.m + '-01', d.m, rev ? 'Revenu' : 'Dépense', q(it.label), n(it.amount), u ? 'oui' : 'non', n(!u ? 0 : share.has(it) ? share.get(it) : it.amount * d.rate / 100), it.kind === 'entry' ? 'non' : it.kind === 'det' ? 'dette' : it.kind === 'detv' ? 'dette (en plus)' : it.kind === 'rec' ? 'oui' : it.kind === 'heb' ? 'chaque ' + WDAYS[it.wday - 1] + ' (' + it.n + ' fois)' : FREQ_LABEL[it.freq]].join(';'));
+      lines.push([it.kind === 'entry' || isDette(it) ? it.date : it.kind === 'heb' ? it.dates[0] : d.m + '-01', d.m, rev ? 'Revenu' : 'Dépense', q(it.label), n(it.amount), u ? 'oui' : 'non', n(!u ? 0 : share.has(it) ? share.get(it) : est(it)), it.kind === 'entry' ? 'non' : it.kind === 'det' ? 'dette' : it.kind === 'detv' ? 'dette (en plus)' : it.kind === 'rec' ? 'oui' : it.kind === 'heb' ? 'chaque ' + WDAYS[it.wday - 1] + ' (' + it.n + ' fois)' : FREQ_LABEL[it.freq]].join(';') + who(it));
     }
     for (const it of d.eps.concat(d.autos)) {
-      lines.push([it.kind === 'ep' ? it.date : d.m + '-01', d.m, it.op === 'retrait' ? 'Épargne reprise' : 'Épargne', q(it.label), n(it.amount), 'non', '0', it.kind === 'auto' ? FREQ_LABEL[it.freq] : 'non'].join(';'));
+      lines.push([it.kind === 'ep' ? it.date : d.m + '-01', d.m, it.op === 'retrait' ? 'Épargne reprise' : 'Épargne', q(it.label), n(it.amount), 'non', '0', it.kind === 'auto' ? FREQ_LABEL[it.freq] : 'non'].join(';') + who(it));
     }
   }
   // Patch 12 : budgets, notes et buts en fin de fichier, sans date (jamais pris pour des opérations si on réimporte le fichier).
-  const plus = (m, type, label, v) => lines.push(['', m, type, q(label), v == null ? '' : n(v), '', '', ''].join(';'));
+  const plus = (m, type, label, v) => lines.push(['', m, type, q(label), v == null ? '' : n(v), '', '', ''].join(';') + (fy ? ';' : ''));
   for (let i = 1; i <= 12; i++) {
     const m = ym(y, i); if (m > CUR) break;
     for (const [k] of CATS) { const b = budgetOf(k, m); if (b) plus(m, 'Budget', CAT_LABEL[k], b.max); }
@@ -3806,7 +3857,7 @@ function openTop(k) {
   const c = YD.top.find(x => x.k === k); if (!c) return;
   const items = c.items.slice().sort((a, b) => b.m.localeCompare(a.m) || byDate(a, b));
   const rowFor = it => it.kind === 'entry' || it.kind === 'detv' ? rowHtml(it, 0)
-    : '<button class="row" data-act="' + ROW_ACT[it.kind] + '" data-id="' + esc(it.id) + '"><span class="row-ico ' + (it.kind === 'det' ? 'dt">' + ico('calc') : 'fix">' + ico('out')) + '</span><span class="row-main"><span class="row-label">' + esc(it.label) + '<span class="tag">fixe</span></span><span class="row-meta">' + esc(cap(mLabel(it.m))) + '</span></span><span class="row-amt">' + MINUS + eur(it.amount) + '</span></button>';
+    : '<button class="row" data-act="' + ROW_ACT[it.kind] + '" data-id="' + esc(it.id) + '"><span class="row-ico ' + (it.kind === 'det' ? 'dt">' + ico('calc') : 'fix">' + ico('out')) + quiBadge(it) + '</span><span class="row-main"><span class="row-label">' + esc(it.label) + '<span class="tag">fixe</span></span><span class="row-meta">' + esc(cap(mLabel(it.m))) + '</span></span><span class="row-amt">' + MINUS + eur(it.amount) + '</span></button>';
   openPanel(c.label, '<p class="hint">' + S.year + ' · ' + plural(items.length, 'opération') + '</p><p class="uc-amount">' + eur(c.total) + '</p>' +
     '<div>' + items.map(rowFor).join('') + '</div>');
 }
@@ -3842,7 +3893,7 @@ function maybeNews() {
 }
 
 /* ---------- feuille d'ajout / modification ---------- */
-const F = { mode: 'new', type: 'depense', op: 'depot', freq: 'once', orig: null, ctx: CUR, armed: false, uTouched: false, jour: null, datePicked: false, cat: null, sig0: '', know: 'mens', memo: null, freq0: 'once' };
+const F = { mode: 'new', type: 'depense', op: 'depot', freq: 'once', orig: null, ctx: CUR, armed: false, uTouched: false, jour: null, datePicked: false, cat: null, sig0: '', know: 'mens', memo: null, freq0: 'once', qui: null, qui0: null, quiTouched: false };
 const bg = $('#sheet-bg'), form = $('#sheet');
 const COL = { 'edit-entry': 'entries', 'edit-rec': 'recurring', 'edit-per': 'periodiques', 'edit-ep': 'epargne', 'edit-heb': 'hebdo', 'edit-dette': 'dettes' };
 let lastFocus = null;
@@ -3869,7 +3920,7 @@ function openSheet(o) {
     if (op) op.finished.then(fa, () => {}); else setTimeout(fa, 60);
     return;
   }
-  F.mode = o.mode; F.armed = false; F.uTouched = false; F.jour = null; F.datePicked = false; F.cat = null; F.know = 'mens'; F.memo = null; $('#f-mens').value = ''; F.ctx = o.date && DATE_RE.test(o.date) ? o.date.slice(0, 7) : S.view === 'mois' ? S.month : CUR;
+  F.mode = o.mode; F.armed = false; F.uTouched = false; F.jour = null; F.datePicked = false; F.cat = null; F.know = 'mens'; F.memo = null; F.qui = F.qui0 = null; F.quiTouched = false; $('#f-mens').value = ''; F.ctx = o.date && DATE_RE.test(o.date) ? o.date.slice(0, 7) : S.view === 'mois' ? S.month : CUR;
   $('#f-error').textContent = '';
   let start = F.ctx;
   if (o.mode === 'new') {
@@ -3898,6 +3949,7 @@ function openSheet(o) {
     $('#f-urssaf').checked = !!it.urssaf;
   }
   $('#f-start').value = start;
+  guessQui(); F.qui0 = F.qui; // patch 13
   const opening = openLayer(bg, form);
   document.body.style.overflow = 'hidden';
   syncSheet(); catUi(); draftUi();
@@ -3923,7 +3975,7 @@ function closeSheet(soft, fromY) {
 // Un seul brouillon, gardé en mémoire (rien dans Firestore) : une pilule au-dessus de la barre du bas le rouvre.
 let DRAFT = null;
 const sheetVals = () => ({ amount: $('#f-amount').value, label: $('#f-label').value, date: $('#f-date').value, start: $('#f-start').value, urssaf: $('#f-urssaf').checked, epstart: $('#f-epstart').value, mens: $('#f-mens').value });
-const sheetSig = () => JSON.stringify([F.type, F.op, F.freq, F.jour, F.cat, F.know, sheetVals()]);
+const sheetSig = () => JSON.stringify([F.type, F.op, F.freq, F.jour, F.cat, F.know, F.qui, sheetVals()]);
 function sheetTyped() {
   if (F.mode === 'new') return !!($('#f-amount').value.trim() || $('#f-label').value.trim() || (F.type === 'dette' && $('#f-mens').value.trim()));
   return sheetSig() !== F.sig0;
@@ -3985,7 +4037,7 @@ function saveCat(label) {
 }
 // Patch 6 (retour sur l'APK 87) : un champ qui apparaît dans la fenêtre d'ajout (choix du type, de la fréquence…)
 // arrive comme une carte (riseIn) au lieu de surgir. Pas à l'ouverture : toute la fenêtre monte déjà.
-const SHEET_FX = ['#op-seg', '#f-accounts', '#f-epstart-field', '#f-cat-field', '#f-know-field', '#f-mens-field', '#f-freq-field', '#f-urssaf-row', '#f-preview', '#f-hint', '#f-stop'];
+const SHEET_FX = ['#op-seg', '#f-accounts', '#f-epstart-field', '#f-qui-field', '#f-cat-field', '#f-know-field', '#f-mens-field', '#f-freq-field', '#f-urssaf-row', '#f-preview', '#f-hint', '#f-stop'];
 function syncSheet(fx) {
   const shown0 = fx && motionOK() ? SHEET_FX.map(id => !$(id).hidden) : null;
   const t = F.type, isNew = F.mode === 'new', ep = t === 'epargne', rev = t === 'revenu', fixe = isFixe(), dt = t === 'dette';
@@ -4028,7 +4080,8 @@ function syncSheet(fx) {
   $('#f-label-label').textContent = dt ? 'Nom' : ep ? 'Sur quel compte' : 'À quoi ça correspond';
   $('#f-label').placeholder = dt ? 'Crédit voiture, canapé en 10 fois…' : ep ? 'Livret A, PEL, tirelire…' : rev ? 'Salaire, facture client, CAF…' : 'Loyer, courses, plein d\'essence…';
   $('#f-amount-label').textContent = dt ? 'Total à rembourser' : ep && F.op === 'solde' ? 'Montant actuellement sur le compte' : 'Montant';
-  $('#f-urssaf-row').hidden = !rev || !isPro();
+  guessQui(); quiUi(); // patch 13 : « Qui ? »
+  $('#f-urssaf-row').hidden = !rev || !quiPro();
   $('#f-cat-field').hidden = t !== 'depense';
   accountsUi();
   $('#sheet-title').textContent = dt ? (isNew ? 'Nouvelle dette' : 'Modifier la dette') : isNew ? (ep ? 'Épargne' : once ? 'Nouvelle opération' : 'Nouveau fixe')
@@ -4062,7 +4115,7 @@ function urssafFor(label) {
   return best;
 }
 function guessUrssaf() {
-  if (F.mode !== 'new' || F.type !== 'revenu' || F.uTouched || !isPro()) return;
+  if (F.mode !== 'new' || F.type !== 'revenu' || F.uTouched || !quiPro()) return;
   const g = urssafFor($('#f-label').value);
   const v = g === null ? true : g;
   if ($('#f-urssaf').checked !== v) { $('#f-urssaf').checked = v; updatePreview(); }
@@ -4076,7 +4129,7 @@ function sheetHints() {
   if (F.mode === 'edit-heb' && F.orig) {
     // Patch 6 : fixe hebdo. Même principe que les autres fixes : un changement en cours de route garde le passé.
     const o = F.orig, st0 = (o.start || '').slice(0, 7), a = parseAmount($('#f-amount').value), nd = $('#f-date').value;
-    const urs = F.type === 'revenu' && isPro() && $('#f-urssaf').checked;
+    const urs = F.type === 'revenu' && quiPro() && $('#f-urssaf').checked;
     const changed = (a > 0 && a !== Number(o.amount)) || F.type !== o.type || urs !== !!o.urssaf;
     if (changed && st0 < F.ctx && (!o.end || o.end >= F.ctx) && nd === o.start) hints.push('Ce changement compte ' + aPartir(F.ctx) + '. Les mois d\'avant gardent ' + eur(o.amount) + ' par semaine.');
     if (DATE_RE.test(nd) && nd !== o.start) hints.push('Départ le ' + dShort(nd) + ' : les semaines d\'avant ' + (nd > o.start ? 'ne comptent plus.' : 'comptent aussi.'));
@@ -4085,7 +4138,7 @@ function sheetHints() {
     const o = F.orig, ended = !!o.end;
     const hist = YM_RE.test(o.start || '') && o.start < CUR;
     const a = parseAmount($('#f-amount').value);
-    const urs = F.type === 'revenu' && isPro() && $('#f-urssaf').checked;
+    const urs = F.type === 'revenu' && quiPro() && $('#f-urssaf').checked;
     const changed = (a > 0 && a !== Number(o.amount)) || F.type !== (o.type === 'revenu' ? 'revenu' : o.type) || urs !== !!o.urssaf
       || (F.mode === 'edit-per' && F.freq !== o.freq) || (F.mode === 'edit-rec' && F.freq !== 'mois');
     // Scission seulement si le mois de départ ne change pas (sinon le fixe est réécrit avec le nouveau départ).
@@ -4202,8 +4255,8 @@ function updatePreview() {
   const date = once || F.freq === 'semaine' ? ($('#f-date').value || TODAY) : (($('#f-start').value || CUR) + '-01');
   const m = date.slice(0, 7), y = +date.slice(0, 4) || NOW.getFullYear();
   const say = h => { p.hidden = false; p.innerHTML = h; };
-  if (F.type === 'revenu' && isPro() && $('#f-urssaf').checked) {
-    const rate = rateTot(y);
+  if (F.type === 'revenu' && quiPro() && $('#f-urssaf').checked) {
+    const rate = F.qui ? rateQui(F.qui, y) : rateTot(y);
     say(a > 0 ? 'URSSAF ' + pctf(rate) + ' : <b>' + MINUS + eur(a * rate / 100) + '</b> · il te reste <b>' + eur(a - r2(a * rate / 100)) + '</b>' : 'Tape le montant brut : le net et la part URSSAF s\'affichent ici.');
   } else if (F.type === 'epargne') {
     if (F.op === 'solde') say('Le compte est fixé à ce montant au ' + esc(DATE_RE.test(date) ? dLabel(date) : '') + ' ; ce que tu mets de côté ou reprends ensuite s\'y ajoute. Le reste du mois ne change pas.');
@@ -4321,16 +4374,17 @@ form.addEventListener('submit', e => {
     if (!YM_RE.test($('#f-start').value)) return err('Choisis la première mensualité.');
     const f = detteForm();
     if (!f || f.trop || !detteOk(f.d)) return err(f && f.trop ? 'Plus de 50 ans : vérifie le total et la mensualité.' : 'Vérifie les montants.');
-    const o = F.mode === 'edit-dette' ? F.orig : null;
+    const o = F.mode === 'edit-dette' ? F.orig : null, dref = o ? doc(ucol('dettes'), o.id) : doc(ucol('dettes')), dq = quiDoc(dref.id, { type: 'depense' }, F.qui);
     closeSheet();
     // Document entier, reparti de celui qui a été lu (plain) : un champ ajouté par une version plus récente est gardé.
-    write(setDoc(o ? doc(ucol('dettes'), o.id) : doc(ucol('dettes')), Object.assign(f.d, { label, createdAt: (o && o.createdAt) || Date.now() })), o ? 'Modifié' : 'Dette ajoutée');
+    write(setAvecQui(dref, Object.assign(f.d, { label, createdAt: (o && o.createdAt) || Date.now() }), dq), o ? 'Modifié' : 'Dette ajoutée');
     return;
   }
   if (!label) return err(ep ? 'Indique le compte, par exemple Livret A.' : 'Écris à quoi correspond ce montant.');
   if ((once || week) && !DATE_RE.test(date)) return err(week ? 'Choisis le jour du premier passage.' : 'Choisis une date.');
   if (!once && !week && !YM_RE.test(startSel)) return err('Choisis le mois de départ.');
-  const type = F.type, urssaf = type === 'revenu' && isPro() && $('#f-urssaf').checked;
+  const type = F.type, urssaf = type === 'revenu' && quiPro() && $('#f-urssaf').checked;
+  const qs = F.qui; // patch 13 : à qui (null = pas de foyer)
   const mode = F.mode, o = F.orig, cm = F.ctx, f = F.freq, jour = once ? null : F.jour;
   const month = once || week ? date.slice(0, 7) : startSel;
   if (type === 'depense') saveCat(label); // patch 6 : catégorie corrigée pour ce libellé
@@ -4345,57 +4399,60 @@ form.addEventListener('submit', e => {
     }
     if (ep && once) {
       const ref = doc(ucol('epargne')), data = { op: F.op, label, amount, date, month, createdAt: Date.now() };
+      const q = F.op === 'solde' ? null : quiDoc(ref.id, { op: F.op, type: 'epargne' }, qs);
       const msg = F.op === 'solde' ? 'Solde enregistré' : F.op === 'retrait' ? 'Retrait noté' : 'Mis de côté';
-      if (pre.length) { const b = writeBatch(db); pre.forEach(([r, d]) => b.set(r, d)); b.set(ref, data); write(b.commit(), msg); }
-      else write(setDoc(ref, data), msg);
+      if (pre.length) { const b = writeBatch(db); pre.forEach(([r, d]) => b.set(r, d)); b.set(ref, data); if (q) b.set(q[0], q[1], { merge: true }); write(b.commit(), msg); }
+      else write(setAvecQui(ref, data, q), msg);
       if (F.op !== 'solde' && epOn()) askPassed({ id: ref.id, op: F.op, label, amount, date, createdAt: Date.now() });
     }
-    else if (ep) addFixe('periodiques', { type: 'epargne', label, amount, urssaf: false, freq: f, start: month, end: null, createdAt: Date.now() }, jour, 'Versement automatique ajouté ' + aPartir(month), pre);
+    else if (ep) addFixe('periodiques', { type: 'epargne', label, amount, urssaf: false, freq: f, start: month, end: null, createdAt: Date.now() }, jour, 'Versement automatique ajouté ' + aPartir(month), pre, qs);
     else if (once) {
       const ref = doc(ucol('entries'));
-      write(setDoc(ref, { type, label, amount, urssaf, date, month, createdAt: Date.now() }), (S.view === 'mois' && month !== S.month) ? 'Enregistré en ' + mLabel(month) : 'Enregistré');
+      write(setAvecQui(ref, { type, label, amount, urssaf, date, month, createdAt: Date.now() }, quiDoc(ref.id, { type, urssaf }, qs)), (S.view === 'mois' && month !== S.month) ? 'Enregistré en ' + mLabel(month) : 'Enregistré');
       askPassed({ id: ref.id, kind: 'entry', type, label, amount, date, createdAt: Date.now() });
     }
-    else if (week) addHebdo({ type, label, amount, urssaf, wday: wdayOf(date), start: date, end: null, createdAt: Date.now() }, 'Fixe ajouté : chaque ' + WDAYS[wdayOf(date) - 1] + ' dès le ' + dShort(date));
-    else if (f === 'mois') addFixe('recurring', { type, label, amount, urssaf, start: month, end: null, createdAt: Date.now() }, jour, 'Fixe ajouté ' + aPartir(month));
-    else addFixe('periodiques', { type, label, amount, urssaf, freq: f, start: month, end: null, createdAt: Date.now() }, jour, 'Fixe ajouté : ' + FREQ_LABEL[f] + ' ' + aPartir(month));
+    else if (week) addHebdo({ type, label, amount, urssaf, wday: wdayOf(date), start: date, end: null, createdAt: Date.now() }, 'Fixe ajouté : chaque ' + WDAYS[wdayOf(date) - 1] + ' dès le ' + dShort(date), qs);
+    else if (f === 'mois') addFixe('recurring', { type, label, amount, urssaf, start: month, end: null, createdAt: Date.now() }, jour, 'Fixe ajouté ' + aPartir(month), null, qs);
+    else addFixe('periodiques', { type, label, amount, urssaf, freq: f, start: month, end: null, createdAt: Date.now() }, jour, 'Fixe ajouté : ' + FREQ_LABEL[f] + ' ' + aPartir(month), null, qs);
   } else if (mode === 'edit-entry') {
     // Repartir du document lu : un champ ajouté par une version plus récente n'est jamais effacé.
-    write(setDoc(doc(ucol('entries'), o.id), Object.assign(plain(o), { type, label, amount, urssaf, date, month, createdAt: o.createdAt || Date.now() })), 'Modifié');
+    write(setAvecQui(doc(ucol('entries'), o.id), Object.assign(plain(o), { type, label, amount, urssaf, date, month, createdAt: o.createdAt || Date.now() }), quiDoc(o.id, { type, urssaf }, qs)), 'Modifié');
     // Déplacée à une autre date : si elle tombe avant le dernier solde noté, demander si elle était déjà passée.
     if (date !== o.date) askPassed({ id: o.id, kind: 'entry', type, label, amount, date, createdAt: o.createdAt || 0, moved: true });
   } else if (mode === 'edit-ep') {
     butSuit(o, label);
-    write(setDoc(doc(ucol('epargne'), o.id), Object.assign(plain(o), { op: F.op, label, amount, date, month, createdAt: o.createdAt || Date.now() })), 'Modifié');
+    write(setAvecQui(doc(ucol('epargne'), o.id), Object.assign(plain(o), { op: F.op, label, amount, date, month, createdAt: o.createdAt || Date.now() }), F.op === 'solde' ? null : quiDoc(o.id, { op: F.op, type: 'epargne' }, qs)), 'Modifié');
     if (date !== o.date && F.op !== 'solde' && epOn()) askPassed({ id: o.id, op: F.op, label, amount, date, createdAt: o.createdAt || 0, moved: true });
   } else if (mode === 'edit-heb') {
-    saveHebdo(o, { type, label, amount, urssaf, start: date }, cm);
+    saveHebdo(o, { type, label, amount, urssaf, start: date }, cm, qs);
   } else {
-    saveFixe(o, COL[mode], f, { type, label, amount, urssaf, start: startSel }, cm, jour);
+    saveFixe(o, COL[mode], f, { type, label, amount, urssaf, start: startSel }, cm, jour, qs);
   }
 });
 // Patch 6 : premier fixe hebdo → `dataVersion` 2 dans les réglages, dans la même écriture (les appareils pas à jour
 // passent en lecture seule au lieu d'oublier ces fixes ; accord du propriétaire du 29/10/2026).
-function addHebdo(data, msg) {
-  const b = writeBatch(db);
-  b.set(doc(ucol('hebdo')), data);
+function addHebdo(data, msg, qs) {
+  const b = writeBatch(db), ref = doc(ucol('hebdo')), q = quiDoc(ref.id, data, qs);
+  b.set(ref, data);
+  if (q) b.set(q[0], q[1], { merge: true });
   if (S.dataVersion < 2) b.set(uref('meta', 'settings'), { dataVersion: 2 }, { merge: true });
   write(b.commit(), msg);
 }
 // Modifier un fixe hebdo : comme les autres fixes, un nouveau montant en cours de route garde le passé (l'ancien
 // s'arrête au mois d'avant, un nouveau prend le relais au premier passage du mois) ; changer le jour de départ le réécrit.
-function saveHebdo(o, vals, cm) {
+function saveHebdo(o, vals, cm, qs) {
   const ref = doc(ucol('hebdo'), o.id), st0 = o.start.slice(0, 7);
   const started = st0 < cm && (!o.end || o.end >= cm);
   const valueChanged = vals.amount !== Number(o.amount) || vals.type !== o.type || vals.urssaf !== !!o.urssaf;
   const nd = Object.assign({}, vals, { wday: wdayOf(vals.start) });
   if (vals.start === o.start && valueChanged && started) {
     const ns = firstWday(cm, o.wday) || cm + '-01';
-    const b = writeBatch(db);
+    const b = writeBatch(db), nref = doc(ucol('hebdo')), q = quiDoc(nref.id, vals, qs, o.id);
     b.set(ref, Object.assign(plain(o), { label: vals.label, end: addM(cm, -1) }));
-    b.set(doc(ucol('hebdo')), Object.assign(plain(o), nd, { start: ns, end: o.end || null, createdAt: Date.now() }));
+    if (q) b.set(q[0], q[1], { merge: true }); // patch 13 : le nouveau fixe garde sa personne
+    b.set(nref, Object.assign(plain(o), nd, { start: ns, end: o.end || null, createdAt: Date.now() }));
     write(b.commit(), 'Nouveau montant dès le ' + dShort(ns));
-  } else write(setDoc(ref, Object.assign(plain(o), nd)), 'Modifié');
+  } else write(setAvecQui(ref, Object.assign(plain(o), nd), quiDoc(o.id, vals, qs)), 'Modifié');
 }
 // Solde du compte (patch 3) : fenêtre pour noter ce qu'on a sur son compte, avec l'historique (jamais effacé).
 const SD = { neg: false, date: TODAY };
@@ -4466,13 +4523,14 @@ function setPointage(id, passee) {
 }
 // Nouveau fixe (identifiant connu d'avance pour ranger son jour à part, collection `jours`, patch 3).
 // pre : écritures liées envoyées avec (solde de départ d'un nouveau compte d'épargne).
-function addFixe(col, data, jour, msg, pre) {
-  const ref = doc(ucol(col)), linked = pre || [];
-  if (jour || linked.length) {
+function addFixe(col, data, jour, msg, pre, qs) {
+  const ref = doc(ucol(col)), linked = pre || [], q = quiDoc(ref.id, data, qs);
+  if (jour || q || linked.length) {
     const b = writeBatch(db);
     linked.forEach(([r, d]) => b.set(r, d));
     b.set(ref, data);
     if (jour) b.set(doc(ucol('jours'), ref.id), { jour, createdAt: Date.now() });
+    if (q) b.set(q[0], q[1], { merge: true });
     write(b.commit(), msg);
   } else write(setDoc(ref, data), msg);
 }
@@ -4481,11 +4539,12 @@ function addFixe(col, data, jour, msg, pre) {
 // l'ancien s'arrête au mois d'avant et un nouveau prend le relais (même principe qu'avant le patch 2).
 // Changer le mois de départ réécrit le fixe avec ce nouveau départ (comme avant le patch 2). Les deux écritures partent
 // ensemble (writeBatch) : jamais l'une sans l'autre. Aucun fixe n'est supprimé par une modification.
-function saveFixe(o, src, f, vals, cm, jour) {
+function saveFixe(o, src, f, vals, cm, jour, qs) {
   // Patch 3 : le jour du fixe (jours/{id}) suit le fixe ; un nouveau document créé en cours de route le reprend.
   const j = jour || jourOf(o.id);
   // Fusion : un champ ajouté plus tard à `jours` par une version plus récente n'est jamais effacé.
-  const setJour = (b, id) => { if (j && (id !== o.id || j !== jourOf(o.id))) b.set(doc(ucol('jours'), id), id === o.id && jourOf(o.id) ? { jour: j } : { jour: j, createdAt: Date.now() }, { merge: true }); };
+  // Patch 13 : la personne aussi.
+  const setJour = (b, id) => { const q = quiDoc(id, vals, qs, o.id); if (q) b.set(q[0], q[1], { merge: true }); if (j && (id !== o.id || j !== jourOf(o.id))) b.set(doc(ucol('jours'), id), id === o.id && jourOf(o.id) ? { jour: j } : { jour: j, createdAt: Date.now() }, { merge: true }); };
   const dst = vals.type === 'epargne' || f !== 'mois' ? 'periodiques' : 'recurring';
   const moved = dst !== src;
   const past = o.start < cm;
@@ -4955,6 +5014,15 @@ document.addEventListener('click', e => {
   else if (a === 'nt-save') saveNote();
   else if (a === 'nt-del') delNote(t);
   else if (a === 'rep-hide') hideRepere();
+  // Patch 13 : foyer.
+  else if (a === 'pc-open') pcToggle(t);
+  else if (a === 'mb-add') openMembre(null);
+  else if (a === 'mb-open') openMembre(t.dataset.id);
+  else if (a === 'mb-coul') { MB.couleur = t.dataset.v; $$('#mb-coul .dot').forEach(b => b.setAttribute('aria-pressed', String(b === t))); }
+  else if (a === 'mb-pro') { MB.pro = t.dataset.v === '1'; $$('#mb-pro button').forEach(b => b.setAttribute('aria-pressed', String(b === t))); const x = $('#mb-taux-field'); if (x.hidden === MB.pro) { x.hidden = !MB.pro; if (MB.pro) riseIn(x); } $('#mb-error').textContent = ''; }
+  else if (a === 'mb-save') saveMembre();
+  else if (a === 'mb-del') delMembre(t);
+  else if (a === 'partage') setPartage(t.dataset.v);
   else if (a === 'draft-open') { if (DRAFT) openSheet({ restore: DRAFT }); }
   else if (a === 'draft-del') draftDrop();
   else if (a === 'goto-month') { hideBubble(); S.month = t.dataset.month; S.year = pYM(S.month).y; setView('mois'); }
@@ -5258,8 +5326,10 @@ document.addEventListener('visibilitychange', checkDay);
 // version d'avant, qui ignore ces deux listes.
 // Format 6 (patch 10) : ajoute `dettes` et `dettes-versements`, ignorées de même par les versions d'avant.
 // Format 7 (patch 12) : ajoute `budgets`, `buts` et `notes`, ignorées de même par les versions d'avant.
+// Format 8 (patch 13) : ajoute `qui` (à qui est chaque opération), ignorée de même ; les personnes du foyer sont dans `settings`,
+// remises seulement si le compte n'en a pas encore.
 const BK = { busy: false, status: '', err: false, due: false, triedAuto: false, list: null, plan: null, link: null };
-const BK_COLS = ['entries', 'recurring', 'periodiques', 'epargne', 'jours', 'soldes', 'pointages', 'urssaf', 'hebdo', 'categories', 'dettes', 'dettes-versements', 'budgets', 'buts', 'notes'];
+const BK_COLS = ['entries', 'recurring', 'periodiques', 'epargne', 'jours', 'soldes', 'pointages', 'urssaf', 'hebdo', 'categories', 'dettes', 'dettes-versements', 'budgets', 'buts', 'notes', 'qui'];
 // Déconnexion / changement de compte : on oublie tout (jeton Google, restauration en attente…).
 function resetBackupState() {
   Object.assign(BK, { busy: false, status: '', err: false, due: false, triedAuto: false, list: null, plan: null, link: null });
@@ -5288,7 +5358,7 @@ async function readAccount() {
 function backupFrom(acc) {
   const st = acc.st;
   const dv = st.exists() ? Math.max(1, Math.min(DATA_VERSION, Number(st.data().dataVersion) || 1)) : 1;
-  const o = { app: 'P-Flow', format: 7, dataVersion: dv, appVersion: RAW_VERSION, exportedAt: new Date().toISOString(), settings: st.exists() ? cleanDoc(st.data()) : null };
+  const o = { app: 'P-Flow', format: 8, dataVersion: dv, appVersion: RAW_VERSION, exportedAt: new Date().toISOString(), settings: st.exists() ? cleanDoc(st.data()) : null };
   BK_COLS.forEach(c => { o[c] = acc.cols[c].map(d => Object.assign({ id: d.id }, cleanDoc(d.data()))); });
   return o;
 }
@@ -5307,6 +5377,7 @@ function validItem(it, kind) {
   if (kind === 'budgets') return budgetOk(it);
   if (kind === 'buts') return butOk(it);
   if (kind === 'notes') return noteOk(it);
+  if (kind === 'qui') return typeof it.membre === 'string' && ID_RE.test(it.membre);
   if (kind === 'urssaf') return /^\d{4}-(\d{2}|T[1-4])$/.test(it.id) && (it.payee === false || (it.payee === true && typeof it.montant === 'number' && isFinite(it.montant) && it.montant >= 0 && DATE_RE.test(it.date)));
   // Patch 9 (sécurité) : montant et libellé dans des bornes raisonnables (fichier piégé ou abîmé).
   const amt = typeof it.amount === 'number' && isFinite(it.amount) && Math.abs(it.amount) <= 1e9;
@@ -5330,11 +5401,14 @@ function parseBackup(text) {
     r[c] = arr.filter(x => validItem(x, c));
     r.invalid += arr.length - r[c].length;
   }
+  // Patch 13 : personnes du foyer, nettoyées (jamais le réglage brut du fichier).
+  const fy = normFoyer(o.settings && o.settings.foyer, ACCENTS.map(([k]) => k));
+  r.foyer = fy.membres.length ? fy : null;
   return r;
 }
 async function planRestore(bk, source) {
   const snaps = await fromServer(Promise.all(BK_COLS.map(c => getDocsFromServer(ucol(c)))));
-  const plan = { source, when: bk.when, invalid: bk.invalid, total: {}, add: {} };
+  const plan = { source, when: bk.when, invalid: bk.invalid, total: {}, add: {}, foyer: bk.foyer && !S.settings.foyer.membres.length ? bk.foyer : null };
   BK_COLS.forEach((c, i) => { const have = new Set(snaps[i].docs.map(d => d.id)); plan.total[c] = bk[c].length; plan.add[c] = bk[c].filter(x => !have.has(x.id)); });
   return plan;
 }
@@ -5343,7 +5417,8 @@ function countTxt(n) {
   const parts = [plural(n.entries, 'opération'), plural(n.recurring + n.periodiques, 'fixe')];
   if (n.epargne) parts.push(plural(n.epargne, 'opération') + ' d\'épargne');
   if (n.soldes) parts.push(plural(n.soldes, 'solde') + ' du compte');
-  if ((n.jours || 0) + (n.pointages || 0)) parts.push(plural(n.jours + n.pointages, 'détail') + ' (jours des fixes, opérations pointées)');
+  const det = (n.jours || 0) + (n.pointages || 0) + (n.qui || 0);
+  if (det) parts.push(plural(det, 'détail') + ' (jours des fixes, opérations pointées' + (n.qui ? ', à qui elles sont' : '') + ')');
   if (n.urssaf) parts.push(plural(n.urssaf, 'paiement') + ' de l\'URSSAF');
   if (n.hebdo) parts.push(plural(n.hebdo, 'fixe') + ' chaque semaine');
   if (n.categories) parts.push(plural(n.categories, 'catégorie') + ' corrigée' + (n.categories > 1 ? 's' : ''));
@@ -5360,8 +5435,9 @@ function applyRestore(plan) {
   for (const c of BK_COLS) for (const x of plan.add[c]) jobs.push(setDoc(doc(ucol(c), x.id), strip(x)));
   // Patch 6 : des fixes hebdo remis → le compte passe en version 2 (comme à l'ajout du premier fixe hebdo).
   if (plan.add.hebdo && plan.add.hebdo.length && S.dataVersion < 2) jobs.push(setDoc(uref('meta', 'settings'), { dataVersion: 2 }, { merge: true }));
+  if (plan.foyer) jobs.push(setDoc(uref('meta', 'settings'), { foyer: { partage: plan.foyer.partage, membres: Object.fromEntries(plan.foyer.membres.map(({ id, ...m }) => [id, m])) } }, { merge: true })); // patch 13
   const n = Object.fromEntries(BK_COLS.map(c => [c, plan.add[c].length]));
-  write(Promise.all(jobs), countTxt(n) + ' remis');
+  write(Promise.all(jobs), plan.foyer && !Object.values(n).some(Boolean) ? 'Personnes du foyer remises' : countTxt(n) + ' remis');
   BK.plan = null; renderBackup();
 }
 function fmtWhen(iso) {
@@ -5500,7 +5576,7 @@ function renderBackup() {
     const n = Object.fromEntries(BK_COLS.map(c => [c, plan.add[c].length])), total = Object.values(n).reduce((a, b) => a + b, 0);
     p.innerHTML = '<p><b>Sauvegarde du ' + esc(fmtWhen(plan.when)) + '</b> (' + esc(plan.source) + ')</p>' +
       '<p class="hint">Elle contient ' + countTxt(plan.total) + '.' + (plan.invalid ? ' ' + plural(plan.invalid, 'ligne illisible') + ' ignorée' + (plan.invalid > 1 ? 's' : '') + '.' : '') + '</p>' +
-      (total ? '<p>À remettre dans ton compte : <b>' + countTxt(n) + '</b> qui manquent. Ce qui est déjà dans ton compte ne change pas, et rien n\'est supprimé.</p>' +
+      (total || plan.foyer ? '<p>À remettre dans ton compte : <b>' + (total ? countTxt(n) : '') + (plan.foyer ? (total ? ', plus ' : '') + 'les personnes du foyer' : '') + '</b> qui manquent. Ce qui est déjà dans ton compte ne change pas, et rien n\'est supprimé.</p>' +
         '<div class="btn-row"><button class="btn primary" data-act="restore-go">Remettre ce qui manque</button><button class="btn ghost" data-act="restore-cancel">Annuler</button></div>'
         : '<p>Ton compte contient déjà tout ce qu\'il y a dans cette sauvegarde.</p><div><button class="btn ghost" data-act="restore-cancel">Fermer</button></div>');
   }
@@ -5540,6 +5616,173 @@ function maybeSoldeAsk() {
 // Déjà gardé sur l'appareil et envoyé au retour du réseau (cache Firestore) : un bandeau le dit, puis « Envoyé ».
 // Ce qui a besoin d'internet (Google Drive, copie, mises à jour, import) le dit au lieu d'échouer.
 function needNet() { if (navigator.onLine) return false; toast('Pas de réseau : réessaie une fois connecté.', true); return true; }
+
+/* ---------- foyer : personnes, « Qui ? » et part de chacun (patch 13) ---------- */
+// Initiale d'une personne ; deux lettres si quelqu'un d'autre a la même (Camille, Chloé → Ca, Ch).
+function initiale(m) {
+  const a = Array.from(m.nom), k = fold(a[0]);
+  return foyer().all.some(x => x.id !== m.id && fold(Array.from(x.nom)[0]) === k) ? a.slice(0, 2).join('') : a[0].toUpperCase();
+}
+const avatar = (id, cls) => { const m = foyer().par.get(id), t = m ? initiale(m) : ''; return m ? '<span class="av av-' + m.couleur + (t.length > 1 ? ' duo' : '') + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + esc(t) + '</span>' : '<span class="av' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + ico('foyer') + '</span>'; };
+// Pastille au coin de l'icône d'une ligne : à qui elle est (rien = commun, ou une seule personne).
+function quiBadge(it) {
+  if (!foyer().multi) return '';
+  const m = foyer().par.get(quiOf(it));
+  return m ? avatar(m.id, 'b') + '<span class="vh">' + esc(m.nom) + '</span>' : '';
+}
+const pcPct = x => Math.round(x * 100) + '\u00a0%';
+// Carte « Part de chacun » : la même dans Mois (un mois) et dans Année (cumul depuis janvier). Toucher une personne = le détail.
+const pcShown = new WeakMap();
+function renderParts(el, k, P, ok) {
+  const was = !el.hidden && pcShown.get(el) === String(k);
+  if (!ok && !el.hidden) return; // données en route : la carte garde sa place
+  el.hidden = !P;
+  pcShown.set(el, String(k));
+  if (!P) return;
+  const line = (op, sw, l, v, cls) => '<div' + (cls ? ' class="' + cls + '"' : '') + '><dt><span class="op">' + (op || '&nbsp;') + '</span><i class="sw ' + sw + '"></i><span class="cl">' + l + '</span></dt><dd>' + eur(v) + '</dd></div>';
+  const key = el.id, items = P.map(p => {
+    const m = foyer().par.get(p.id), kk = key + ':' + p.id, open = S.pcOpen.has(kk), neg = p.reste < 0;
+    const tot = Math.max(p.nets, r2(p.commun + p.perso + Math.max(0, p.ep))) || 1, seg = (c, v) => (v / tot > 0.004 ? '<i class="' + c + '" style="flex:' + (v / tot).toFixed(4) + '"></i>' : '');
+    const det = open ? '<dl class="cascade">' + line('', 's-net', isPro() ? 'Revenus nets' : 'Revenus', p.nets) + line(MINUS, 'b-com', 'Sa part du commun' + (p.part != null ? '<small>' + pcPct(p.part) + '</small>' : ''), p.commun) + line(MINUS, 's-dep', 'Dépenses perso', p.perso) +
+      (epOn() ? line(p.ep < 0 ? '+' : MINUS, 's-ep', p.ep < 0 ? 'Épargne reprise' : 'Épargne', Math.abs(p.ep)) : '') + line('=', neg ? 's-manque' : 's-reste', neg ? 'Il manque' : 'Reste', Math.abs(p.reste), 'tot') + '</dl>' : '';
+    return '<div class="pc-item"><button type="button" class="row pc-row" data-act="pc-open" data-k="' + esc(kk) + '" aria-expanded="' + open + '">' + avatar(p.id) + '<span class="row-main"><span class="row-label">' + esc(m.nom) + '</span><span class="row-meta">' + esc(eur0(p.nets)) + ' de revenus</span></span>' +
+      '<span class="row-amt' + (neg ? ' neg' : '') + '">' + eur(Math.abs(p.reste)) + '<small>' + (neg ? 'il manque' : 'reste') + '</small></span>' + ico('down', 'chev') + '</button>' +
+      '<div class="bar" aria-hidden="true">' + seg('b-com', p.commun) + seg('b-per', p.perso) + seg('b-ep', p.ep) + seg('b-res', p.reste) + '</div>' + det + '</div>';
+  }).join('');
+  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Part de chacun</h3>' + infoBtn(key, 'Part de chacun') + '</span></div>' +
+    infoBubble(key, 'Ce qu\'il reste à chacun : ses revenus, moins ses dépenses, son épargne et sa part du commun. Le partage se règle dans Réglages → Foyer.') +
+    '<div>' + items + '</div><div class="mini-legend pc-leg"><span><i class="sw b-com"></i>Commun</span><span><i class="sw b-per"></i>Perso</span>' + (epOn() ? '<span><i class="sw b-ep"></i>Épargne</span>' : '') + '<span><i class="sw b-res"></i>Reste</span></div>';
+  if (!was) riseIn(el);
+}
+function pcToggle(t) {
+  const k = t.dataset.k, open = !S.pcOpen.has(k);
+  foldToggle({ sel: foldSel('pc-open', k), open, block: true, items: h => $$('.cascade', h.parentElement),
+    apply: () => { if (open) S.pcOpen.add(k); else S.pcOpen.delete(k); if (S.view === 'mois') renderMois(); else if (S.view === 'annee') render(); } });
+}
+
+/* ----- « Qui ? » dans la fenêtre d'ajout ----- */
+// F.qui : personne choisie ('' = commun), null = pas de foyer. Proposé d'après la dernière opération du même libellé.
+function guessQui() {
+  if (!foyerOn()) { F.qui = null; return; }
+  if (F.mode !== 'new' || F.quiTouched) { if (F.qui == null || (F.qui && !foyer().par.has(F.qui))) F.qui = quiOf(F.orig || { id: '', type: F.type }); return; }
+  const l = fold($('#f-label').value), rev = F.type === 'revenu', ep = F.type === 'epargne';
+  let best = null, t = -Infinity;
+  if (l) for (const arr of ep ? [S.epargne, S.periodiques] : F.type === 'dette' ? [S.dettes] : [S.entries, S.recurring, S.periodiques, S.hebdo]) for (const it of arr) {
+    if (fold(it.label) !== l || (!ep && F.type !== 'dette' && (it.type === 'revenu') !== rev) || (ep && arr === S.periodiques && it.type !== 'epargne')) continue;
+    const ti = Number(it.createdAt) || 0; if (ti >= t) { t = ti; best = it; }
+  }
+  const q = quiOf(best || { id: '', type: rev ? 'revenu' : 'depense', urssaf: rev && isPro() });
+  F.qui = q && foyer().par.get(q).off ? '' : q;
+}
+// Le revenu de cette personne peut être soumis à l'URSSAF. Une opération déjà soumise le reste tant qu'on ne change pas la personne.
+const quiPro = () => isPro() && (F.qui == null || foyer().pro.includes(F.qui) || (F.mode !== 'new' && !!F.orig && !!F.orig.urssaf && F.qui === F.qui0));
+function quiUi() {
+  const box = $('#f-qui-field'), seg = $('#qui-seg');
+  box.hidden = F.qui == null || (F.type === 'epargne' && F.op === 'solde');
+  if (box.hidden) return;
+  const ms = foyer().ms.slice(), cur = foyer().par.get(F.qui); if (cur && cur.off) ms.push(cur);
+  const sig = JSON.stringify(ms.map(m => [m.id, m.nom, m.couleur]));
+  if (seg.dataset.sig !== sig) { // mêmes boutons gardés : le fond du choix glisse
+    seg.dataset.sig = sig; seg.classList.remove('has-ind'); seg.classList.toggle('haut', ms.length > 2);
+    seg.innerHTML = [['', 'Commun']].concat(ms.map(m => [m.id, m.nom])).map(([id, nom]) => '<button type="button" data-q="' + esc(id) + '">' + avatar(id, 's') + '<span>' + esc(nom) + '</span></button>').join('');
+  }
+  $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === F.qui)));
+}
+$('#qui-seg').addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (!b) return; F.qui = b.dataset.q; F.quiTouched = true; syncSheet(true); });
+$('#f-label').addEventListener('input', () => { if (F.mode !== 'new' || F.quiTouched || F.qui == null) return; const q = F.qui; guessQui(); if (F.qui !== q) syncSheet(true); });
+// Attribution à écrire avec l'opération `id` ([référence, données], ou null si rien ne change). `it` : l'opération enregistrée ;
+// `from` : celle qu'elle remplace (un fixe coupé en deux garde sa personne, même si le foyer n'est plus affiché).
+function quiDoc(id, it, sel, from) {
+  const had = S.qui.find(x => x.id === id), data = v => [doc(ucol('qui'), id), had ? { membre: v } : { membre: v, createdAt: Date.now() }];
+  if (sel == null) { const o = from && from !== id && S.qui.find(x => x.id === from); return o ? data(o.membre) : null; }
+  const m = foyer().par.get(sel);
+  if (quiOf(Object.assign({}, it, { id })) === sel && (had || !(m && Object.keys(m.taux).length))) return null; // déjà ce qui s'affiche
+  return data(sel || COMMUN);
+}
+// Écrit un document avec son attribution, ensemble (jamais l'un sans l'autre).
+function setAvecQui(ref, data, q) {
+  if (!q) return setDoc(ref, data);
+  const b = writeBatch(db); b.set(ref, data); b.set(q[0], q[1], { merge: true }); return b.commit();
+}
+
+/* ----- Réglages → Foyer ----- */
+const COUL_ORDRE = ['rose', 'turquoise', 'ambre', 'violet', 'vert', 'orange', 'bleu', 'rouge', 'graphite'];
+const tauxMembre = (m, y) => { const t = tauxPropre(m, y); return t == null ? rateFor(y) : t; };
+function renderFoyer() {
+  const f = foyer(), n = f.ms.length, y = NOW.getFullYear();
+  $('#sh-foyer').textContent = n ? f.ms.map(m => m.nom).join(', ') : 'Vous êtes plusieurs ?';
+  $('#fy-vide').hidden = n > 0; $('#fy-gens').hidden = !n; $('#fy-partage').hidden = n < 2;
+  if (!n) return;
+  $('#fy-list').innerHTML = f.ms.map(m => '<button type="button" class="row" data-act="mb-open" data-id="' + esc(m.id) + '">' + avatar(m.id) + '<span class="row-main"><span class="row-label">' + esc(m.nom) + '</span><span class="row-meta">' +
+    esc(f.pro.includes(m.id) ? 'Auto-entrepreneur · URSSAF ' + pctf(tauxMembre(m, y)) : 'Particulier') + '</span></span>' + ico('right', 'chev') + '</button>').join('');
+  $('#fy-add').hidden = n >= MEMBRES_MAX;
+  const p0 = f.pro.length ? f.par.get(f.pro[0]) : f.ms[0];
+  $('#fy-note').textContent = n < 2 ? 'Ajoute une autre personne pour voir la part de chacun.'
+    : 'Sans « Qui ? » : les revenus vont à ' + f.ms[0].nom + (p0.id !== f.ms[0].id ? ' (soumis à l\'URSSAF : à ' + p0.nom + ')' : '') + ', les dépenses en commun.';
+  if (n < 2) return;
+  const partage = S.settings.foyer.partage;
+  $$('#partage-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === partage)));
+  $('#partage-hint').textContent = partage === 'egal' ? 'Chacun paie la même part.' : 'Qui gagne plus paie plus, d\'après les revenus nets du mois.';
+  const P = ready() && entCovered(CUR) ? partsDuMois(CUR) : null, box = $('#fy-part'), com = P ? r2(P.reduce((a, p) => a + p.commun, 0)) : 0;
+  box.hidden = !P || !com;
+  if (!box.hidden) box.innerHTML = '<span class="hint">En ' + MONTHS[pYM(CUR).m - 1] + '</span>' + P.map(p => '<div class="r"><span class="l">' + avatar(p.id, 's') + esc(f.par.get(p.id).nom) + '</span><span class="p">' + pcPct(p.part) + '</span><span class="a">' + eur(p.commun) + '</span></div>').join('');
+}
+function setPartage(v) {
+  if (blocked() || (v !== 'egal' && v !== 'revenus') || v === S.settings.foyer.partage) return;
+  $$('#partage-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  write(setDoc(uref('meta', 'settings'), { foyer: { partage: v } }, { merge: true }), v === 'egal' ? 'Parts égales' : 'Selon les revenus');
+}
+const MB = { id: null, couleur: 'rose', pro: false };
+// Un autre auto-entrepreneur utilise déjà le taux du compte : cette personne a le sien, à part.
+const mbPropre = () => { const m = foyer().par.get(MB.id); return !!(m && Object.keys(m.taux).length) || foyer().pro.some(id => id !== MB.id && !Object.keys(foyer().par.get(id).taux).length); };
+function openMembre(id) {
+  if (blocked()) return;
+  const f = foyer(), m = id ? f.par.get(id) : null, pris = f.ms.filter(x => x.id !== id).map(x => x.couleur);
+  if (id && !m) return;
+  MB.id = id || null; MB.pro = m ? f.pro.includes(m.id) : !f.ms.length && isPro();
+  MB.couleur = m ? m.couleur : COUL_ORDRE.find(c => !pris.includes(c)) || COUL_ORDRE[0];
+  const y = NOW.getFullYear(), t = tauxPropre(m, y), v = t != null ? t : mbPropre() ? null : S.settings.taux[y] != null || isPro() ? rateFor(y) : null;
+  openPanel(m ? m.nom : f.ms.length ? 'Ajouter une personne' : 'Commence par toi',
+    '<div class="field"><label class="field-label" for="mb-nom">Prénom ou surnom</label><input class="input" id="mb-nom" maxlength="' + NOM_MAX + '" autocomplete="off" value="' + esc(m ? m.nom : '') + '"></div>' +
+    '<div class="field"><span class="field-label">Couleur</span><div class="palette accents" id="mb-coul" role="group" aria-label="Couleur">' + ACCENTS.map(([k, n, l, d]) => { const p = f.ms.find(x => x.id !== id && x.couleur === k); return '<button type="button" class="dot' + (p ? ' taken' : '') + '" data-act="mb-coul" data-v="' + k + '" style="background:' + (isDark() ? d : l) + '" aria-pressed="' + (k === MB.couleur) + '"' + (p ? ' disabled' : '') + ' aria-label="' + n + (p ? ', prise par ' + esc(p.nom) : '') + '">' + ico('check') + '</button>'; }).join('') + '</div></div>' +
+    '<div class="field"><span class="field-label">Profil</span><div class="seg" id="mb-pro" role="group" aria-label="Profil"><button type="button" data-act="mb-pro" data-v="0" aria-pressed="' + !MB.pro + '">Particulier</button><button type="button" data-act="mb-pro" data-v="1" aria-pressed="' + MB.pro + '">Auto-entrepreneur</button></div></div>' +
+    '<div class="field" id="mb-taux-field"' + (MB.pro ? '' : ' hidden') + '><span class="field-label">Taux URSSAF</span><div class="rate-row"><b>' + y + '</b><input class="input" id="mb-taux" inputmode="decimal" autocomplete="off" placeholder="21,2" value="' + (v == null ? '' : esc(NUM.format(v))) + '" aria-label="Taux URSSAF ' + y + '"><span class="unit">%</span></div>' + (mbPropre() ? '<p class="hint">Versement libératoire compris.</p>' : '') + '</div>' +
+    '<p class="error" id="mb-error" role="alert"></p>' +
+    '<div><button type="button" class="btn primary block" data-act="mb-save">Enregistrer</button></div>' + (m ? '<div><button type="button" class="btn ghost danger block" data-act="mb-del">Retirer du foyer</button></div>' : ''));
+  if (!m) setTimeout(() => { const i = $('#mb-nom'); if (i && layerOpen(pbg)) i.focus({ preventScroll: true }); }, 320);
+}
+function saveMembre() {
+  if (blocked()) return;
+  const err = t => { $('#mb-error').textContent = t; }, f = foyer(), y = NOW.getFullYear(), nom = nomPropre($('#mb-nom').value);
+  if (!nom) return err('Écris un prénom ou un surnom.');
+  if (f.ms.some(m => m.id !== MB.id && fold(m.nom) === fold(nom))) return err('Ce prénom est déjà pris : ajoute une lettre.');
+  if (!MB.id && f.ms.length >= MEMBRES_MAX) return err(MEMBRES_MAX + ' personnes au plus.');
+  // Ajouter quelqu'un qui avait été retiré : il retrouve ses opérations.
+  const back = MB.id ? null : f.all.find(m => m.off && fold(m.nom) === fold(nom)), id = MB.id || (back ? back.id : doc(ucol('qui')).id);
+  const m = { nom, couleur: MB.couleur, pro: MB.pro }, patch = {};
+  if (MB.pro) {
+    const v = parseAmount($('#mb-taux').value);
+    if (!(v >= 0 && v < 100)) return err('Indique le taux URSSAF, par exemple 21,2.');
+    if (mbPropre()) m.taux = { [y]: v }; else if (v !== rateFor(y) || S.settings.taux[y] == null) patch.taux = { [y]: v };
+  }
+  if (back) m.off = false; else if (!MB.id) m.createdAt = Date.now();
+  // Le profil du compte suit : auto-entrepreneur dès que quelqu'un l'est.
+  const pro = MB.pro || f.pro.some(x => x !== id);
+  if (pro !== isPro()) patch.pro = pro;
+  // `merge` : les autres personnes et les champs inconnus restent.
+  patch.foyer = { membres: { [id]: m } };
+  closePanel();
+  write(setDoc(uref('meta', 'settings'), patch, { merge: true }), MB.id ? 'Enregistré' : nom + (f.ms.length ? ' fait partie du foyer' : ' : enregistré'));
+}
+function delMembre(t) {
+  if (blocked()) return;
+  const m = foyer().par.get(MB.id); if (!m) return;
+  if (!t.classList.contains('armed')) { t.classList.add('armed'); t.textContent = 'Confirmer : ses opérations restent à son nom'; return; }
+  closePanel();
+  const set = off => write(setDoc(uref('meta', 'settings'), { foyer: { membres: { [m.id]: { off } } } }, { merge: true }));
+  set(true);
+  toastUndo(m.nom + ' ne fait plus partie du foyer', () => { if (!blocked()) { set(false); toast('Remis comme avant'); } });
+}
 
 /* ---------- didacticiel (patch 6, point 9) ---------- */
 // Visite sur la vraie appli : l'élément expliqué reste visible dans un « trou » du voile, une bulle en verre (même
@@ -5977,8 +6220,8 @@ $('#imp-bank').addEventListener('change', e => impFile(e.target, 'bank'));
 //   fenêtre des opérations est chargée).
 // - Une copie complète du compte est faite avant (Google Drive si activé, sinon fichier) ; si elle échoue, rien n'est effacé.
 // - Une période : opérations (`entries`), épargne (`epargne`), remboursements en plus d'une dette (`dettes-versements`,
-//   patch 10 ; les dettes restent, comme les fixes) et soldes notés (`soldes`) datés dedans, leurs `pointages`,
-//   paiements URSSAF (`urssaf`) des périodes entièrement comprises et notes (`notes`, patch 12) des mois compris. Jamais les
+//   patch 10 ; les dettes restent, comme les fixes) et soldes notés (`soldes`) datés dedans, leurs `pointages`
+//   et `qui` (patch 13), paiements URSSAF (`urssaf`) des périodes entièrement comprises et notes (`notes`, patch 12) des mois compris. Jamais les
 //   fixes (`recurring`, `periodiques`, `hebdo`, `jours`), les catégories corrigées, les budgets ni les buts d'épargne. « Annuler » réécrit les documents tels qu'ils étaient (gardés en mémoire).
 // - Tout remettre à zéro : toutes les collections de `users/{uid}`, puis `meta/settings` en dernier (→ premier démarrage
 //   guidé) ; jamais `allowlist`, `admins` ni `demandes`. « SUPPRIMER » à taper. Retour possible par « Remettre une copie ».
@@ -6013,6 +6256,7 @@ function erPlan(acc, kind, v) {
   if (kind !== 'jour') pick('urssaf', (o, id) => kind === 'mois' ? id === v : id.startsWith(v + '-'));
   const ops = new Set(del.filter(([c]) => c === 'entries' || c === 'epargne' || c === 'dettes-versements').map(([, d]) => d.id));
   pick('pointages', (o, id) => ops.has(id));
+  pick('qui', (o, id) => ops.has(id)); // patch 13 ; les personnes du foyer restent
   // Dette finie grâce à un remboursement effacé : ses mensualités reprendraient, on le dit avant.
   const gone = new Set(del.filter(([c]) => c === 'dettes-versements').map(([, d]) => d.id)), rep = [];
   if (gone.size) {
