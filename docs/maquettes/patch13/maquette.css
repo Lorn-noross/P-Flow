@@ -1,0 +1,46 @@
+/* Maquettes du patch 13, foyer (23/12/2026) : seulement ce qui s'ajoute à src/style.css. Point de départ du code, jamais chargé par l'appli.
+   Tout le reste (cartes, lignes, barres, boutons à choix, fenêtres, champs) réutilise les classes existantes. */
+
+/* Une personne : même rond que .row-ico, initiale dans sa couleur (teintes de l'accentuation). */
+.av{--p:var(--muted);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--p) 16%,var(--surface));color:var(--p);font-weight:700;font-size:calc(15*var(--u));line-height:1}
+.av svg.i{width:19px;height:19px}
+.av-rose{--p:#BD3477} .av-turquoise{--p:#097681}
+:root[data-scheme="dark"] .av-rose{--p:#F48CC0} :root[data-scheme="dark"] .av-turquoise{--p:#45C8D6}
+/* Petit rond dans un bouton à choix, et pastille au coin de l'icône d'une opération. */
+.av.s{width:20px;height:20px;font-size:calc(11*var(--u))} .av.s svg.i{width:13px;height:13px}
+.row-ico{position:relative}
+.row-ico .av.b{position:absolute;right:-5px;bottom:-4px;width:18px;height:18px;font-size:calc(10*var(--u));background:var(--p);color:#fff;box-shadow:0 0 0 2px var(--card-solid,var(--surface))}
+:root[data-scheme="dark"] .row-ico .av.b{color:#0A0E14}
+.seg.qui{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}
+.seg.qui button{display:flex;align-items:center;justify-content:center;gap:7px;font-size:calc(13.5*var(--u));min-width:0}
+.seg.qui.top{margin:0 auto 14px;padding:3px;gap:2px;background:var(--quick);border:1px solid var(--glass-line);max-width:326px}
+.seg.qui.top button{min-height:36px;font-size:calc(13*var(--u))}
+.seg.qui.top button[aria-pressed="true"]{color:var(--accent)}
+
+/* Part de chacun : la ligne d'une personne (touchable), sa barre, son détail. */
+.pc-card{display:grid;gap:4px}
+.pc-item+.pc-item{border-top:1px solid var(--line)}
+.pc-item .row{padding:12px 0 8px;gap:12px}
+.pc-item .row .chev{width:18px;height:18px;color:var(--muted);flex:none;margin-left:-2px;transition:transform .25s var(--ease)}
+.pc-item .row[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.pc-item .row-amt{font-weight:650;font-size:calc(16*var(--u))}
+.pc-item .row-amt small{font-weight:450}
+.pc-item .bar{height:8px;border-radius:4px;display:flex;gap:2px;margin:0 0 14px 48px}
+.pc-item .bar i{flex:none;border-radius:4px}
+.b-com{background:color-mix(in srgb,var(--c-dep) 48%,var(--surface))!important} .b-per{background:var(--c-dep)!important} .b-ep{background:var(--c-ep)!important} .b-res{background:var(--c-reste)!important}
+.pc-item .cascade{margin:-4px 0 10px 48px}
+.pc-item .cascade>div{padding:8px 0}
+.pc-leg{padding:12px 0 0;border-top:1px solid var(--line);justify-content:space-between;gap:8px 12px}
+
+/* Réglages → Foyer */
+.fy-list{display:grid;margin:-6px -8px}
+.fy-list .chev{width:18px;height:18px;color:var(--muted);flex:none}
+.fy-part{display:grid;gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.fy-part .l{display:flex;align-items:center;gap:10px;font-weight:580}
+.fy-part .r{display:grid;grid-template-columns:minmax(0,1fr) 48px 84px;align-items:center;gap:8px}
+.fy-part .p{text-align:right;color:var(--muted);font-size:calc(13.5*var(--u))}
+.fy-part .a{text-align:right;font-family:var(--f-data);font-size:calc(14*var(--u));font-variant-numeric:tabular-nums;white-space:nowrap}
+.fy-vide{display:grid;justify-items:center;text-align:center;gap:14px;padding:26px 18px 20px}
+.fy-vide .av{width:60px;height:60px} .fy-vide .av svg.i{width:30px;height:30px} .fy-vide .av{--p:var(--accent)}
+.fy-vide b{font-family:var(--f-display);font-size:calc(19*var(--u));font-weight:700;letter-spacing:-.01em}
+.fy-vide .btn{margin-top:4px}
