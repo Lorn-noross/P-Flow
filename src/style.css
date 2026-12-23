@@ -735,6 +735,7 @@ tfoot td{font-weight:600;border-bottom:0;border-top:2px solid var(--line)}
 .lockup .word{display:flex;font-size:calc(47*var(--u));letter-spacing:-.035em;line-height:1} .lockup .word span{display:block}
 .accueil{position:fixed;inset:0;z-index:5;overflow:hidden;cursor:pointer;touch-action:none}
 .accueil>*{position:absolute;left:50%;top:50%;opacity:0}
+.screen:has(.accueil) .lockup svg{position:relative;z-index:6;pointer-events:none} /* le montant glisse derrière le logo ; un toucher dessus passe aussi l'animation */
 .ac-ring{width:1280px;height:1280px;margin:-640px 0 0 -640px;border-radius:50%;background:radial-gradient(circle closest-side,transparent 86%,color-mix(in srgb,var(--accent) 14%,transparent) 92%,rgba(255,255,255,.72) 95.3%,color-mix(in srgb,var(--accent) 70%,transparent) 96.8%,color-mix(in srgb,var(--accent) 18%,transparent) 98.5%,transparent 100%)}
 .ac-pill{display:flex;gap:10px;align-items:center;white-space:nowrap;height:48px;margin-top:-24px;padding:0 18px;border-radius:999px;background:var(--sheen),var(--glass);border:1px solid var(--glass-line);box-shadow:var(--shadow-pill),var(--glass-rim);font-weight:600}
 .ac-pill b{font-weight:700;font-variant-numeric:tabular-nums}

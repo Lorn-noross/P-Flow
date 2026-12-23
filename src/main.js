@@ -906,12 +906,16 @@ function loginMsg() {
   el.textContent = m; el.hidden = !m;
   return m;
 }
-// Patch 15 : accueil animé, une fois par appareil et sans compte ouvert ; ensuite, l'ouverture courte ne change pas.
-// L'écran de chargement reste dessus pendant que src/accueil.js arrive ; en cas d'échec, connexion directe.
+// Patch 15 : accueil animé, chaque fois que l'écran de connexion arrive sans compte ouvert (ouverture, déconnexion), avec
+// d'autres montants (pf-accueil = numéro de la dernière scène jouée). L'écran affiché avant reste dessus pendant que
+// src/accueil.js arrive ; en cas d'échec, connexion directe.
 function accueil() {
-  if (lsGet('pf-accueil') || !motionOK()) return false;
-  lsSet('pf-accueil', 'vu');
-  import('./accueil.js').then(m => { if (S.user) return; $('#s-login').hidden = false; m.jouer({ $, $$, EASE, SPRING, EASE_IN, apres: Math.max(0, 1250 - performance.now()) + 380 }); show('s-login'); }, () => { if (!S.user) show('s-login'); });
+  if (!motionOK()) return false;
+  import('./accueil.js').then(m => {
+    if (S.user) return;
+    const t = m.tirage(parseInt(lsGet('pf-accueil'), 10)); lsSet('pf-accueil', String(t.i));
+    $('#s-login').hidden = false; m.jouer({ $, $$, EASE, SPRING, EASE_IN, apres: Math.max(0, 1250 - performance.now()) + 380, t }); show('s-login');
+  }, () => { if (!S.user) show('s-login'); });
   return true;
 }
 onAuthStateChanged(auth, user => {
