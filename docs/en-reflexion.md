@@ -38,6 +38,10 @@ Rappel : le dépôt est public, les noms affichés seront visibles de tous.
 
 **En attente** : la sœur du propriétaire (graphiste) doit encore modifier le logo. Version agrandie de l'icône rangée dans `assets/branding/icone-pf-upscale-2664.png`, **pas intégrée** à l'appli et **pas une icône finale**. Quand la version validée arrive : procédure « Nouvelle icône » de `CLAUDE.md` (APK et web), dans le patch en cours.
 
+## Version entreprise (23/12/2026)
+
+**L'idée du propriétaire** : une autre application, version « business », pour les entreprises. **Mise de côté, pour plus tard** : rien à étudier ni à coder tant qu'il n'en reparle pas. À reprendre après le lancement public de P-Flow et son offre payante.
+
 ## Lancement public (31/10/2026)
 
 **L'idée** : un jour, ouvrir P-Flow à tout le monde. Positionnement conseillé : **le budget simple des auto-entrepreneurs** (et de leur famille), sans pub ni connexion bancaire. Les grandes applis françaises (Bankin', Linxo, Finary…) misent sur la connexion aux banques ; aucune ne calcule l'URSSAF d'un micro-entrepreneur ni ne prévoit le solde avec l'URSSAF à sa date.
