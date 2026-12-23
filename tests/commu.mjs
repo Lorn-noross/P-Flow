@@ -17,7 +17,7 @@ eq(S.versions, [['0.2.2-beta', 2], ['0.2.1-beta', 1]], 'versions encore utilisé
 eq(S.appareils, [['pc', 2], ['android', 1]], 'appareils');
 eq(S.nouveaux, [['2026-07', 0], ['2026-08', 1], ['2026-09', 0], ['2026-10', 1], ['2026-11', 0], ['2026-12', 1]], 'nouveaux comptes par mois');
 eq(resume(R, '2027-01-02').nouveaux.map(x => x[0]), ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01'], 'passage d\'année');
-eq(telechargements([{ tag_name: 'v0.2.1-beta', assets: [{ name: 'P-Flow-0.2.1-beta.apk', download_count: 7 }, { name: 'x.txt', download_count: 99 }] }, { tag_name: 'v0.1.9-beta', assets: [{ name: 'a.apk', download_count: '3' }] }, { tag_name: 'apk-test', assets: [{ name: 't.apk', download_count: 50 }] }, { tag_name: 'v<b>', assets: [] }, null]), [['0.2.1-beta', 7], ['0.1.9-beta', 3]], 'téléchargements : seulement les versions publiées');
+eq(telechargements([{ tag_name: 'v0.2.1-beta', assets: [{ name: 'P-Flow-0.2.1-beta.apk', download_count: 7 }, { name: 'x.txt', download_count: 99 }] }, { tag_name: 'v0.1.9-beta', assets: [{ name: 'Pofly-0.1.9-beta.apk', download_count: '3' }] }, { tag_name: 'apk-test', assets: [{ name: 't.apk', download_count: 50 }] }, { tag_name: 'v<b>', assets: [] }, null]), [['0.2.1-beta', 7], ['0.1.9-beta', 3]], 'téléchargements : seulement les versions publiées');
 eq(telechargements({ message: 'limite' }), [], 'réponse inattendue de GitHub');
 eq(['0.10.0', '0.9.1', '0.9.0-beta'].sort(cmpVersion), ['0.9.0-beta', '0.9.1', '0.10.0'], 'ordre des versions');
 eq(idJour('u', 86400000 * 3 + 5, 2), 'u_3_2', 'identifiant du jour, comme dans les règles');

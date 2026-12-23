@@ -86,10 +86,18 @@ jobs:
 
       - name: Déterminer la version
         id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # APK de test (demande du propriétaire, 23/12/2026 : numéros qui se suivent) : version en préparation (notes les plus
+        # récentes) + 1, 2, 3… Le dernier numéro est lu sur la page « APK de test » ; un essai raté n'en consomme pas.
+        # Le versionCode Android et la recherche de mises à jour gardent github.run_number (APP_BUILD), jamais affiché.
         run: |
           V=$(node -p "require('./package.json').version")
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            MODE=test; PUBLISH=false; APP_VERSION="${V}-test${{ github.run_number }}"
+            NEXT=$(node --input-type=module -e "import { latestNotes } from './vite.config.js'; console.log(latestNotes().version)")
+            NEXT=${NEXT:-$V}
+            LAST=$(gh release view apk-test --json body --jq .body 2>/dev/null | grep -oE "\(${NEXT//./\\.}-test[0-9]+\)" | grep -oE "[0-9]+\)$" | tr -d ')' | tail -1 || true)
+            MODE=test; PUBLISH=false; APP_VERSION="${NEXT}-test$(( ${LAST:-0} + 1 ))"
           elif git ls-remote --exit-code --tags origin "refs/tags/v${V}" >/dev/null; then
             MODE=check; PUBLISH=false; APP_VERSION="$V"
           else
@@ -98,7 +106,7 @@ jobs:
           echo "Version $APP_VERSION — mode $MODE"
           echo "MODE=$MODE" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
-          echo "APK_NAME=P-Flow-$APP_VERSION.apk" >> "$GITHUB_ENV"
+          echo "APK_NAME=Pofly-$APP_VERSION.apk" >> "$GITHUB_ENV"
           echo "IS_PRERELEASE=$([[ "$V" == *-* ]] && echo true || echo false)" >> "$GITHUB_ENV"
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
 
@@ -142,21 +150,19 @@ jobs:
 
       # Accord du propriétaire (16/12/2026) : l'APK de test est aussi déposée sur la page « APK de test » (pré-version
       # GitHub, étiquette apk-test, remplacée à chaque test), téléchargeable sur le téléphone sans compte GitHub :
-      # https://github.com/Lorn-noross/P-Flow/releases/download/apk-test/P-Flow-test.apk
+      # https://github.com/Lorn-noross/P-Flow/releases/tag/apk-test (fichier Pofly-<version>-test<N>.apk, un seul à la fois).
       # L'appli ne la propose jamais en mise à jour (elle ne lit que version.json, publié avec les vraies versions).
       - name: APK de test sur la page « APK de test »
         if: env.HAS_KEY == 'true' && env.MODE == 'test'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp "$APK_NAME" P-Flow-test.apk
-          NOTES="APK de test n° ${{ github.run_number }} ($APP_VERSION) : pas une version publiée, l'appli ne la propose jamais en mise à jour."
-          if gh release view apk-test >/dev/null 2>&1; then
-            gh release edit apk-test --prerelease --latest=false --title "APK de test" --notes "$NOTES"
-          else
-            gh release create apk-test --prerelease --latest=false --target "$GITHUB_SHA" --title "APK de test" --notes "$NOTES"
-          fi
-          gh release upload apk-test P-Flow-test.apk --clobber
+          NOTES="APK de test ($APP_VERSION) : pas une version publiée, l'appli ne la propose jamais en mise à jour."
+          gh release view apk-test >/dev/null 2>&1 || gh release create apk-test --prerelease --latest=false --target "$GITHUB_SHA" --title "APK de test" --notes "En préparation."
+          gh release upload apk-test "$APK_NAME" --clobber
+          # Numéro noté seulement une fois l'APK déposée ; les APK d'avant sont ensuite retirées.
+          gh release edit apk-test --prerelease --latest=false --title "APK de test" --notes "$NOTES"
+          gh release view apk-test --json assets --jq '.assets[].name' | while read -r A; do if [ "$A" != "$APK_NAME" ]; then gh release delete-asset apk-test "$A" --yes; fi; done
 
       # Notes de version obligatoires (souhait du propriétaire) : notes-de-version/<version>.md.
       # Sans ce fichier, rien n'est publié.
@@ -172,7 +178,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.APP_VERSION }}
-          name: P-Flow ${{ env.APP_VERSION }}
+          name: Pofly ${{ env.APP_VERSION }}
           body_path: release-notes.md
           files: ${{ env.APK_NAME }}
           prerelease: ${{ env.IS_PRERELEASE }}
