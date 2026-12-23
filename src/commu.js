@@ -56,12 +56,12 @@ export const idJour = (uid, ms, n) => uid + '_' + Math.floor(ms / 864e5) + '_' +
 /* ---------- écrans ---------- */
 // c : ce que main.js prête (base, état, petites fonctions d'affichage).
 export function creer(c) {
-  const { db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, layerOpen, openChoice, riseIn, tsMs, dateFr, verLabel, MONTHS, today } = c;
-  const M = { unsubs: [], idees: [], votes: new Map(), miennes: [], pret: false, refus: false, busy: new Set(), stats: null, dl: null, admins: [], lu: 0, edit: null };
+  const { db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, openChoice, tsMs, dateFr, verLabel, MONTHS, today } = c;
+  const M = { unsubs: [], idees: [], votes: new Map(), miennes: [], pret: false, refus: false, busy: new Set(), stats: null, dl: null, admins: [], lu: 0, vu: 0, edit: null };
   const uid = () => S.user.uid, ref = (...p) => doc(db, ...p), propre = (t, n) => String(t || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   const lire = snap => snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
   const redraw = () => { renderIdees(); renderAdmin(); };
-  function stop() { M.unsubs.forEach(u => { try { u(); } catch (e) { /* ignoré */ } }); M.unsubs = []; M.idees = []; M.votes.clear(); M.miennes = []; M.pret = false; M.refus = false; M.stats = null; M.dl = null; M.admins = []; M.busy.clear(); }
+  function stop() { M.unsubs.forEach(u => { try { u(); } catch (e) { /* ignoré */ } }); M.unsubs = []; M.idees = []; M.votes.clear(); M.miennes = []; M.pret = false; M.refus = false; M.stats = null; M.dl = null; M.admins = []; M.busy.clear(); M.lu = M.vu = 0; }
   function start() {
     if (M.unsubs.length || !S.user) return;
     const non = () => { M.refus = true; redraw(); }; // règles pas encore recopiées dans la console, ou accès retiré
@@ -70,11 +70,13 @@ export function creer(c) {
     if (S.isOwner) M.unsubs.push(onSnapshot(collection(db, 'administrateurs'), snap => { M.admins = snap.docs.map(d => d.id).sort(); renderAdmin(); }, () => {}));
   }
   // Total et voix de la personne, une fois par nouveauté.
-  function compter() {
+  // Relu à l'ouverture de l'écran s'il date de plus d'une minute, sans effacer ce qui est affiché.
+  function compter(relire) {
+    if (relire) { if (Date.now() - M.vu < 6e4) relire = false; else M.vu = Date.now(); }
     for (const x of M.idees) {
-      if (M.votes.has(x.id)) continue;
-      M.votes.set(x.id, { n: null, moi: false });
-      Promise.all([getCountFromServer(collection(db, 'idees', x.id, 'votes')), getDoc(ref('idees', x.id, 'votes', uid()))]).then(([n, d]) => { M.votes.set(x.id, { n: n.data().count, moi: d.exists() }); redraw(); }, () => { M.votes.delete(x.id); });
+      if (M.busy.has(x.id) || (M.votes.has(x.id) && !relire)) continue;
+      if (!M.votes.has(x.id)) M.votes.set(x.id, { n: null, moi: false });
+      Promise.all([getCountFromServer(collection(db, 'idees', x.id, 'votes')), getDoc(ref('idees', x.id, 'votes', uid()))]).then(([n, d]) => { if (M.busy.has(x.id)) return; M.votes.set(x.id, { n: n.data().count, moi: d.exists() }); redraw(); }, () => {});
     }
   }
   const voix = x => M.votes.get(x.id) || { n: null, moi: false };
@@ -197,6 +199,6 @@ export function creer(c) {
     if (!S.allow.includes(email)) b.set(ref('allowlist', email), { addedAt: serverTimestamp() });
     write(b.commit(), email + ' est administrateur'); return true;
   }
-  function open(sub) { start(); if (sub === 'admin') chargerSuivi(); redraw(); compter(); }
+  function open(sub) { start(); if (sub === 'admin') chargerSuivi(); redraw(); compter(true); }
   return { open, stop, act, compteur, ajouterAdmin, renderIdees, renderAdmin };
 }

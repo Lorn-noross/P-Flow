@@ -5765,15 +5765,15 @@ function renderFoyer() {
   if (!box.hidden) box.innerHTML = '<span class="hint">En ' + MONTHS[pYM(CUR).m - 1] + '</span>' + P.map(p => '<div class="r"><span class="l">' + avatar(p.id, 's') + esc(f.par.get(p.id).nom) + '</span><span class="p">' + pcPct(p.part) + '</span><span class="a">' + eur(p.commun) + '</span></div>').join('');
 }
 /* ----- idées, votes et administration (patch 13) : src/commu.js, chargé à l'ouverture de l'écran ----- */
-const CM = { load: null, api: null };
+const CM = { load: null, api: null, ko: 0 };
 function commuStop() { if (CM.api) CM.api.stop(); }
 function commuOpen(sub) {
   if (CM.api) { CM.api.open(sub); return; }
-  if (CM.load) return;
+  if (CM.load || Date.now() - CM.ko < 1e4) return;
   CM.load = import('./commu.js').then(m => {
     CM.api = m.creer({ db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, openChoice, tsMs, dateFr, verLabel, MONTHS, today: () => TODAY });
     if (S.ready) render();
-  }, () => { CM.load = null; toast('Écran indisponible hors ligne.', true); });
+  }, () => { CM.load = null; CM.ko = Date.now(); toast('Écran indisponible hors ligne.', true); });
 }
 $('#id-texte').addEventListener('input', () => { if (CM.api) CM.api.compteur(); });
 $('#adm-form').addEventListener('submit', e => { e.preventDefault(); if (CM.api && CM.api.ajouterAdmin($('#adm-email').value.trim().toLowerCase())) $('#adm-email').value = ''; });
@@ -5871,7 +5871,7 @@ function openInviter() {
   if (!ms.length) return;
   openPanel('Inviter', (ms.length > 1 ? '<div class="field"><span class="field-label">Qui ?</span><div class="seg qui' + (ms.length > 2 ? ' haut' : '') + '" id="iv-qui" role="group" aria-label="Qui ?">' + ms.map((m, i) => '<button type="button" data-act="iv-qui" data-v="' + esc(m.id) + '" aria-pressed="' + !i + '">' + avatar(m.id, 's') + '<span>' + esc(m.nom) + '</span></button>').join('') + '</div></div>' : '') +
     '<div class="field"><label class="field-label" for="iv-mail">' + (ms.length > 1 ? 'Son adresse email' : 'Adresse email de ' + esc(ms[0].nom)) + '</label><input class="input" id="iv-mail" type="email" autocomplete="off" autocapitalize="none" placeholder="email@exemple.fr"></div>' +
-    '<p class="hint">Celle de son compte P-Flow. L\'invitation s\'affichera à l\'ouverture de l\'appli.</p>' +
+    '<p class="hint">Celle de son compte P-Flow' + (S.isAdmin ? ' (son accès s\'ouvre en même temps)' : ' (il lui faut déjà un accès)') + '. L\'invitation s\'affichera à l\'ouverture de l\'appli.</p>' +
     '<p class="hint">Cette personne verra et modifiera <b>tout ton compte</b>. Tu peux arrêter quand tu veux.</p>' +
     '<p class="error" id="iv-error" role="alert"></p><div><button type="button" class="btn primary block" data-act="iv-go" data-id="' + esc(ms[0].id) + '">Inviter</button></div>');
   setTimeout(() => { const i = $('#iv-mail'); if (i && layerOpen(pbg)) i.focus({ preventScroll: true }); }, 320);
