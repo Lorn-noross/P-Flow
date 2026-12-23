@@ -2902,6 +2902,9 @@ async function scenarioPatch13(cfg, fx, tag) {
   check(avantL.URSSAF === E.mars.urssaf && Math.abs(avantL.Reste - E.mars.reste) < 0.005, 'montants d\'avant inchangés');
   await ajoute(page, 'revenu', '1000', 'Atelier', { q: m0 });
   check(Math.abs(num((await legend(page)).find(([k]) => k.startsWith('URSSAF'))[1]) - (E.mars.urssaf + 123)) < 0.005 && (await T(page, '#lists .row:has-text("Atelier")')).includes('URSSAF−123,00€'.replace('−', (await T(page, '#lists .row:has-text("Atelier")')).includes('−123') ? '−' : '-')), 'URSSAF : chacun à son taux (' + JSON.stringify(await legend(page)) + ')');
+  // Relecture d'avant la 0.2.2 : cumul de l'année identique après un retrait (les mois à une seule personne manquaient).
+  const sommeAn = async () => { await vue(page, 'annee'); await page.waitForTimeout(700); return page.$$eval('#y-pc .pc-row .row-amt', as => Math.round(as.reduce((t, a) => { const x = a.firstChild.textContent; return t + (a.classList.contains('neg') ? -1 : 1) * Number(x.replace(/[^\d,]/g, '').replace(',', '.')); }, 0) * 100) / 100); };
+  const an0 = await sommeAn();
   // Retirer : confirmation, le passé garde son nom, « Annuler », et la personne qui revient retrouve ses opérations
   await reglages(page, 'foyer'); await page.click('[data-act="mb-open"][data-id="' + m0 + '"]'); await page.click('[data-act="mb-del"]');
   check(!(await dump(page))[SET].foyer.membres[m0].off, 'retrait : confirmation demandée'); await page.click('[data-act="mb-del"]');
@@ -2909,6 +2912,7 @@ async function scenarioPatch13(cfg, fx, tag) {
   await vue(page, 'mois');
   check(Object.keys(await parts(page)).join() === 'Zoé,Ivo' && Math.abs(num((await legend(page)).find(([k]) => k.startsWith('URSSAF'))[1]) - (E.mars.urssaf + 123)) < 0.005, 'retrait : ce mois-ci ne change pas, son opération reste à son nom');
   await page.click('#ctx [data-act="prev-month"]'); await until(page, () => document.getElementById('pc-card').hidden, null, 'mois sans opération à son nom : une seule personne, plus de carte');
+  const an1 = await sommeAn(); check(an0 !== 0 && an1 === an0, 'Année : « Part de chacun » complète après un retrait (' + an0 + ' → ' + an1 + ')');
   await reglages(page, 'foyer'); await membre('Ivo', { pro: 1, taux: '12,3' }); await panelShut(page);
   s = (await dump(page))[SET]; check(Object.keys(s.foyer.membres).length === 2 && s.foyer.membres[m0].off === false && s.foyer.membres[m0].retour >= s.foyer.membres[m0].retire, 'la même personne revient, pas de doublon');
   // Retirer la première : ses revenus d'avant, jamais notés à son nom, ne passent pas à l'autre
@@ -3047,6 +3051,32 @@ async function scenarioPartage(cfg, fx, tag) {
   await page.click('[data-act="mb-open"][data-id="mB"]'); await page.click('[data-act="mb-del"]'); check((await T(page, '[data-act="mb-del"]')).includes('sonaccèss\'arrête'), 'retirer Bob du foyer : prévient que son accès s\'arrête');
   await page.click('[data-act="mb-del"]'); await until(page, k => !(k in window.__PFLOW_DB__.dump()), P, 'personne retirée : accès retiré aussi');
   noErr(errors, 'propriétaire'); await ctx.close();
+
+  // 4. Relecture d'avant la 0.2.2 : le propriétaire remet son compte à zéro pendant que l'invité a le foyer ouvert.
+  // Chez l'invité : retour sur son compte, jamais de premier démarrage (il écrirait dans le compte du propriétaire).
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, ana, moi, fiche({ invite: 'uid-test' })), Object.assign({ ls: { 'pf-compte-uid-test': 'uid-ana' } }, D))); await waitApp(page);
+  await until(page, () => /Courses/.test(document.getElementById('lists').textContent), null, 'invité : le foyer d\'Ana est ouvert');
+  await page.evaluate(v => { const B = window.__PFLOW_DB__; Object.keys(B.dump()).filter(k => k.startsWith(v) && k !== v + 'meta/settings').forEach(k => B.del(k)); B.del(v + 'meta/settings'); }, V);
+  await until(page, () => /Mon café/.test(document.getElementById('lists').textContent) && document.getElementById('s-onboard').hidden, null, 'foyer remis à zéro : l\'invité revient sur son compte, sans premier démarrage');
+  db = await dump(page);
+  check(!Object.keys(db).some(k => k.startsWith(V)) && deMoi(db) === chezMoi0, 'foyer remis à zéro : rien écrit chez Ana, mon compte intact');
+  noErr(errors, 'foyer remis à zéro, invité'); await ctx.close();
+  // « Refaire la configuration » ouverte quand l'invitation est acceptée : elle se ferme, elle n'écrira pas chez Ana.
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, ana, moi), D)); await waitApp(page);
+  await reglages(page, 'compte'); await page.locator('[data-act="redo-setup"]').first().click();
+  await until(page, () => !document.getElementById('s-onboard').hidden, null, 'configuration rouverte');
+  await page.evaluate(([k, v]) => window.__PFLOW_DB__.set(k, v), [F, fiche({})[F]]);
+  await until(page, () => !!document.querySelector('[data-act="inv-oui"]'), null, 'invitation reçue pendant la configuration');
+  await page.click('[data-act="inv-oui"]');
+  await until(page, () => document.getElementById('s-onboard').hidden && !document.getElementById('app').hidden && document.body.classList.contains('invite'), null, 'foyer rejoint : la configuration de mon compte est refermée');
+  await vue(page, 'mois'); await until(page, () => /Courses/.test(document.getElementById('lists').textContent), null, 'foyer rejoint : celui d\'Ana s\'affiche');
+  noErr(errors, 'configuration et invitation'); await ctx.close();
+  // Chez le propriétaire : « Tout effacer » coupe aussi l'accès des personnes invitées.
+  const Q = 'partages/uid-test_bob@example.invalid';
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, { [Q]: { de: 'uid-test', email: 'bob@example.invalid', nom: 'Ana', membre: 'mB', at: 1767225600000, invite: 'uid-bob' } }), D)); await waitApp(page);
+  await reglages(page, 'donnees'); await page.click('[data-act="er-reset"]'); await page.fill('#er-confirm', 'SUPPRIMER'); await page.click('[data-act="er-do"]');
+  await until(page, k => !(k in window.__PFLOW_DB__.dump()) && !Object.keys(window.__PFLOW_DB__.dump()).some(x => x.startsWith('users/uid-test/')), Q, 'tout remettre à zéro : l\'accès des personnes invitées est coupé aussi');
+  noErr(errors, 'propriétaire, remise à zéro'); await ctx.close();
 }
 
 async function scenarioIdees(cfg, fx, tag) {
@@ -3101,8 +3131,9 @@ async function scenarioIdees(cfg, fx, tag) {
   noErr(errors, 'administration'); await ctx.close();
 
   // 3. Administrateur ajouté (pas propriétaire) : même écran, sans la gestion des administrateurs ; règles pas encore recopiées : l'appli marche comme avant
-  ({ ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, idees, { 'administrateurs/test@example.invalid': { at: 1 } }), D)); await waitApp(page); await reglages(page, 'admin');
+  ({ ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, idees, { 'administrateurs/test@example.invalid': { at: 1 }, 'allowlist/patron@example.invalid': { addedAt: 1 } }), D)); await waitApp(page); await reglages(page, 'admin');
   await until(page, () => /Widget/.test(document.getElementById('ad-votes').textContent), null, 'administrateur ajouté : écran ouvert'); check(await page.isHidden('#ad-admins-card'), 'administrateur ajouté : ne gère pas les administrateurs');
+  check((await T(page, '#allow-list')).includes('patron@example.invalid') && await page.locator('#allow-list [data-act="allow-del"]').count() === 0, 'administrateur ajouté : ne retire personne (il pourrait bloquer le propriétaire)');
   noErr(errors, 'administrateur ajouté'); await ctx.close();
   ({ ctx, page, errors } = await open(cfg, Object.assign({}, fx.docs, idees), Object.assign({ refuse: ['idees', 'suggestions', 'stats', 'partages', 'administrateurs'] }, D))); await waitApp(page);
   check((await T(page, '#lists')).includes('Courses'), 'anciennes règles : l\'appli s\'ouvre comme avant'); await reglages(page, 'idees'); await until(page, () => /Pas encore disponible/.test(document.getElementById('id-list').textContent), null, 'anciennes règles : idées annoncées pour plus tard');

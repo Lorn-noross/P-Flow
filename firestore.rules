@@ -40,7 +40,9 @@ service cloud.firestore {
 
     match /allowlist/{mail} {
       allow get: if verified() && (mail == myEmail() || isAdmin());
-      allow list, create, update, delete: if isAdmin();
+      allow list, create, update: if isAdmin();
+      // Retirer quelqu'un : le propriétaire seul, comme avant le patch 13 (sinon un administrateur ajouté lui couperait l'accès).
+      allow delete: if isOwner();
     }
 
     // Demandes d'accès (patch 2) : une personne connectée, email vérifié, demande l'accès pour SA

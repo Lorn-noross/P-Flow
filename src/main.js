@@ -642,13 +642,14 @@ function quiOf(it) {
 function rateQui(id, y) { const t = foyer().propre && id ? tauxPropre(foyer().par.get(id), y) : null; return t == null ? rateTot(y) : t; }
 const rateIt = (it, y) => rateQui(foyer().qui.get(it.id), y);
 // Part de chacun pour le mois m (null : une seule personne). Une personne retirée ne compte que les mois où elle a des opérations.
-function partsDuMois(m) {
+// seul : aussi les mois où une seule personne est présente (cumul de l'écran Année : sinon ils manqueraient au total).
+function partsDuMois(m, seul) {
   const f = foyer(); if (!f.multi) return null;
   const d = monthData(m), y = pYM(m).y, L = [];
   for (const it of d.items) { const a = Number(it.amount) || 0, rev = it.type === 'revenu'; L.push({ t: rev ? 'rev' : 'dep', a, qui: quiOf(it), u: rev && it.urssaf && isPro() ? a * rateIt(it, y) / 100 : 0 }); }
   for (const e of d.eps.concat(d.autos)) L.push({ t: 'ep', a: (e.op === 'retrait' ? -1 : 1) * (Number(e.amount) || 0), qui: quiOf(e) });
   const ids = f.all.filter(x => !x.off || L.some(l => l.qui === x.id)).map(x => x.id);
-  return ids.length > 1 ? partsMois(ids, S.settings.foyer.partage, L, d.urssaf) : null;
+  return ids.length > (seul ? 0 : 1) ? partsMois(ids, S.settings.foyer.partage, L, d.urssaf) : null;
 }
 // Date jusqu'à laquelle on compte ce qui est payé : aujourd'hui pour le mois en cours, sinon la fin du mois m.
 const detteRef = m => (m === CUR ? TODAY : m + '-' + pad(dimOf(m)));
@@ -1003,6 +1004,8 @@ function startData() {
   S.unsubs.push(onSnapshot(uref('meta', 'settings'), opts, snap => {
     S.pend.settings = snap.metadata.hasPendingWrites;
     if (!snap.exists() && snap.metadata.fromCache) return; // attendre la réponse du serveur
+    // Patch 13 : foyer partagé remis à zéro par son propriétaire : jamais de premier démarrage dans le compte d'un autre.
+    if (!snap.exists() && !chezMoi()) { finPartage(); return; }
     // Patch 7 (point 8) : mêmes réglages qu'à l'instantané d'avant (seulement envoyés ou confirmés) : pas de rendu.
     const sig = snap.exists() ? JSON.stringify(snap.data()) : '';
     if (S.ready && S.settings && sig === S.settingsSig) {
@@ -3340,8 +3343,8 @@ function renderAnneeBottom(yd, ok, pro, on) {
       infoBubble('tva', 'Calculé sur les revenus marqués « soumis à l\'URSSAF ». Franchise de TVA (prestations de services) : au-delà de 37 500 € sur l\'année, la TVA s\'applique au 1er janvier suivant ; au-delà de 41 250 €, dès le dépassement.');
   }
   renderRepAnnee(yd, ok); // patch 12
-  const pm = ok && foyer().multi ? yd.counted.map(d => partsDuMois(d.m)).filter(Boolean) : [];
-  renderParts($('#y-pc'), y, pm.length ? partsTotal(pm) : null, ok); // patch 13
+  const pm = ok && foyer().multi ? yd.counted.map(d => partsDuMois(d.m, true)).filter(Boolean) : [];
+  renderParts($('#y-pc'), y, pm.some(P => P.length > 1) ? partsTotal(pm) : null, ok); // patch 13
   $('#v-annee').classList.toggle('a-pc', !$('#y-pc').hidden);
   armInfo();
 }
@@ -3672,11 +3675,12 @@ function pickOtherColor(btn) {
     onPick: hex => setColor(k, hex),
     onCancel: () => applyColors() });
 }
+// Patch 13 : seul le propriétaire retire quelqu'un (un administrateur ajouté pourrait sinon lui couper l'accès).
 function renderAllow() {
   if (!S.isAdmin) return;
   const me = ((S.user && S.user.email) || '').toLowerCase();
   $('#allow-list').innerHTML = S.allow.length ? S.allow.map(e => '<div class="allow-row"><span>' + esc(e) + '</span>' +
-    (e === me ? '<span class="hint">toi</span>' : '<button class="btn ghost sm danger" data-act="allow-del" data-email="' + esc(e) + '">Retirer</button>') + '</div>').join('') : '<p class="empty">Aucun email pour l\'instant.</p>';
+    (e === me ? '<span class="hint">toi</span>' : !S.isOwner ? '' : '<button class="btn ghost sm danger" data-act="allow-del" data-email="' + esc(e) + '">Retirer</button>') + '</div>').join('') : '<p class="empty">Aucun email pour l\'instant.</p>';
 }
 $('#allow-form').addEventListener('submit', e => {
   e.preventDefault();
@@ -5120,6 +5124,7 @@ document.addEventListener('click', e => {
     if (pro && !Object.keys(S.settings.taux).length) patch.taux = { [String(NOW.getFullYear())]: 21.2 };
     write(setDoc(uref('meta', 'settings'), patch, { merge: true }), pro ? 'Profil auto-entrepreneur : vérifie ton taux URSSAF' : 'Profil particulier');
   } else if (a === 'allow-del') {
+    if (!S.isOwner) return;
     const em = t.dataset.email;
     if (!armedAllow.has(em)) { armedAllow.add(em); t.textContent = 'Confirmer'; t.classList.add('armed'); return; }
     armedAllow.delete(em);
@@ -5383,8 +5388,9 @@ async function fromServer(p) {
 // Patch 8 : lecture du compte entier sur le serveur (réglages + toutes les collections), partagée par la sauvegarde
 // et l'effacement (qui garde les documents tels quels pour « Annuler »).
 async function readAccount() {
+  const de = cuid(); // compte lu : un effacement s'arrête si un autre compte est ouvert entre-temps
   const [st, ...cols] = await fromServer(Promise.all([getDocFromServer(uref('meta', 'settings'))].concat(BK_COLS.map(c => getDocsFromServer(ucol(c))))));
-  return { st, cols: Object.fromEntries(BK_COLS.map((c, i) => [c, cols[i].docs])) };
+  return { de, st, cols: Object.fromEntries(BK_COLS.map((c, i) => [c, cols[i].docs])) };
 }
 function backupFrom(acc) {
   const st = acc.st;
@@ -5439,8 +5445,9 @@ function parseBackup(text) {
   return r;
 }
 async function planRestore(bk, source) {
+  const de = cuid();
   const snaps = await fromServer(Promise.all(BK_COLS.map(c => getDocsFromServer(ucol(c)))));
-  const plan = { source, when: bk.when, invalid: bk.invalid, total: {}, add: {}, foyer: bk.foyer && !S.settings.foyer.membres.length ? bk.foyer : null };
+  const plan = { de, source, when: bk.when, invalid: bk.invalid, total: {}, add: {}, foyer: bk.foyer && !S.settings.foyer.membres.length ? bk.foyer : null };
   BK_COLS.forEach((c, i) => { const have = new Set(snaps[i].docs.map(d => d.id)); plan.total[c] = bk[c].length; plan.add[c] = bk[c].filter(x => !have.has(x.id)); });
   return plan;
 }
@@ -5462,6 +5469,7 @@ function countTxt(n) {
 }
 function applyRestore(plan) {
   if (blocked()) return;
+  if (plan.de !== cuid()) { BK.plan = null; renderBackup(); return; } // plan calculé pour un autre compte
   const strip = o => { const c = {}; for (const k of Object.keys(o)) if (k !== 'id' && !k.startsWith('__')) c[k] = o[k]; return c; };
   const jobs = [];
   for (const c of BK_COLS) for (const x of plan.add[c]) jobs.push(setDoc(doc(ucol(c), x.id), strip(x)));
@@ -5524,14 +5532,17 @@ $('#import-file').addEventListener('change', async e => {
 // Google Drive. ATTENTION : dans un clic, appeler driveToken() avant tout « await » (fenêtre Google).
 const driveToken = interactive => Drive.getToken({ native: isNative, plugin: PFlowNative, interactive, hint: S.user && S.user.email });
 async function driveBackup(interactive, auto) {
-  if (BK.busy || !ready()) return false;
+  if (BK.busy || !ready() || !chezMoi()) return false;
   if (S.readOnly) { if (!auto) blocked(); return false; }
   BK.busy = true;
+  const de = cuid(); // patch 13 : un foyer peut être ouvert pendant l'attente de Google, la copie reste celle de son propre compte
   const tok = driveToken(interactive); // tout de suite : garde le geste de l'utilisateur
   if (!auto) setBk('Sauvegarde sur Google Drive…');
   try {
     await tok;
+    if (!S.user || cuid() !== de) return false;
     const f = await Drive.upload(bkName(), JSON.stringify(await buildBackup()));
+    if (!S.user || cuid() !== de) return false;
     write(setDoc(uref('meta', 'settings'), { sauvegarde: { drive: true, frequence: bkCfg().frequence, derniere: Date.now() } }, { merge: true }));
     BK.due = false; BK.list = null;
     setBk('Sauvegarde faite sur Google Drive' + (f && f.name ? ' : ' + f.name : '') + '.');
@@ -5682,7 +5693,7 @@ function renderParts(el, k, P, ok) {
       '<div class="bar" aria-hidden="true">' + seg('b-com', p.commun) + seg('b-per', p.perso) + seg('b-ep', p.ep) + seg('b-res', p.reste) + '</div>' + det + '</div>';
   }).join('');
   el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Part de chacun</h3>' + infoBtn(key, 'Part de chacun') + '</span></div>' +
-    infoBubble(key, 'Ce qu\'il reste à chacun : ses revenus, moins ses dépenses, son épargne et sa part du commun. Le partage se règle dans Réglages → Foyer.') +
+    infoBubble(key, 'Ce qu\'il reste à chacun\u00a0: ses revenus, moins ses dépenses, son épargne et sa part du commun. Le partage se règle dans Réglages → Foyer.') +
     '<div class="pc-items">' + items + '</div><div class="mini-legend pc-leg"><span><i class="sw b-com"></i>Commun</span><span><i class="sw b-per"></i>Perso</span>' + (epOn() ? '<span><i class="sw b-ep"></i>Épargne</span>' : '') + '<span><i class="sw b-res"></i>Reste</span></div>';
   if (!was) riseIn(el);
 }
@@ -5749,7 +5760,7 @@ const tauxMembre = (m, y) => { const t = tauxPropre(m, y); return t == null ? ra
 function renderFoyer() {
   const f = foyer(), n = f.ms.length, y = NOW.getFullYear();
   renderPartages();
-  $('#sh-foyer').textContent = attente().length ? 'Invitation reçue' : n ? (chezMoi() ? '' : 'Partagé · ') + f.ms.map(m => m.nom).join(', ') : 'Vous êtes plusieurs ?';
+  $('#sh-foyer').textContent = attente().length ? 'Invitation reçue' : n ? (chezMoi() ? '' : 'Partagé · ') + f.ms.map(m => m.nom).join(', ') : 'Vous êtes plusieurs\u00a0?';
   $('#fy-vide').hidden = n > 0; $('#fy-gens').hidden = !n; $('#fy-partage').hidden = n < 2;
   if (!n) return;
   $('#fy-list').innerHTML = f.ms.map(m => '<button type="button" class="row" data-act="mb-open" data-id="' + esc(m.id) + '">' + avatar(m.id) + '<span class="row-main"><span class="row-label">' + esc(m.nom) + '</span><span class="row-meta">' +
@@ -5757,7 +5768,7 @@ function renderFoyer() {
   $('#fy-add').hidden = n >= MEMBRES_MAX;
   const p0 = f.pro.length ? f.par.get(f.pro[0]) : f.ms[0];
   $('#fy-note').textContent = n < 2 ? 'Ajoute une autre personne pour voir la part de chacun.'
-    : 'Sans « Qui ? » : les revenus vont à ' + f.ms[0].nom + (p0.id !== f.ms[0].id ? ' (soumis à l\'URSSAF : à ' + p0.nom + ')' : '') + ', les dépenses en commun.';
+    : 'Sans «\u00a0Qui\u00a0?\u00a0»\u00a0: les revenus vont à ' + f.ms[0].nom + (p0.id !== f.ms[0].id ? ' (soumis à l\'URSSAF\u00a0: à ' + p0.nom + ')' : '') + ', les dépenses en commun.';
   if (n < 2) return;
   const partage = S.settings.foyer.partage;
   $$('#partage-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === partage)));
@@ -5822,13 +5833,14 @@ function startPartages(user, email) {
 function ouvrirCompte(id, msg) {
   if (!S.user || S.compte === id) return;
   if (layerOpen(pbg)) closePanel(); if (layerOpen(bg)) closeSheet();
+  OB.redo = false; BK.plan = null; BK.list = null; ER.plan = null; // rien de commencé dans un compte ne finit dans l'autre
   S.compte = id; if (id) lsSet('pf-compte-' + S.user.uid, id); else lsDel('pf-compte-' + S.user.uid);
   document.body.classList.toggle('invite', !!id);
   S.month = CUR; S.year = pYM(CUR).y;
   startData();
   if (msg) toast(msg);
 }
-function finPartage() { if (!chezMoi()) ouvrirCompte(null, 'Ce foyer n\'est plus partagé : te voilà sur ton compte'); }
+function finPartage() { if (!chezMoi()) ouvrirCompte(null, 'Ce foyer n\'est plus partagé\u00a0: te voilà sur ton compte'); }
 // Invitation reçue : proposée une fois à l'ouverture, puis elle attend dans Réglages → Foyer.
 function offreFoyer() {
   const x = attente().find(i => lsGet('pf-invit') !== i.id + '|' + tsMs(i.at)); if (!x) return;
@@ -5863,7 +5875,7 @@ function invNon(btn) {
 }
 function quitterFoyer(btn) {
   const x = ficheOuverte(); if (!x || needNet()) return;
-  if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = 'Confirmer : quitter ce foyer'; return; }
+  if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = 'Confirmer\u00a0: quitter ce foyer'; return; }
   ouvrirCompte(null, 'Tu as quitté ce foyer');
   Promise.resolve(deleteDoc(doc(db, 'partages', x.id))).catch(e => toast(errText(e), true));
 }
@@ -5871,7 +5883,7 @@ function openInviter() {
   if (blocked() || !chezMoi()) return;
   const f = foyer(), ms = f.ms.slice(1).filter(m => !PT.envoyes.some(x => x.membre === m.id));
   if (!ms.length) return;
-  openPanel('Inviter', (ms.length > 1 ? '<div class="field"><span class="field-label">Qui ?</span><div class="seg qui' + (ms.length > 2 ? ' haut' : '') + '" id="iv-qui" role="group" aria-label="Qui ?">' + ms.map((m, i) => '<button type="button" data-act="iv-qui" data-v="' + esc(m.id) + '" aria-pressed="' + !i + '">' + avatar(m.id, 's') + '<span>' + esc(m.nom) + '</span></button>').join('') + '</div></div>' : '') +
+  openPanel('Inviter', (ms.length > 1 ? '<div class="field"><span class="field-label">Qui\u00a0?</span><div class="seg qui' + (ms.length > 2 ? ' haut' : '') + '" id="iv-qui" role="group" aria-label="Qui\u00a0?">' + ms.map((m, i) => '<button type="button" data-act="iv-qui" data-v="' + esc(m.id) + '" aria-pressed="' + !i + '">' + avatar(m.id, 's') + '<span>' + esc(m.nom) + '</span></button>').join('') + '</div></div>' : '') +
     '<div class="field"><label class="field-label" for="iv-mail">' + (ms.length > 1 ? 'Son adresse email' : 'Adresse email de ' + esc(ms[0].nom)) + '</label><input class="input" id="iv-mail" type="email" autocomplete="off" autocapitalize="none" placeholder="email@exemple.fr"></div>' +
     '<p class="hint">Celle de son compte P-Flow' + (S.isAdmin ? ' (son accès s\'ouvre en même temps)' : ' (il lui faut déjà un accès)') + '. L\'invitation s\'affichera à l\'ouverture de l\'appli.</p>' +
     '<p class="hint">Cette personne verra et modifiera <b>tout ton compte</b>. Tu peux arrêter quand tu veux.</p>' +
@@ -5891,7 +5903,7 @@ async function inviter(btn) {
   closePanel();
   const plus = S.isAdmin && !S.allow.includes(email); // l'administrateur ouvre aussi l'accès à P-Flow
   if (plus) write(setDoc(doc(db, 'allowlist', email), { addedAt: serverTimestamp() }));
-  toast(m.nom + (plus ? ' : invitation prête, accès à P-Flow ouvert' : ' : invitation prête'));
+  toast(m.nom + (plus ? '\u00a0: invitation prête, accès à P-Flow ouvert' : '\u00a0: invitation prête'));
 }
 function retirerAcces(btn) {
   const x = PT.envoyes.find(i => i.id === btn.dataset.id); if (!x || needNet()) return;
@@ -5943,7 +5955,7 @@ function saveMembre() {
   if (blocked()) return;
   const err = t => { $('#mb-error').textContent = t; }, f = foyer(), y = NOW.getFullYear(), nom = nomPropre($('#mb-nom').value);
   if (!nom) return err('Écris un prénom ou un surnom.');
-  if (f.ms.some(m => m.id !== MB.id && fold(m.nom) === fold(nom))) return err('Ce prénom est déjà pris : ajoute une lettre.');
+  if (f.ms.some(m => m.id !== MB.id && fold(m.nom) === fold(nom))) return err('Ce prénom est déjà pris\u00a0: ajoute une lettre.');
   if (!MB.id && f.ms.length >= MEMBRES_MAX) return err(MEMBRES_MAX + ' personnes au plus.');
   // Ajouter quelqu'un qui avait été retiré : il retrouve ses opérations.
   const back = MB.id ? null : f.all.find(m => m.off && fold(m.nom) === fold(nom)), id = MB.id || (back ? back.id : doc(ucol('qui')).id);
@@ -5954,21 +5966,22 @@ function saveMembre() {
     if (mbPropre()) m.taux = { [y]: v }; else if (v !== rateFor(y) || S.settings.taux[y] == null) patch.taux = { [y]: v };
   }
   // Le compte devient auto-entrepreneur dès que quelqu'un l'est. Jamais l'inverse ici : l'URSSAF de tous les mois passés disparaîtrait.
-  if (!MB.pro && isPro() && !f.pro.some(x => x !== id)) return err('Ton compte est auto-entrepreneur. Pour changer : Mon compte → Profil.');
+  if (!MB.pro && isPro() && !f.pro.some(x => x !== id)) return err('Ton compte est auto-entrepreneur. Pour changer\u00a0: Mon compte → Profil.');
   if (MB.pro && !isPro()) patch.pro = true;
   const avant = f.par.get(id), now = Date.now();
   if (avant && avant.pro && !MB.pro) m.proFin = now; // ses revenus d'avant restent à son nom
+  if (MB.pro && (avant ? !avant.pro && !f.pro.includes(id) : f.all.length)) m.proDebut = now; // les revenus d'avant restent à qui les avait
   if (back) { m.off = false; m.retour = now; } else if (!MB.id) m.createdAt = now;
   // `merge` : les autres personnes et les champs inconnus restent.
   patch.foyer = { membres: { [id]: m } };
   closePanel();
-  write(setDoc(uref('meta', 'settings'), patch, { merge: true }), MB.id ? 'Enregistré' : nom + (f.ms.length ? ' fait partie du foyer' : ' : enregistré'));
+  write(setDoc(uref('meta', 'settings'), patch, { merge: true }), MB.id ? 'Enregistré' : nom + (f.ms.length ? ' fait partie du foyer' : '\u00a0: enregistré'));
 }
 function delMembre(t) {
   if (blocked()) return;
   const m = foyer().par.get(MB.id); if (!m) return;
   const acces = PT.envoyes.filter(x => x.membre === m.id && chezMoi());
-  if (!t.classList.contains('armed')) { t.classList.add('armed'); t.textContent = acces.length ? 'Confirmer : son accès s\'arrête aussi' : 'Confirmer : ses opérations restent à son nom'; return; }
+  if (!t.classList.contains('armed')) { t.classList.add('armed'); t.textContent = acces.length ? 'Confirmer\u00a0: son accès s\'arrête aussi' : 'Confirmer\u00a0: ses opérations restent à son nom'; return; }
   closePanel();
   acces.forEach(x => write(deleteDoc(doc(db, 'partages', x.id))));
   const at = Date.now(), set = off => write(setDoc(uref('meta', 'settings'), { foyer: { membres: { [m.id]: off ? { off, retire: at } : { off, retour: at } } } }, { merge: true }));
@@ -5990,23 +6003,23 @@ function tutoSteps(depuis) {
   const plus = ['.side-add', '.tabbar .fab'], regl = ['.nav [data-view="reglages"]', '.tabbar [data-view="reglages"]'];
   const st = [
     { el: ['#v-mois .hero'], t: $('#hero-mode').hidden ? 'Ici, ce qu\'il te reste ce mois-ci.' : 'Ici, ce qu\'il te reste ce mois-ci. L\'interrupteur montre ton compte en banque ou le reste du mois.' },
-    { el: plus, d: '0.2.0', t: 'Le + : note une dépense, un revenu ou une dette. Glisse la fenêtre vers le bas pour voir un autre écran : elle t\'attend en brouillon.', n: 'Une dette\u00a0? Touche + puis « Dette » : P-Flow compte les mensualités et te dit quand elle est finie.' },
-    foyerOn() ? { el: plus, d: '0.2.2', t: 'Dans le +, « Qui\u00a0? » dit à qui c\'est : une personne, ou commun.' } : null,
-    { el: ['#ctx .pill'], d: '0.2.1', t: 'Change de mois avec les flèches. Touche le nom du mois : son calendrier montre aussi tes dépenses jour par jour.', n: 'Touche le nom du mois : son calendrier montre aussi tes dépenses jour par jour.' },
-    { el: ['#ctx [data-act="er-menu"]'], d: '0.2.1', t: 'Les trois points : ajoute un budget ou une note, ou efface le mois.', n: 'Les trois points : ajoute un budget ou une note du mois.' },
+    { el: plus, d: '0.2.0', t: 'Le +\u00a0: note une dépense, un revenu ou une dette. Glisse la fenêtre vers le bas pour voir un autre écran\u00a0: elle t\'attend en brouillon.', n: 'Une dette\u00a0? Touche + puis «\u00a0Dette\u00a0»\u00a0: P-Flow compte les mensualités et te dit quand elle est finie.' },
+    foyerOn() ? { el: plus, d: '0.2.2', t: 'Dans le +, «\u00a0Qui\u00a0?\u00a0» dit à qui c\'est\u00a0: une personne, ou commun.' } : null,
+    { el: ['#ctx .pill'], d: '0.2.1', t: 'Change de mois avec les flèches. Touche le nom du mois\u00a0: son calendrier montre aussi tes dépenses jour par jour.', n: 'Touche le nom du mois\u00a0: son calendrier montre aussi tes dépenses jour par jour.' },
+    { el: ['#ctx [data-act="er-menu"]'], d: '0.2.1', t: 'Les trois points\u00a0: ajoute un budget ou une note, ou efface le mois.', n: 'Les trois points\u00a0: ajoute un budget ou une note du mois.' },
     // Retour sur l'APK 90 : étapes dans l'ordre de la page (URSSAF, puis le calcul), la visite ne fait que descendre.
     isPro() ? { el: ['#urssaf-block'], t: 'Ton URSSAF du mois. Note-la payée ici.' } : null,
     { el: ['#legend .cinfo'], t: 'Touche un ⓘ pour savoir d\'où vient un montant.' },
-    { el: ['#pc-card'], d: '0.2.2', t: 'La part de chacun : ce qu\'il paie et ce qu\'il lui reste. Touche un prénom pour le détail.' },
+    { el: ['#pc-card'], d: '0.2.2', t: 'La part de chacun\u00a0: ce qu\'il paie et ce qu\'il lui reste. Touche un prénom pour le détail.' },
     { el: ['#ep-card'], d: '0.2.1', t: 'Ton épargne. Touche un compte pour lui donner un but.' },
     { el: ['#lists'], t: 'Tes opérations, avec leur catégorie. Touche-en une pour la modifier.' },
-    { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes : ce qui revient chaque semaine, mois ou année.' },
-    { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année : ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
-    { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages : couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte : verrouille P-Flow avec ton empreinte.' },
-    foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer : invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
-      : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne : la part de chacun, et chacun sur son téléphone.' },
-    { el: regl, d: '0.2.2', t: 'Une idée\u00a0? Réglages → Tes idées : propose-la et vote pour les prochaines nouveautés.' },
-    S.isAdmin ? { el: regl, d: '0.2.2', t: 'Réglages → Administration : accès, idées reçues, votes et suivi de l\'appli.' } : null,
+    { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes\u00a0: ce qui revient chaque semaine, mois ou année.' },
+    { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année\u00a0: ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
+    { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages\u00a0: couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte\u00a0: verrouille P-Flow avec ton empreinte.' },
+    foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer\u00a0: invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
+      : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne\u00a0: la part de chacun, et chacun sur son téléphone.' },
+    { el: regl, d: '0.2.2', t: 'Une idée\u00a0? Réglages → Tes idées\u00a0: propose-la et vote pour les prochaines nouveautés.' },
+    S.isAdmin ? { el: regl, d: '0.2.2', t: 'Réglages → Administration\u00a0: accès, idées reçues, votes et suivi de l\'appli.' } : null,
   ];
   if (!isNative) st.forEach(x => { if (x) x.t = x.t.replace('import, et', 'import et'); });
   return st.filter(x => x && (!depuis || (x.d && verNum(x.d) > depuis))).filter(x => firstVis(x.el)).map(x => (depuis && x.n ? Object.assign(x, { t: x.n }) : x));
@@ -6401,7 +6414,9 @@ async function impGo() {
   }
   if (!list.length) { toast('Rien de coché à ajouter.'); return; }
   // Copie de sécurité sur Google Drive avant l'import, si les copies Drive sont activées (sans attendre plus de 8 s).
+  const de = cuid();
   if (bkCfg().drive) { IMP.busy = true; toast('Copie de tes données sur Google Drive…'); try { await Promise.race([driveBackup(false, true), new Promise(r => setTimeout(r, 8000))]); } finally { IMP.busy = false; } }
+  if (!S.user || cuid() !== de) return; // un autre compte a été ouvert entre-temps
   const nE = list.filter(x => x[0] === 'entries').length, nF = list.filter(x => x[0] === 'recurring').length;
   impWrite(list, [nE ? plural(nE, 'opération') : '', nF ? plural(nF, 'fixe') : ''].filter(Boolean).join(' et ') + (nE + nF ? ' ajouté' + (nE + nF > 1 ? 's' : '') : 'Import fait'));
 }
@@ -6535,22 +6550,25 @@ async function eraseRun(kind, v, tok, btn) {
   let plan = null, step = 'copie';
   try {
     // 1. Relire le compte juste avant : la copie et l'effacement portent exactement sur ce qui est là maintenant.
-    const acc = await readAccount();
-    plan = erPlan(acc, kind, v);
+    const acc = await readAccount(), garde = () => { if (!S.user || cuid() !== acc.de) throw new Error('compte changé'); };
+    garde(); plan = erPlan(acc, kind, v);
     if (!plan.del.length && !plan.settings) { ER.busy = false; closePanel(); toast('Rien à effacer'); return; }
     // 2. La copie de tout le compte. Si elle échoue (ou si « Enregistrer sous » est refusé), rien n'est effacé.
     const text = JSON.stringify(backupFrom(acc), null, 1), name = bkName();
     if (tok) { await tok; await Drive.upload(name, text); BK.list = null; }
     else await saveBackupFile(text, name);
+    garde();
     // 3. Effacer : les collections d'abord, les réglages en dernier (un autre appareil passe alors au premier démarrage).
     step = 'effacement'; btn.textContent = 'Effacement…';
+    // Patch 13 : tout remettre à zéro coupe aussi l'accès des personnes invitées, avant d'effacer.
+    if (kind === 'tout' && PT.envoyes.length) { const b = writeBatch(db); PT.envoyes.forEach(x => b.delete(doc(db, 'partages', x.id))); await b.commit(); }
     for (let k = 0; k < plan.del.length; k += 500) {
-      const b = writeBatch(db);
+      garde(); const b = writeBatch(db);
       plan.del.slice(k, k + 500).forEach(([c, d]) => b.delete(doc(ucol(c), d.id)));
       await b.commit();
     }
     if (kind === 'tout') {
-      if (plan.settings) await deleteDoc(uref('meta', 'settings'));
+      garde(); if (plan.settings) await deleteDoc(uref('meta', 'settings'));
       ER_LOCAL.concat(impLogKey()).forEach(lsDel);
     }
     ER.busy = false; ER.plan = null;

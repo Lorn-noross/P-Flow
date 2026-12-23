@@ -56,5 +56,13 @@ eq([5, 12, 25].map(c => qui(avec(0, { retire: 10, retour: 10 }), c, false)), ['a
 const P1 = avec(0, { pro: false, proFin: 10 }); P1[1] = Object.assign({}, P1[1], { pro: true });
 eq([qui(P1, 5, true), qui(P1, 12, true), qui(P1, 12, false)], ['a', 'b', 'a'], 'plus auto-entrepreneur : son chiffre d\'affaires d\'avant reste à elle');
 
+// Relecture d'avant la 0.2.2 : devenir auto-entrepreneur ne prend pas les revenus d'avant de l'autre.
+const P2 = [{ id: 'a', pro: true, proDebut: 10 }, { id: 'b', pro: true }];
+eq([qui(P2, 5, true), qui(P2, 12, true), qui(P2, 5, false)], ['b', 'a', 'a'], 'devenue auto-entrepreneur : le chiffre d\'affaires d\'avant reste à l\'autre');
+const P3 = [{ id: 'a', pro: true, proFin: 10, proDebut: 20 }, { id: 'b', pro: true }], P4 = [{ id: 'a', pro: false, proDebut: 10, proFin: 20 }, { id: 'b', pro: true }];
+eq([5, 15, 25].map(c => qui(P3, c, true)), ['a', 'b', 'a'], 'arrêtée puis reprise');
+eq([5, 15, 25].map(c => qui(P4, c, true)), ['b', 'a', 'b'], 'commencée puis arrêtée');
+eq(normFoyer({ membres: { a: { nom: 'A', proDebut: 7 } } }, COUL).membres[0].proDebut, 7, 'date gardée à la lecture');
+
 console.log(ko ? ko + ' échec(s), ' + ok + ' réussies' : ok + ' vérifications du foyer réussies');
 process.exit(ko ? 1 : 0);

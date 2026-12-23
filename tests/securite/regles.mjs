@@ -228,6 +228,9 @@ expect(await setAt(admin, 'administrateurs/' + bob.email, {}), A, 'propriétaire
 expect(await list(bob, 'stats'), A, 'bob, administrateur : lit le suivi');
 expect(await list(bob, 'demandes'), A, 'bob, administrateur : lit les demandes d\'accès');
 expect(await set(bob, 'allowlist/nouveau@example.invalid', { addedAt: 1 }), A, 'bob, administrateur : autorise quelqu\'un');
+expect(await del(bob, 'allowlist/' + admin.email), D, 'bob, administrateur : retire le propriétaire de la liste d\'accès');
+expect(await del(bob, 'allowlist/nouveau@example.invalid'), D, 'bob, administrateur : retire quelqu\'un de la liste');
+expect(await del(admin, 'allowlist/nouveau@example.invalid'), A, 'propriétaire : retire quelqu\'un de la liste');
 expect(await get(bob, 'users/alice/entries/e1'), D, 'bob, administrateur : ne lit pas les données d\'alice');
 expect(await setAt(bob, 'administrateurs/' + alice.email, {}), D, 'bob, administrateur : en nomme un autre');
 expect(await list(bob, 'administrateurs'), D, 'bob, administrateur : liste les administrateurs');

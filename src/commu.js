@@ -88,9 +88,9 @@ export function creer(c) {
     const L = tri();
     box.innerHTML = M.refus ? '<p class="empty">Pas encore disponible. Reviens bientôt.</p>' : !M.pret ? '<p class="empty">Chargement…</p>' : !L.length ? '<p class="empty">Rien au vote pour l\'instant.</p>'
       : L.map(x => { const v = voix(x), fait = x.statut === 'fait'; return '<div class="id-row"><span class="who"><b>' + esc(x.titre) + '</b>' + (x.texte ? '<small>' + esc(x.texte) + '</small>' : '') + (x.statut !== 'vote' ? '<small><span class="tag' + (fait ? '' : ' prev') + '">' + statutTxt(x.statut) + '</span></small>' : '') + '</span>' +
-        '<button type="button" class="chip vote" data-act="id-vote" data-id="' + esc(x.id) + '" aria-pressed="' + v.moi + '"' + (fait ? ' disabled' : '') + ' aria-label="' + (v.moi ? 'Retirer ma voix' : 'Voter') + ' : ' + esc(x.titre) + '">' + ico('up') + '<span>' + (v.n == null ? '–' : v.n) + '</span></button></div>'; }).join('');
+        '<button type="button" class="chip vote" data-act="id-vote" data-id="' + esc(x.id) + '" aria-pressed="' + v.moi + '"' + (fait ? ' disabled' : '') + ' aria-label="' + (v.moi ? 'Retirer ma voix' : 'Voter') + '\u00a0: ' + esc(x.titre) + '">' + ico('up') + '<span>' + (v.n == null ? '–' : v.n) + '</span></button></div>'; }).join('');
     $('#id-miennes').hidden = !M.miennes.length;
-    $('#id-miennes-list').innerHTML = M.miennes.map(s => { const x = s.idee && M.idees.find(i => i.id === s.idee); return '<div class="req-row"><span class="who"><span>' + esc(s.texte) + '</span><small>' + (x ? statutTxt(x.statut) + ' : ' + esc(x.titre) : 'Envoyée' + (tsMs(s.at) ? ' le ' + esc(dateFr(tsMs(s.at))) : '')) + '</small></span><span class="acts"><button type="button" class="btn ghost sm danger" data-act="id-suppr" data-id="' + esc(s.id) + '">Supprimer</button></span></div>'; }).join('');
+    $('#id-miennes-list').innerHTML = M.miennes.map(s => { const x = s.idee && M.idees.find(i => i.id === s.idee); return '<div class="req-row"><span class="who"><span>' + esc(s.texte) + '</span><small>' + (x ? statutTxt(x.statut) + '\u00a0: ' + esc(x.titre) : 'Envoyée' + (tsMs(s.at) ? ' le ' + esc(dateFr(tsMs(s.at))) : '')) + '</small></span><span class="acts"><button type="button" class="btn ghost sm danger" data-act="id-suppr" data-id="' + esc(s.id) + '">Supprimer</button></span></div>'; }).join('');
   }
   async function voter(btn) {
     const x = M.idees.find(i => i.id === btn.dataset.id), v = x && voix(x); if (!x || v.n == null || M.busy.has(x.id) || needNet()) return;
@@ -107,10 +107,10 @@ export function creer(c) {
     if (texte.length < 5) return err('Écris ton idée en quelques mots.');
     if (M.busy.has('envoi') || needNet()) return;
     const now = Date.now(), n = [1, 2, 3].find(k => !M.miennes.some(s => s.id === idJour(uid(), now, k)));
-    if (!n) return err('Trois idées par jour au plus : reviens demain.');
+    if (!n) return err('Trois idées par jour au plus\u00a0: reviens demain.');
     M.busy.add('envoi'); btn.disabled = true;
     let timer;
-    try { await Promise.race([setDoc(ref('suggestions', idJour(uid(), now, n)), { uid: uid(), texte, at: serverTimestamp() }), new Promise((r, rej) => { timer = setTimeout(() => rej({ code: 'unavailable' }), 12000); })]); t.value = ''; compteur(); toast('Merci ! Idée envoyée'); }
+    try { await Promise.race([setDoc(ref('suggestions', idJour(uid(), now, n)), { uid: uid(), texte, at: serverTimestamp() }), new Promise((r, rej) => { timer = setTimeout(() => rej({ code: 'unavailable' }), 12000); })]); t.value = ''; compteur(); toast('Merci\u00a0! Idée envoyée'); }
     catch (e) { err(e && e.code === 'permission-denied' ? 'Pas envoyée. Vérifie la date de ton appareil et réessaie.' : 'Pas envoyée. Réessaie plus tard.'); }
     clearTimeout(timer); M.busy.delete('envoi'); btn.disabled = false;
   }
@@ -125,7 +125,7 @@ export function creer(c) {
   function renderAdmin() {
     const box = $('#ad-suivi'); if (!box || !S.isAdmin || $('#sub-admin').hidden) return;
     const G = groupes();
-    $('#ad-idees').innerHTML = G.length ? G.map(g => '<div class="req-row"><span class="who">' + (g.length > 1 ? '<b>' + g.length + ' idées proches</b>' : '') + g.map(x => '<span>« ' + esc(x.texte) + ' »</span>').join('') + '</span><span class="acts"><button type="button" class="btn primary sm" data-act="ad-publier" data-g="' + esc(g[0].id) + '">Mettre au vote</button>' +
+    $('#ad-idees').innerHTML = G.length ? G.map(g => '<div class="req-row"><span class="who">' + (g.length > 1 ? '<b>' + g.length + ' idées proches</b>' : '') + g.map(x => '<span>«\u00a0' + esc(x.texte) + '\u00a0»</span>').join('') + '</span><span class="acts"><button type="button" class="btn primary sm" data-act="ad-publier" data-g="' + esc(g[0].id) + '">Mettre au vote</button>' +
       (M.idees.length ? '<button type="button" class="btn ghost sm" data-act="ad-joindre" data-g="' + esc(g[0].id) + '">Joindre</button>' : '') + '<button type="button" class="btn ghost sm danger" data-act="ad-suppr" data-g="' + esc(g[0].id) + '">Supprimer</button></span></div>').join('') : '<p class="empty">Aucune idée en attente.</p>';
     $('#ad-copier').hidden = !G.length;
     const L = tri();
