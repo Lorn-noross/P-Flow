@@ -128,7 +128,6 @@ export function creer(c) {
   }
   function renderAide() {
     if ($('#sub-aide').hidden) return;
-    $('#pb-mail').textContent = S.user.email || '';
     $('#pb-miens').hidden = !M.pbs.length;
     $('#pb-list').innerHTML = M.pbs.map(p => { const ms = tsMs(p.regle || p.at); return '<div class="req-row"><span class="who"><span>' + esc(p.texte) + '</span><small>' + (p.regle ? 'Réglé' : 'Envoyé') + (ms ? ' le ' + esc(dateFr(ms)) : '') + '</small></span><span class="acts"><button type="button" class="btn ghost sm danger" data-act="pb-suppr" data-id="' + esc(p.id) + '">Supprimer</button></span></div>'; }).join('');
   }

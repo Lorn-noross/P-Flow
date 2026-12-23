@@ -3561,7 +3561,7 @@ function renderReglages() {
   Object.keys(SUBS).forEach(k => { $('#sub-' + k).hidden = sub !== k; });
   $$('#set-home [data-act="sub"]').forEach(b => { if (wide && b.dataset.sub === sub) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const email = (S.user && S.user.email) || '';
-  $('#acc-email').textContent = email;
+  $('#acc-email').textContent = email; $('#pb-mail').textContent = email; // patch 15 : là tout de suite, avant src/commu.js
   $('#acc-version').textContent = APP_VERSION;
   $('#sh-compte').textContent = email;
   renderFoyer(); // patch 13
