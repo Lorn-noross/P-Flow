@@ -26,6 +26,7 @@ if (!process.argv.includes('--no-build')) {
 
 // Icônes du web : une image changée doit changer d'adresse (tests/icones.mjs).
 execFileSync(process.execPath, ['tests/icones.mjs'], { cwd: ROOT, stdio: 'inherit' });
+execFileSync(process.execPath, ['tests/foyer.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : calcul du foyer
 
 // ---------- petit serveur local ----------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
@@ -489,7 +490,7 @@ async function scenarioSauvegardes(cfg, fx, tag) {
   const file = join(OUT, tag.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '-sauvegarde.json');
   await dl.saveAs(file);
   const bk = JSON.parse(readFileSync(file, 'utf8'));
-  check(bk.app === 'P-Flow' && bk.format === 7 && bk.dataVersion === (Number(fx.docs['users/uid-test/meta/settings'].dataVersion) || 1) && bk.entries.length === NB.entries && bk.recurring.length === NB.recurring, 'export : toutes les opérations et tous les fixes');
+  check(bk.app === 'P-Flow' && bk.format === 8 && bk.dataVersion === (Number(fx.docs['users/uid-test/meta/settings'].dataVersion) || 1) && bk.entries.length === NB.entries && bk.recurring.length === NB.recurring, 'export : toutes les opérations et tous les fixes');
   // Patch 4 : format 4, avec les paiements de l'URSSAF (liste vide s'il n'y en a pas).
   check(Array.isArray(bk.urssaf) && bk.urssaf.length === (NB.urssaf || 0), 'export : paiements de l\'URSSAF (' + (NB.urssaf || 0) + ')');
   check(bk.periodiques.length === (NB.periodiques || 0) && bk.epargne.length === (NB.epargne || 0), 'export : fixes non mensuels et épargne (' + bk.periodiques.length + ', ' + bk.epargne.length + ')');
@@ -2736,6 +2737,200 @@ async function scenarioPatch12(cfg, fx, tag) {
   await o3.ctx.close();
 }
 
+// Patch 13 : foyer à plusieurs sur un seul compte, « Qui ? », part de chacun, didacticiel et mini-visite (jeu 0.2.2).
+async function scenarioPatch13(cfg, fx, tag) {
+  const U = 'users/uid-test/', SET = U + 'meta/settings', E = fx.expect, D = { date: E._date };
+  const vue = (p, v) => p.locator('[data-act="view"][data-view="' + v + '"]:visible').click(), T = (p, sel) => p.locator(sel).first().innerText().then(clean);
+  const qui = async p => Object.fromEntries(Object.entries(await dump(p)).filter(([k]) => k.startsWith(U + 'qui/')).map(([k, v]) => [k.slice((U + 'qui/').length), v]));
+  const byLabel = async (p, col, label) => Object.entries(await dump(p)).filter(([k, v]) => k.startsWith(U + col + '/') && v.label === label).map(([k, v]) => [k.split('/').pop(), v]);
+  const parts = p => p.$$eval('#pc-card .pc-row', rs => Object.fromEntries(rs.map(r => { const a = r.querySelector('.row-amt'), v = Number(a.firstChild.textContent.replace(/[^\d,]/g, '').replace(',', '.')); return [r.querySelector('.row-label').textContent, a.classList.contains('neg') ? -v : v]; })));
+  const same = (a, b) => Object.keys(b).every(k => Math.abs(a[k] - b[k]) < 0.005) && Object.keys(a).length === Object.keys(b).length;
+  const sheetShut = p => until(p, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout refermée');
+  const panelShut = p => until(p, () => document.getElementById('panel-bg').hidden, null, 'fenêtre refermée');
+  const ajoute = async (p, type, montant, libelle, o = {}) => { // o.q : personne touchée ; o.f : fréquence
+    await p.locator('[data-act="add"]:visible').first().click(); await until(p, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout');
+    await p.click('#type-seg [data-type="' + type + '"]'); if (o.f) await p.click('#freq-seg [data-f="' + o.f + '"]');
+    await p.fill('#f-amount', montant); await p.fill('#f-label', libelle);
+    if (o.q != null) await p.click('#qui-seg [data-q="' + o.q + '"]');
+    if (o.vu) o.vu.r = await p.evaluate(() => ({ q: document.querySelector('#qui-seg [aria-pressed="true"]').dataset.q, urs: !document.getElementById('f-urssaf-row').hidden }));
+    if (type === 'dette') await p.fill('#f-mens', '50');
+    await p.evaluate(() => document.getElementById('f-save').click()); await sheetShut(p); await answerPassed(p);
+  };
+
+  // 1. Part de chacun : chiffres exacts, somme = reste du mois, détail, partage
+  let { ctx, page, errors } = await open(cfg, fx.docs, D);
+  await waitApp(page);
+  let P = await parts(page);
+  check(same(P, E.foyer.egal), 'part de chacun, parts égales (' + JSON.stringify(P) + ')');
+  check(Math.abs(P.Ana + P.Bob - E.mars.reste) < 0.005, 'la somme des parts est le reste du mois');
+  await page.evaluate(() => { window.__pc = document.getElementById('pc-card'); });
+  await page.locator('#pc-card .pc-row', { hasText: 'Bob' }).click();
+  await until(page, () => !!document.querySelector('#pc-card .cascade'), null, 'détail ouvert');
+  let c = await T(page, '#pc-card .cascade');
+  check(c.includes('Revenusnets100,00€') && c.includes('Sapartducommun50%350,00€') && c.includes('Dépensesperso155,40€') && c.includes('Épargne30,00€') && c.includes('Ilmanque435,40€'), 'détail de Bob (' + c + ')');
+  await page.locator('#pc-card .pc-row', { hasText: 'Bob' }).click();
+  await until(page, () => !document.querySelector('#pc-card .cascade'), null, 'détail refermé');
+  const badge = async t => page.locator('#lists .row', { hasText: t }).first().locator('.av.b').allInnerTexts();
+  check((await badge('Courses')).join() === 'B' && (await badge('Facture client A')).join() === 'A' && (await badge('Remboursement')).join() === 'B', 'pastilles : à qui est chaque opération');
+  await page.locator('#lists [data-act="toggle-fixed"]').click(); await until(page, () => /Loyer/.test(document.getElementById('lists').innerText), null, 'charges fixes dépliées');
+  check((await badge('Loyer')).length === 0 && (await badge('Boulangerie')).join() === 'A' && (await badge('Crédit voiture')).join() === 'B', 'pastilles : rien pour une charge commune, dette comprise');
+  await reglages(page, 'foyer');
+  check(!(await T(page, '#fy-vide')) || await page.isHidden('#fy-vide'), 'foyer : pas d\'écran vide');
+  check((await T(page, '#fy-list')).includes('AnaAuto-entrepreneur·URSSAF21,2%') && (await T(page, '#fy-list')).includes('BobParticulier'), 'foyer : personnes et profils (' + await T(page, '#fy-list') + ')');
+  await page.click('#partage-seg [data-v="revenus"]');
+  await until(page, k => window.__PFLOW_DB__.dump()[k].foyer.partage === 'revenus', SET, 'partage selon les revenus enregistré');
+  await until(page, () => /96/.test(document.getElementById('fy-part').textContent), null, 'aperçu du mois à jour'); // le rendu suit l'écriture à l'image d'après
+  c = await T(page, '#fy-part');
+  check(c.includes('Ana96%669,24€') && c.includes('Bob4%30,76€'), 'partage selon les revenus (' + c + ')');
+  let s = (await dump(page))[SET];
+  check(s.foyer.champFutur === 'foyer à conserver' && s.foyer.membres.mA.champFutur === 'personne à conserver' && s.foyer.membres.mB.nom === 'Bob' && s.pro === true && s.objectif === 300, 'réglages : seul le partage change, champs inconnus gardés');
+  await vue(page, 'mois');
+  P = await parts(page);
+  check(same(P, E.foyer.revenus) && Math.abs(P.Ana + P.Bob - E.mars.reste) < 0.005, 'part de chacun selon les revenus (' + JSON.stringify(P) + ')');
+  check(await page.evaluate(() => window.__pc.isConnected), 'carte : même élément d\'un rendu à l\'autre');
+  await page.click('#ctx [data-act="next-month"]'); await page.waitForTimeout(500);
+  const L = Object.fromEntries((await legend(page)).map(([k, v]) => [k.replace(/\s*\(.*\)/, ''), num(v)])); P = await parts(page);
+  check(Math.abs(P.Ana + P.Bob - ('Reste' in L ? L.Reste : -L['Il manque'])) < 0.005, 'mois à venir : la somme suit (' + JSON.stringify(P) + ')');
+  await vue(page, 'annee');
+  await until(page, () => !document.getElementById('y-pc').hidden, null, 'Année : part de chacun');
+  const yr = await page.$$eval('#y-pc .pc-row .row-amt', as => as.reduce((x, a) => x + (a.classList.contains('neg') ? -1 : 1) * Number(a.firstChild.textContent.replace(/[^\d,]/g, '').replace(',', '.')), 0));
+  check(Math.abs(yr - E.annee2026.reste) < 0.005, 'Année : la somme des parts est le reste de l\'année (' + yr + ')');
+  await page.screenshot({ path: join(OUT, tag + '-p13-annee.png') });
+  noErr(errors, 'patch 13, affichage'); await ctx.close();
+
+  // 2. « Qui ? » à l'ajout et à la modification : documents exacts, rien d'autre ne bouge
+  ({ ctx, page, errors } = await open(cfg, fx.docs, D)); await waitApp(page);
+  const q0 = await qui(page), vu = {};
+  await ajoute(page, 'depense', '12,50', 'Boîte');
+  check(Object.keys(await qui(page)).length === 6, 'dépense commune : rien de plus à écrire');
+  await ajoute(page, 'depense', '30', 'Coiffeur', { q: 'mB' });
+  let e = (await byLabel(page, 'entries', 'Coiffeur'))[0], q = await qui(page);
+  check(q[e[0]] && q[e[0]].membre === 'mB' && q[e[0]].createdAt > 0 && Object.keys(q[e[0]]).length === 2 && !('membre' in e[1]) && Object.keys(e[1]).sort().join() === 'amount,createdAt,date,label,month,type,urssaf', 'dépense de Bob : attribution à part, opération au format d\'avant (' + JSON.stringify([e, q[e[0]]]) + ')');
+  await ajoute(page, 'depense', '31', 'coiffeur', { vu });
+  check(vu.r.q === 'mB', 'même libellé : Bob est proposé');
+  await ajoute(page, 'revenu', '700', 'Mission', { vu });
+  check(vu.r.q === 'mA' && vu.r.urs && (await byLabel(page, 'entries', 'Mission'))[0][1].urssaf === true, 'revenu : l\'auto-entrepreneur est proposé, avec l\'URSSAF');
+  await ajoute(page, 'revenu', '900', 'Paie', { q: 'mB', vu });
+  e = (await byLabel(page, 'entries', 'Paie'))[0]; q = await qui(page);
+  check(!vu.r.urs && e[1].urssaf === false && q[e[0]].membre === 'mB', 'revenu d\'un particulier : pas d\'URSSAF');
+  await ajoute(page, 'depense', '15', 'Musique', { q: 'mA', f: 'mois' });
+  const fixe = (await byLabel(page, 'recurring', 'Musique'))[0];
+  check((await qui(page))[fixe[0]].membre === 'mA', 'fixe mensuel d\'Ana');
+  await ajoute(page, 'depense', '4', 'Journal', { q: 'mB', f: 'semaine' });
+  check((await qui(page))[(await byLabel(page, 'hebdo', 'Journal'))[0][0]].membre === 'mB', 'fixe hebdo de Bob');
+  await ajoute(page, 'dette', '500', 'Vélo', { q: 'mB' });
+  check((await qui(page))[(await byLabel(page, 'dettes', 'Vélo'))[0][0]].membre === 'mB', 'dette de Bob');
+  await ajoute(page, 'epargne', '25', 'Livret A', { q: 'mB' });
+  e = (await byLabel(page, 'epargne', 'Livret A')).find(x => x[1].amount === 25);
+  check(e && (await qui(page))[e[0]].membre === 'mB', 'épargne de Bob');
+  P = await parts(page); const L2 = Object.fromEntries((await legend(page)).map(([k, v]) => [k.replace(/\s*\(.*\)/, ''), num(v)]));
+  check(Math.abs(P.Ana + P.Bob - ('Reste' in L2 ? L2.Reste : -L2['Il manque'])) < 0.005, 'après ajouts : la somme des parts est toujours le reste (' + JSON.stringify(P) + ')');
+  // Modifier : passer « Courses » en commun, sans toucher à l'opération ni à son champ inconnu
+  await page.locator('#lists .row', { hasText: 'Courses' }).first().click(); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'opération ouverte');
+  check(await page.locator('#qui-seg [aria-pressed="true"]').getAttribute('data-q') === 'mB', 'modification : Bob est coché');
+  await page.click('#qui-seg [data-q=""]'); await page.evaluate(() => document.getElementById('f-save').click()); await sheetShut(page);
+  q = await qui(page); const e2 = (await dump(page))[U + 'entries/e2'];
+  check(q.e2.membre === 'commun' && q.e2.createdAt === q0.e2.createdAt && JSON.stringify(e2, Object.keys(e2).sort()) === JSON.stringify(fx.docs[U + 'entries/e2'], Object.keys(e2).sort()), 'Courses en commun : l\'opération est identique (' + JSON.stringify(q.e2) + ')');
+  // Un fixe d'avant dont le montant change : le nouveau fixe garde sa personne
+  await vue(page, 'fixes'); await page.locator('#fix-list .row', { hasText: 'Boulangerie' }).click(); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fixe ouvert');
+  await page.click('#sheet-close'); await sheetShut(page);
+  await page.locator('#fix-list .row', { hasText: 'Aide' }).click(); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fixe ouvert');
+  await page.fill('#f-amount', '120'); await page.evaluate(() => document.getElementById('f-save').click()); await sheetShut(page);
+  const aides = await byLabel(page, 'recurring', 'Aide'); q = await qui(page);
+  check(aides.length === 2 && aides.every(([id]) => q[id] && q[id].membre === 'commun'), 'fixe coupé en deux : les deux gardent « commun »');
+  // Supprimer puis annuler : l'attribution revient avec l'opération
+  await vue(page, 'mois'); await page.locator('#lists .row', { hasText: 'Remboursement' }).click(); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'opération ouverte');
+  await page.click('#f-delete'); await page.click('#f-delete'); await page.click('#toast .toast-undo');
+  await until(page, k => k in window.__PFLOW_DB__.dump(), U + 'entries/e3', 'suppression annulée');
+  await until(page, () => /Remboursement/.test(document.getElementById('lists').innerText), null, 'opération de nouveau dans la liste');
+  check((await qui(page)).e3.membre === 'mB' && (await badge('Remboursement')).join() === 'B', 'annuler : toujours à Bob');
+  noErr(errors, 'patch 13, saisie'); await ctx.close();
+
+  // 3. Réglages → Foyer depuis zéro (compte d'avant), limites, textes piégés, retrait
+  const avant = Object.fromEntries(Object.entries(fx.docs).filter(([k]) => !k.startsWith(U + 'qui/'))); avant[SET] = Object.assign({}, avant[SET]); delete avant[SET].foyer;
+  ({ ctx, page, errors } = await open(cfg, avant, D)); await waitApp(page);
+  check(await page.isHidden('#pc-card') && await page.locator('.av').filter({ visible: true }).count() === 0, 'sans foyer : rien ne change dans Mois');
+  await page.locator('[data-act="add"]:visible').first().click(); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout');
+  check(await page.isHidden('#f-qui-field'), 'sans foyer : pas de « Qui ? »'); await page.click('#sheet-close'); await sheetShut(page);
+  await reglages(page, 'foyer');
+  const membre = async (nom, o = {}) => {
+    await page.locator('[data-act="mb-add"]:visible').click(); await until(page, () => !document.getElementById('panel-bg').hidden, null, 'nouvelle personne');
+    await page.fill('#mb-nom', nom); if (o.pro != null) await page.click('#mb-pro [data-v="' + o.pro + '"]'); if (o.taux != null) await page.fill('#mb-taux', o.taux);
+    await page.click('[data-act="mb-save"]');
+  };
+  await membre(' '); check((await T(page, '#mb-error')).includes('prénom'), 'prénom demandé'); check(clean(await page.locator('#panel-title').innerText()) === 'Commencepartoi', 'première personne : « Commence par toi »');
+  check(await page.locator('#mb-pro [aria-pressed="true"]').getAttribute('data-v') === '1' && await page.inputValue('#mb-taux') === '21,2', 'première personne : profil et taux du compte');
+  await page.fill('#mb-nom', 'Zoé'); await page.click('[data-act="mb-save"]'); await panelShut(page);
+  s = (await dump(page))[SET]; const z = Object.entries(s.foyer.membres)[0];
+  check(z[1].nom === 'Zoé' && z[1].pro === true && !('taux' in z[1]) && s.taux['2026'] === 21.2 && s.pro === true && s.champFutur === avant[SET].champFutur, 'première personne enregistrée, taux du compte inchangé (' + JSON.stringify(s.foyer) + ')');
+  check(await page.isHidden('#fy-partage') && (await T(page, '#fy-note')).includes('autrepersonne'), 'une seule personne : pas de partage');
+  await membre('zoe'); check((await T(page, '#mb-error')).includes('déjàpris'), 'même prénom refusé'); await page.click('#panel-close'); await panelShut(page);
+  await membre('<img src=x onerror=window.__pwn=1>'); await panelShut(page);
+  check(await page.evaluate(() => !window.__pwn && !document.querySelector('#fy-list img')) && (await T(page, '#fy-list')).includes('<imgsrc=xonerror=w'), 'prénom piégé : affiché tel quel, jamais exécuté');
+  check(await page.isVisible('#fy-partage'), 'deux personnes : partage affiché');
+  const m0 = Object.keys((await dump(page))[SET].foyer.membres).find(k => k !== z[0]);
+  await page.click('[data-act="mb-open"][data-id="' + m0 + '"]'); await page.fill('#mb-nom', 'Ivo');
+  check(await page.isHidden('#mb-taux-field') && await page.locator('#mb-coul .dot.taken').count() === 1, 'particulier : pas de taux ; la couleur de Zoé est prise');
+  // Deux auto-entrepreneurs, chacun son taux : le taux du compte et les montants d'avant ne changent pas
+  await page.click('#mb-pro [data-v="1"]'); await page.click('[data-act="mb-save"]'); check((await T(page, '#mb-error')).includes('taux'), 'deuxième auto-entrepreneur : son taux est demandé');
+  await page.fill('#mb-taux', '12,3'); await page.click('[data-act="mb-save"]'); await panelShut(page);
+  s = (await dump(page))[SET];
+  check(s.foyer.membres[m0].taux['2026'] === 12.3 && s.taux['2026'] === 21.2 && s.foyer.membres[z[0]].nom === 'Zoé', 'deuxième auto-entrepreneur : taux à lui');
+  await vue(page, 'mois');
+  const avantL = Object.fromEntries((await legend(page)).map(([k, v]) => [k.replace(/\s*\(.*\)/, ''), num(v)]));
+  check(avantL.URSSAF === E.mars.urssaf && Math.abs(avantL.Reste - E.mars.reste) < 0.005, 'montants d\'avant inchangés');
+  await ajoute(page, 'revenu', '1000', 'Atelier', { q: m0 });
+  check(Math.abs(num((await legend(page)).find(([k]) => k.startsWith('URSSAF'))[1]) - (E.mars.urssaf + 123)) < 0.005 && (await T(page, '#lists .row:has-text("Atelier")')).includes('URSSAF−123,00€'.replace('−', (await T(page, '#lists .row:has-text("Atelier")')).includes('−123') ? '−' : '-')), 'URSSAF : chacun à son taux (' + JSON.stringify(await legend(page)) + ')');
+  // Retirer : confirmation, le passé garde son nom, « Annuler », et la personne qui revient retrouve ses opérations
+  await reglages(page, 'foyer'); await page.click('[data-act="mb-open"][data-id="' + m0 + '"]'); await page.click('[data-act="mb-del"]');
+  check(!(await dump(page))[SET].foyer.membres[m0].off, 'retrait : confirmation demandée'); await page.click('[data-act="mb-del"]');
+  await until(page, ([k, m]) => window.__PFLOW_DB__.dump()[k].foyer.membres[m].off === true, [SET, m0], 'retirée, jamais effacée');
+  await vue(page, 'mois');
+  check(Object.keys(await parts(page)).join() === 'Zoé,Ivo' && Math.abs(num((await legend(page)).find(([k]) => k.startsWith('URSSAF'))[1]) - (E.mars.urssaf + 123)) < 0.005, 'retrait : ce mois-ci ne change pas, son opération reste à son nom');
+  await page.click('#ctx [data-act="prev-month"]'); await until(page, () => document.getElementById('pc-card').hidden, null, 'mois sans opération à son nom : une seule personne, plus de carte');
+  await reglages(page, 'foyer'); await membre('Ivo', { pro: 1, taux: '12,3' }); await panelShut(page);
+  s = (await dump(page))[SET]; check(Object.keys(s.foyer.membres).length === 2 && s.foyer.membres[m0].off === false, 'la même personne revient, pas de doublon');
+  noErr(errors, 'patch 13, réglages'); await ctx.close();
+
+  // 4. Copie et restauration sur un compte vide : attributions et personnes ; éléments piégés refusés
+  ({ ctx, page, errors } = await open(cfg, fx.docs, D)); await waitApp(page); await reglages(page, 'donnees');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="backup-export"]')]);
+  const file = join(OUT, tag.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '-patch13.json'); await dl.saveAs(file);
+  const bk = JSON.parse(readFileSync(file, 'utf8')); check(bk.format === 8 && bk.qui.length === E.nb.qui && bk.settings.foyer.membres.mB.nom === 'Bob', 'copie : personnes et attributions dedans');
+  // Effacer mars : les attributions des opérations effacées partent avec elles, celles des fixes et les personnes restent
+  await vue(page, 'mois'); await page.click('#ctx [data-act="er-menu"]'); await page.locator('.pop [role="option"]', { hasText: 'Effacer' }).click();
+  await until(page, () => !!document.querySelector('[data-act="er-do"]'), null, 'effacer mars : récapitulatif');
+  await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]); await panelShut(page);
+  q = await qui(page); check(Object.keys(q).sort().join() === 'd1,h1,r3' && (await dump(page))[SET].foyer.membres.mA.nom === 'Ana', 'effacer mars : ' + Object.keys(q).join());
+  noErr(errors, 'patch 13, effacer'); await ctx.close();
+  bk.qui.push({ id: 'zz', membre: 5 }, { id: '../x', membre: 'mA' }, { id: 'yy', membre: 'a/b' }); bk.settings.foyer.membres.mC = { nom: '   ' }; bk.settings.foyer.membres['a/b'] = { nom: 'Piège' }; bk.settings.pro = false;
+  const vide = { [SET]: { pro: true, taux: { 2026: 21.2 }, periodicite: 'mensuelle', createdAt: 1, epargne: true, dataVersion: 2 } };
+  ({ ctx, page, errors } = await open(cfg, vide, D)); await waitApp(page); await reglages(page, 'donnees');
+  await page.setInputFiles('#import-file', { name: 'copie.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bk)) });
+  await until(page, () => !document.getElementById('restore-panel').hidden, null, 'restauration : résumé');
+  check((await T(page, '#restore-panel')).includes('lespersonnesdufoyer'), 'restauration : annonce les personnes'); await page.click('[data-act="restore-go"]');
+  await until(page, k => k in window.__PFLOW_DB__.dump(), U + 'qui/e2', 'restauration : remis');
+  const r = await dump(page); q = await qui(page);
+  check(Object.keys(q).length === E.nb.qui && Object.keys(r[SET].foyer.membres).sort().join() === 'mA,mB' && r[SET].pro === true, 'restauration : rien de piégé, réglages gardés (' + JSON.stringify(r[SET].foyer) + ')');
+  await vue(page, 'mois'); await until(page, () => !document.getElementById('pc-card').hidden, null, 'restauration : part de chacun');
+  check(same(await parts(page), E.foyer.egal), 'restauration : mêmes parts'); noErr(errors, 'patch 13, restauration'); await ctx.close();
+
+  // 5. Didacticiel complet et mini-visite : chaque nouveauté a son étape, rien n'est écrit
+  const visite = async p => { const out = []; await until(p, () => !document.getElementById('tuto').hidden, null, 'visite ouverte'); for (let k = 1; k < 20; k++) { // une étape à la fois : le texte change une fois le trou arrivé
+    await until(p, k => document.getElementById('tuto').hidden || document.getElementById('tuto-n').textContent.startsWith(k + ' sur '), k, 'visite : étape ' + k); await p.waitForTimeout(250);
+    const t = await p.evaluate(() => (document.getElementById('tuto').hidden ? null : document.getElementById('tuto-t').textContent)); if (!t) break; out.push(t); await p.click('[data-tuto="next"]'); } return out.join('\n'); };
+  ({ ctx, page, errors } = await open(cfg, avant, D)); await waitApp(page); await reglages(page, 'compte'); await page.click('#sub-compte [data-act="tuto-start"]');
+  let v = await visite(page);
+  check(['dette', 'budget', 'note', 'calendrier', 'but', 'courbe', 'Foyer'].every(w => v.includes(w)) && !v.includes('Qui'), 'didacticiel : toutes les fonctions (' + v.split('\n').length + ' étapes)');
+  check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'didacticiel : rien d\'écrit'); noErr(errors, 'didacticiel'); await ctx.close();
+  ({ ctx, page, errors } = await open(cfg, fx.docs, Object.assign({ news: true, ls: { 'pf-nouveautes': '0.2.0-beta' } }, D))); await waitApp(page);
+  await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, 'nouveautés : mini-visite proposée'); await page.waitForTimeout(500);
+  await page.screenshot({ path: join(OUT, tag + '-p13-nouveautes.png') }); await page.click('[data-act="tuto-news"]');
+  v = await visite(page);
+  check(v.includes('Qui') && v.includes('prénom') && v.includes('budget') && !v.includes('dette') && !v.includes('URSSAF') && !v.includes('chaque semaine'), 'mini-visite : seulement ce qui est arrivé depuis la version vue ici (' + v + ')');
+  check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'mini-visite : rien d\'écrit'); noErr(errors, 'mini-visite'); await ctx.close();
+}
+
 // Check-up d'avant la 0.2.1 : chaque défaut trouvé a son contrôle.
 async function scenarioCheckup(cfg, fx) {
   const U = 'users/uid-test/', E = fx.expect, m = E._date.slice(0, 7), d = Object.assign({}, fx.docs), op = (id, amount, day) => ({ op: id, label: 'Livret test', amount, date: m + '-' + day, month: m, createdAt: 1 });
@@ -2860,10 +3055,10 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // ex. ONLY
 //  - toujours : les données (tous les jeux 0.1.0 → dernier, téléphone clair) ;
 //  - les zones touchées : tous les écrans avec le dernier jeu ; téléphone clair et PC sombre avec les jeux d'avant.
 const ZONES = {
-  mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Checkup|Relecture', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup',
-  saisie: 'Saisie|Patch3|Patch6|Patch12', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture', urssaf: 'Patch4|Patch5|Patch8|Patch12',
-  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', budgets: 'Patch12|Checkup|Relecture',
-  donnees: 'Sauvegardes|Patch6|Patch8|Patch9', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9', maj: 'MisesAJour|MajAndroid|Nouveautes',
+  mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Patch13|Checkup|Relecture', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup',
+  saisie: 'Saisie|Patch3|Patch6|Patch12|Patch13', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture', urssaf: 'Patch4|Patch5|Patch8|Patch12',
+  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13', tuto: 'Patch6|Patch13|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
+  donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9', maj: 'MisesAJour|MajAndroid|Nouveautes',
   look: 'Couleurs|Apparence|Navigation|Patch5Ecrans|Patch7|Patch11|Goutte|Checkup',
 };
 const CIBLE = (process.argv.find(a => a.startsWith('--cible=')) || '').slice(8).split(',').filter(Boolean);
@@ -2917,6 +3112,7 @@ for (const file of fixtures) {
       await go('Patch11', () => scenarioPatch11(cfg, fx, tag));
       await go('Goutte', () => scenarioGoutte(cfg, fx));
       await go('Patch12', () => scenarioPatch12(cfg, fx, tag));
+      await go('Patch13', () => scenarioPatch13(cfg, fx, tag));
       await go('Checkup', () => scenarioCheckup(cfg, fx));
       await go('Relecture', () => scenarioRelecture(cfg));
     }

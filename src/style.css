@@ -508,6 +508,13 @@ td .prev-l{display:block;font-size:calc(11*var(--u));color:var(--accent);font-we
   #v-annee .two>.card{grid-column:3;grid-row:2/4}
   #v-annee .two>.stack>.card,#v-annee .two>.stack>.y-side{grid-row:3}
   #v-annee.no-side .two>.stack>.card{grid-column:1/3}
+  /* Patch 13 : part de chacun sous le graphique, une personne par colonne */
+  #v-annee.a-pc{grid-template-rows:auto auto auto 1fr}
+  #v-annee.a-pc .two>.card{grid-row:2/5}
+  #v-annee.a-pc .two>.stack>.card,#v-annee.a-pc .two>.stack>.y-side{grid-row:4}
+  #v-annee>#y-pc{grid-column:1/3;grid-row:3}
+  #y-pc .pc-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px;align-items:start}
+  #y-pc .pc-item:nth-child(2){border-top:0}
   #y-chart-type{margin-block:-8px}
   .year-hero{grid-template-columns:minmax(280px,auto) minmax(0,1fr);column-gap:36px;justify-items:start;text-align:left;align-items:center;padding-top:6px}
   .year-hero>*{grid-column:1}
@@ -1357,3 +1364,4 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .fy-vide .av{--p:var(--accent);width:60px;height:60px} .fy-vide .av svg.i{width:30px;height:30px}
 .fy-vide b{font-family:var(--f-display);font-size:calc(19*var(--u));font-weight:700;letter-spacing:-.01em}
 .fy-vide .btn{margin-top:4px}
+.news-go{margin-top:8px}

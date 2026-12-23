@@ -3332,6 +3332,7 @@ function renderAnneeBottom(yd, ok, pro, on) {
   renderRepAnnee(yd, ok); // patch 12
   const pm = ok && foyer().multi ? yd.counted.map(d => partsDuMois(d.m)).filter(Boolean) : [];
   renderParts($('#y-pc'), y, pm.length ? partsTotal(pm) : null, ok); // patch 13
+  $('#v-annee').classList.toggle('a-pc', !$('#y-pc').hidden);
   armInfo();
 }
 // Patch 12 : « Où part l'argent » en anneau : les six plus grosses catégories, le reste en gris (« Autres »).
@@ -3881,7 +3882,10 @@ function mdToHtml(md) {
 const verLabel = v => String(v || '').replace(/-beta/, ' bêta').replace(/-test(\d+)$/, ' (test $1)');
 function showNews() {
   if (!NOTES) { toast('Pas de notes pour cette version.'); return; }
-  openPanel('Nouveautés · P-Flow ' + verLabel(NOTES_VERSION), mdToHtml(NOTES));
+  const vu = verNum(lsGet('pf-nouveautes')), cur = verNum(NOTES_VERSION);
+  newsFrom = vu && vu < cur ? vu : cur - 1; // patch 13 : la mini-visite part de la dernière version vue ici
+  const visite = S.ready && TUTO_NEWS.some(v => verNum(v) > newsFrom && (v !== '0.1.9' || isNative));
+  openPanel('Nouveautés · P-Flow ' + verLabel(NOTES_VERSION), mdToHtml(NOTES) + (visite ? '<div class="news-go"><button type="button" class="btn primary block" data-act="tuto-news">Montre-moi</button></div>' : ''));
   lsSet('pf-nouveautes', NOTES_VERSION);
 }
 // Une seule fois par appareil, à la première ouverture d'une nouvelle version (pas après la création du compte).
@@ -4920,6 +4924,7 @@ document.addEventListener('click', e => {
     } });
   }
   else if (a === 'tuto-start') tutoStart();
+  else if (a === 'tuto-news') tutoStart(newsFrom);
   else if (a === 'tuto-later') { closePanel(); toast('Didacticiel : Réglages → Mon compte'); }
   else if (a === 'tuto-hide') { lsSet('pf-tuto', 'vu'); TUTO.banner = false; renderTutoBanner(); }
   else if (a === 'bk-remind-later') { bkRemindSet(30); renderBkRemind(); }
@@ -5651,7 +5656,7 @@ function renderParts(el, k, P, ok) {
   }).join('');
   el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Part de chacun</h3>' + infoBtn(key, 'Part de chacun') + '</span></div>' +
     infoBubble(key, 'Ce qu\'il reste à chacun : ses revenus, moins ses dépenses, son épargne et sa part du commun. Le partage se règle dans Réglages → Foyer.') +
-    '<div>' + items + '</div><div class="mini-legend pc-leg"><span><i class="sw b-com"></i>Commun</span><span><i class="sw b-per"></i>Perso</span>' + (epOn() ? '<span><i class="sw b-ep"></i>Épargne</span>' : '') + '<span><i class="sw b-res"></i>Reste</span></div>';
+    '<div class="pc-items">' + items + '</div><div class="mini-legend pc-leg"><span><i class="sw b-com"></i>Commun</span><span><i class="sw b-per"></i>Perso</span>' + (epOn() ? '<span><i class="sw b-ep"></i>Épargne</span>' : '') + '<span><i class="sw b-res"></i>Reste</span></div>';
   if (!was) riseIn(el);
 }
 function pcToggle(t) {
@@ -5791,30 +5796,46 @@ function delMembre(t) {
 const TUTO = { on: false, i: 0, steps: [], rect: null, banner: false, raf: 0, seq: 0 };
 const visEl = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 const firstVis = sels => { for (const q of sels) { const el = $$(q).find(visEl); if (el) return el; } return null; };
-function tutoSteps() {
+// t : texte de la visite complète ; d : version où c'est arrivé ; n : texte de la mini-visite (sinon t).
+// Règle du propriétaire (23/12/2026) : chaque nouveauté ajoute son étape ici, avec sa version. Une carte cachée sur un compte
+// vide (budget, note, foyer…) s'explique sur le bouton qui la crée.
+function tutoSteps(depuis) {
+  const plus = ['.side-add', '.tabbar .fab'], regl = ['.nav [data-view="reglages"]', '.tabbar [data-view="reglages"]'];
   const st = [
     { el: ['#v-mois .hero'], t: $('#hero-mode').hidden ? 'Ici, ce qu\'il te reste ce mois-ci.' : 'Ici, ce qu\'il te reste ce mois-ci. L\'interrupteur montre ton compte en banque ou le reste du mois.' },
-    { el: ['.side-add', '.tabbar .fab'], t: 'Le + : note une dépense ou un revenu. Glisse la fenêtre vers le bas pour voir un autre écran : elle t\'attend en brouillon.' },
-    { el: ['#ctx .pill'], t: 'Change de mois avec les flèches. Touche le nom du mois pour le calendrier.' },
+    { el: plus, d: '0.2.0', t: 'Le + : note une dépense, un revenu ou une dette. Glisse la fenêtre vers le bas pour voir un autre écran : elle t\'attend en brouillon.', n: 'Une dette\u00a0? Touche + puis « Dette » : P-Flow compte les mensualités et te dit quand elle est finie.' },
+    foyerOn() ? { el: plus, d: '0.2.2', t: 'Dans le +, « Qui\u00a0? » dit à qui c\'est : une personne, ou commun.' } : null,
+    { el: ['#ctx .pill'], d: '0.2.1', t: 'Change de mois avec les flèches. Touche le nom du mois : son calendrier montre aussi tes dépenses jour par jour.', n: 'Touche le nom du mois : son calendrier montre aussi tes dépenses jour par jour.' },
+    { el: ['#ctx [data-act="er-menu"]'], d: '0.2.1', t: 'Les trois points : ajoute un budget ou une note, ou efface le mois.', n: 'Les trois points : ajoute un budget ou une note du mois.' },
     // Retour sur l'APK 90 : étapes dans l'ordre de la page (URSSAF, puis le calcul), la visite ne fait que descendre.
     isPro() ? { el: ['#urssaf-block'], t: 'Ton URSSAF du mois. Note-la payée ici.' } : null,
     { el: ['#legend .cinfo'], t: 'Touche un ⓘ pour savoir d\'où vient un montant.' },
+    { el: ['#pc-card'], d: '0.2.2', t: 'La part de chacun : ce qu\'il paie et ce qu\'il lui reste. Touche un prénom pour le détail.' },
+    { el: ['#ep-card'], d: '0.2.1', t: 'Ton épargne. Touche un compte pour lui donner un but.' },
     { el: ['#lists'], t: 'Tes opérations, avec leur catégorie. Touche-en une pour la modifier.' },
-    { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes : ce qui revient chaque semaine, mois ou année.' },
-    { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], t: 'Année : ton bilan, et où part ton argent.' },
-    { el: ['.nav [data-view="reglages"]', '.tabbar [data-view="reglages"]'], t: 'Réglages : couleurs, rappel du solde, sauvegarde, import et partage.' },
+    { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes : ce qui revient chaque semaine, mois ou année.' },
+    { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année : ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
+    { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages : couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte : verrouille P-Flow avec ton empreinte.' },
+    foyerOn() ? null : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne et vois la part de chacun.' },
   ];
-  return st.filter(x => x && firstVis(x.el));
+  if (!isNative) st.forEach(x => { if (x) x.t = x.t.replace('import, et', 'import et'); });
+  return st.filter(x => x && (!depuis || (x.d && verNum(x.d) > depuis))).filter(x => firstVis(x.el)).map(x => (depuis && x.n ? Object.assign(x, { t: x.n }) : x));
 }
-function tutoStart() {
+// Mini-visite après une mise à jour (accord du propriétaire, 23/12/2026) : seulement ce qui est arrivé depuis la dernière
+// version vue sur cet appareil. Rouverte depuis « À propos » : les nouveautés de cette version.
+const verNum = v => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m[1] * 1e6 + m[2] * 1e3 + +m[3] : 0; };
+const TUTO_NEWS = ['0.1.9', '0.2.0', '0.2.1', '0.2.2']; // versions qui ont au moins une étape (0.1.9 : Android seulement)
+let newsFrom = 0;
+function tutoStart(depuis) {
   if (!S.ready || TUTO.on) return;
   if (popOpen()) closePop(true);
   if (layerOpen(pbg)) closePanel();
   if (layerOpen(bg)) closeSheet(true);
-  lsSet('pf-tuto', 'vu'); TUTO.banner = false; renderTutoBanner();
+  if (!depuis) lsSet('pf-tuto', 'vu');
+  TUTO.banner = false; renderTutoBanner();
   liveBgScroll(); // retour sur l'APK 91 : fond vivant en pause pendant toute la visite (il fait recalculer le flou des pilules)
   const go = () => {
-    TUTO.steps = tutoSteps(); if (!TUTO.steps.length) return;
+    TUTO.steps = tutoSteps(depuis); if (!TUTO.steps.length) return;
     TUTO.on = true; TUTO.i = 0; TUTO.rect = null;
     const o = $('#tuto'); o.hidden = false;
     anim(o, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
