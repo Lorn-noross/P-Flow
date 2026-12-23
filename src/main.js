@@ -6001,7 +6001,10 @@ function tutoSteps(depuis) {
     { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes : ce qui revient chaque semaine, mois ou année.' },
     { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année : ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
     { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages : couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte : verrouille P-Flow avec ton empreinte.' },
-    foyerOn() ? null : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne et vois la part de chacun.' },
+    foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer : invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
+      : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne : la part de chacun, et chacun sur son téléphone.' },
+    { el: regl, d: '0.2.2', t: 'Une idée\u00a0? Réglages → Tes idées : propose-la et vote pour les prochaines nouveautés.' },
+    S.isAdmin ? { el: regl, d: '0.2.2', t: 'Réglages → Administration : accès, idées reçues, votes et suivi de l\'appli.' } : null,
   ];
   if (!isNative) st.forEach(x => { if (x) x.t = x.t.replace('import, et', 'import et'); });
   return st.filter(x => x && (!depuis || (x.d && verNum(x.d) > depuis))).filter(x => firstVis(x.el)).map(x => (depuis && x.n ? Object.assign(x, { t: x.n }) : x));

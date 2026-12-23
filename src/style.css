@@ -1372,6 +1372,9 @@ textarea.input{display:block;font-family:inherit;color:inherit;height:auto;min-h
 .vote[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)} .vote:disabled{opacity:.55}
 .id-nb{justify-self:end} #id-texte{min-height:104px}
 .req-row .who>span{overflow-wrap:anywhere}
+#sub-admin .top-row .bar i{background:var(--accent)} #ad-detail{margin-top:10px} #sub-admin .meta-line{flex-wrap:nowrap}
+#fy-tel .who{flex:1 1 130px}
+#fy-invits:empty,#fy-tel-list:empty{display:none}
 /* Foyer partagé : réglages du propriétaire seulement, cachés dans le foyer de quelqu'un d'autre. */
 body.invite .own-only{display:none!important}
 .inv-top{display:grid;justify-items:center;text-align:center;gap:12px;padding:6px 0 2px} .inv-top p{font-size:calc(17*var(--u))}
