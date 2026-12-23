@@ -39,3 +39,31 @@ jobs:
 
       - name: "Sécurité : tentatives d'intrusion sur les règles Firestore (émulateur, aucune donnée réelle)"
         run: tests/securite/emulateur/node_modules/.bin/firebase emulators:exec --only firestore --project demo-pflow "node tests/securite/regles.mjs"
+
+  # Test complet des données et des écrans (plus d'une heure sur un seul appareil) : lancé seulement quand le message du
+  # commit contient [complet], un appareil par machine. Faux Firebase, données fictives ; rien n'est compilé ni publié.
+  complet:
+    if: contains(github.event.head_commit.message, '[complet]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        appareil: ['téléphone clair', 'téléphone sombre', 'tablette', 'PC clair', 'PC sombre', 'grand écran']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dépendances et le navigateur de test
+        run: npm ci && npm i --no-save playwright && npx playwright install --with-deps chromium
+
+      - name: Test complet
+        env:
+          CFG: ${{ matrix.appareil }}
+        run: node tests/run.mjs
