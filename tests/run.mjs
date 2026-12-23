@@ -326,6 +326,17 @@ async function scenarioSaisie(cfg, fx, tag) {
   await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout ouverte');
   check(await page.locator('datalist').count() === 0, 'plus de liste de suggestions native (elle s\'affichait sur le clavier)');
 
+  // Patch 13 : champ touché pendant que la fenêtre s'ouvre encore : le curseur y reste (il repartait sur le montant).
+  await page.click('#sheet-close');
+  await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout refermée');
+  const pris = await page.evaluate(() => { [...document.querySelectorAll('[data-act="add"]')].find(e => e.offsetParent || e.getClientRects().length).click(); document.getElementById('f-label').focus(); return document.activeElement.id; });
+  await page.waitForTimeout(900);
+  check(pris === 'f-label' && await page.evaluate(() => document.activeElement.id) === 'f-label' && await shown(), 'libellé touché pendant l\'ouverture : le curseur et les suggestions restent');
+  await page.click('#sheet-close');
+  await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout refermée');
+  await page.locator('[data-act="add"]:visible').click();
+  await until(page, () => document.activeElement.id === 'f-amount', null, 'sans rien toucher : le curseur va sur le montant');
+
   // Suggestions : au focus, celles du type choisi seulement
   await page.click('#f-label');
   await until(page, () => !document.getElementById('f-suggest').hidden, null, 'suggestions affichées au toucher du champ');
@@ -971,7 +982,7 @@ async function scenarioApparence(cfg, fx, tag) {
   await until(page, () => window.__PFLOW_DB__.dump()['users/uid-test/meta/settings'].accent === 'violet', null, 'couleur d\'accentuation enregistrée dans le compte');
   const S1 = (await dump(page))['users/uid-test/meta/settings'], S0 = fx.docs['users/uid-test/meta/settings'];
   check(S1.pro === S0.pro && S1.taux['2026'] === S0.taux['2026'] && S1.createdAt === S0.createdAt && JSON.stringify(S1.couleurs) === JSON.stringify(S0.couleurs), 'les autres réglages sont intacts');
-  check(await page.evaluate(() => localStorage.getItem('pf-accent')) === 'violet', 'couleur gardée pour l\'ouverture suivante');
+  await until(page, () => localStorage.getItem('pf-accent') === 'violet', null, 'couleur gardée pour l\'ouverture suivante');
   await page.click('[data-act="accent"][data-a="bleu"]');
   await until(page, () => window.__PFLOW_DB__.dump()['users/uid-test/meta/settings'].accent === 'bleu' && !document.documentElement.hasAttribute('data-accent'), null, 'retour au bleu');
   noErr(errors);
@@ -2127,7 +2138,9 @@ async function scenarioPatch6(cfg, fx, tag) {
     const mid = await vis();
     await page.waitForTimeout(1000);
     const yb = (await vis()).top;
-    check(yb !== ya && Math.min(ya, yb) < mid.top && mid.top < Math.max(ya, yb), 'didacticiel : défilement progressif à l\'écran (' + ya + ' → ' + mid.top + ' → ' + yb + ')');
+    // Tablette (deux colonnes) : les deux étapes peuvent être visibles sans défiler, la page ne bouge alors pas du tout.
+    if (cfg.viewport.width >= 600 && ya === yb) check(mid.top === ya, 'didacticiel : rien à faire défiler, la page ne bouge pas');
+    else check(yb !== ya && Math.min(ya, yb) < mid.top && mid.top < Math.max(ya, yb), 'didacticiel : défilement progressif à l\'écran (' + ya + ' → ' + mid.top + ' → ' + yb + ')');
     check(+mid.op < 0.5, 'didacticiel : la bulle part en fondu pendant le défilement (opacité ' + mid.op + ')');
     check(await page.evaluate(() => getComputedStyle(document.querySelector('.tuto-bub')).opacity) === '1', 'didacticiel : la bulle revient');
   }
