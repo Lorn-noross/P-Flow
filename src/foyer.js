@@ -1,8 +1,10 @@
 // Foyer à plusieurs (patch 13) : lecture du réglage et part de chacun. Calcul pur, rien n'est enregistré ici.
 // Réglage facultatif `foyer` (`users/{uid}/meta/settings`, toujours écrit avec `merge`) :
-//   { partage: 'egal' | 'revenus', membres: { id: { nom, couleur, pro, taux: { 'AAAA': % }, off, createdAt } } }
+//   { partage: 'egal' | 'revenus', membres: { id: { nom, couleur, pro, taux: { 'AAAA': % }, off, createdAt, retire, retour, proFin } } }
 // `membres` est un objet (pas une liste) : modifier une personne n'écrase ni les autres, ni un champ ajouté plus tard.
 // `off` : retirée du foyer, mais gardée (« Annuler », et ses opérations la retrouvent si elle revient).
+// `retire`, `retour`, `proFin` (dates en ms, facultatives) : partie, revenue, plus auto-entrepreneur. Une opération sans « Qui ? »
+// va à la première personne présente quand elle a été notée : le passé ne change jamais de nom.
 // `taux` : seulement si son taux URSSAF n'est pas celui du compte (deux auto-entrepreneurs). Versement libératoire compris.
 // Qui a payé ou gagné quoi : `users/{uid}/qui/{id de l'opération, du fixe ou de la dette}` = { membre: id | 'commun', createdAt }.
 export const NOM_MAX = 24, MEMBRES_MAX = 6, COMMUN = 'commun';
@@ -22,10 +24,18 @@ export function normFoyer(f, couleurs) {
     if (!nom || !MID_RE.test(id) || id === COMMUN || id === '__proto__') continue;
     const taux = {};
     if (m.taux && typeof m.taux === 'object') for (const y of Object.keys(m.taux)) { const v = m.taux[y]; if (/^\d{4}$/.test(y) && typeof v === 'number' && v >= 0 && v < 100) taux[y] = v; }
-    out.membres.push({ id, nom, couleur: couleurs.includes(m.couleur) ? m.couleur : couleurs[0], pro: m.pro === true, taux, off: m.off === true, createdAt: Number(m.createdAt) || 0 });
+    out.membres.push({ id, nom, couleur: couleurs.includes(m.couleur) ? m.couleur : couleurs[0], pro: m.pro === true, taux, off: m.off === true, createdAt: Number(m.createdAt) || 0, retire: Number(m.retire) || 0, retour: Number(m.retour) || 0, proFin: Number(m.proFin) || 0 });
   }
   out.membres.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
   return out;
+}
+// À qui va un revenu sans « Qui ? », noté le `c` (ms) : la première personne présente ce jour-là ; soumis à l'URSSAF : le premier
+// auto-entrepreneur de ce jour-là. '' = personne (commun).
+export function parDefaut(membres, c, urssaf) {
+  const la = m => (m.off ? c < (m.retire || Infinity) : !(m.retire && c >= m.retire && c < m.retour));
+  const L = membres.filter(la);
+  if (!L.length) return '';
+  return ((urssaf && L.find(m => m.pro || c < m.proFin)) || L[0]).id;
 }
 // Taux propre à une personne pour l'année y (repris de la dernière année réglée avant, sinon de la première), ou null.
 export function tauxPropre(m, y) {

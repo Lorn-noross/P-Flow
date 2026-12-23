@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore';
 import { DETTE_MAX, detteOk, versementOk, mensAt, mensPour, echeancier, payeAu, resteAu } from './dettes.js';
 import { calculeReperes, choisitRepere, niveaux, couleursAnneau, parMois } from './reperes.js';
-import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, partsMois, partsTotal } from './foyer.js';
+import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, parDefaut, partsMois, partsTotal } from './foyer.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
@@ -617,26 +617,24 @@ function dettes() {
 /* ----- foyer à plusieurs (patch 13, calcul : foyer.js) ----- */
 // Personnes et attributions, relues à chaque changement. all : tout le monde, retirés compris (leurs opérations gardent leur
 // nom : le passé ne change pas) ; ms : ceux du foyer aujourd'hui ; pro : auto-entrepreneurs (compte auto-entrepreneur sans
-// personne marquée : la première) ; multi : au moins deux personnes à montrer ; propre : quelqu'un a son propre taux URSSAF.
+// personne marquée : la première) ; multi : il y a eu au moins deux personnes ; propre : quelqu'un a son propre taux URSSAF.
 function foyer() {
   if (CALC.foyer) return CALC.foyer;
   const all = S.settings ? S.settings.foyer.membres : [], ms = all.filter(m => !m.off), par = new Map(all.map(m => [m.id, m]));
   const qui = new Map(S.qui.filter(q => q.membre === COMMUN || par.has(q.membre)).map(q => [q.id, q.membre]));
   const pros = isPro() ? ms.filter(m => m.pro).map(m => m.id) : [];
   const pro = pros.length || !isPro() || !ms.length || all.some(m => m.pro) ? pros : [ms[0].id];
-  const partis = new Set(all.filter(m => m.off).map(m => m.id));
-  CALC.foyer = { all, ms, par, qui, pro, multi: ms.length > 1 || (all.length > 1 && Array.from(qui.values()).some(v => partis.has(v))), propre: isPro() && all.some(m => Object.keys(m.taux).length) };
+  CALC.foyer = { all, ms, par, qui, pro, multi: all.length > 1, propre: isPro() && all.some(m => Object.keys(m.taux).length) };
   calcKeep();
   return CALC.foyer;
 }
 const foyerOn = () => foyer().ms.length > 1; // au moins deux personnes : « Qui ? » et la part de chacun ont un sens
 // À qui est une opération : la personne notée, sinon commun pour une dépense ou l'épargne et la première personne pour un
-// revenu (l'auto-entrepreneur s'il est soumis à l'URSSAF). '' = commun.
+// revenu (l'auto-entrepreneur s'il est soumis à l'URSSAF), d'après le foyer du jour où il a été noté. '' = commun.
 function quiOf(it) {
   const f = foyer(), v = f.qui.get(it.id);
   if (v) return v === COMMUN ? '' : v;
-  if (it.type !== 'revenu' || it.op || !f.ms.length) return '';
-  return it.urssaf && f.pro.length ? f.pro[0] : f.ms[0].id;
+  return it.type !== 'revenu' || it.op ? '' : parDefaut(f.all, Number(it.createdAt) || 0, it.urssaf);
 }
 // Taux prélevé sur un revenu : celui de sa personne si elle a le sien (seulement quand elle est notée), sinon celui du compte.
 function rateQui(id, y) { const t = foyer().propre && id ? tauxPropre(foyer().par.get(id), y) : null; return t == null ? rateTot(y) : t; }
@@ -3533,7 +3531,7 @@ function renderReglages() {
   $('#acc-version').textContent = APP_VERSION;
   $('#sh-compte').textContent = email;
   renderFoyer(); // patch 13
-  $('#sh-pro').textContent = isPro() ? (foyerOn() ? joinFr(foyer().pro.map(id => foyer().par.get(id).nom)) + ' · taux ' : 'Taux ') + pctf(rateFor(NOW.getFullYear())) + (vlFor(NOW.getFullYear()) ? ' + impôt ' + pctf(vlFor(NOW.getFullYear())) : '') + ' · déclaration ' + S.settings.periodicite : '';
+  $('#sh-pro').textContent = isPro() ? (foyerOn() && foyer().pro.length ? joinFr(foyer().pro.map(id => foyer().par.get(id).nom)) + ' · taux ' : 'Taux ') + pctf(rateFor(NOW.getFullYear())) + (vlFor(NOW.getFullYear()) ? ' + impôt ' + pctf(vlFor(NOW.getFullYear())) : '') + ' · déclaration ' + S.settings.periodicite : '';
   $('#sh-apparence').textContent = (ACCENTS.find(([k]) => k === S.settings.accent) || ACCENTS[0])[1] + ' · ' + { auto: 'thème automatique', clair: 'thème clair', sombre: 'thème sombre' }[APP.theme] + (APP.noir ? ' · noir absolu' : '') + (APP.texte === 'grand' ? ' · grand texte' : '');
   $('#sh-donnees').textContent = bkCfg().drive ? 'Copies sur Google Drive activées' : 'Sauvegardes et export';
   $('#sh-apropos').textContent = 'Version ' + APP_VERSION;
@@ -3746,7 +3744,7 @@ function exportCsv() {
     const d = monthData(ym(y, i)); if (d.m > CUR) break;
     // Patch 7 (point 9) : URSSAF payée notée → le montant réel, réparti selon chaque revenu (le dernier prend l'arrondi).
     const subj = d.items.filter(it => it.type === 'revenu' && it.urssaf && isPro()), share = new Map();
-    const est = it => (Number(it.amount) || 0) * (fy ? rateIt(it, y) : d.rate) / 100, tot = subj.reduce((a, it) => a + est(it), 0);
+    const est = it => (Number(it.amount) || 0) * rateIt(it, y) / 100, tot = subj.reduce((a, it) => a + est(it), 0);
     if (d.urssafReel && d.base > 0) {
       let left = d.urssaf;
       subj.forEach((it, k) => { const v = k === subj.length - 1 ? r2(left) : r2(d.urssaf * (tot > 0 ? est(it) / tot : (Number(it.amount) || 0) / d.base)); share.set(it, v); left = r2(left - v); });
@@ -5408,6 +5406,7 @@ function parseBackup(text) {
   }
   // Patch 13 : personnes du foyer, nettoyées (jamais le réglage brut du fichier).
   const fy = normFoyer(o.settings && o.settings.foyer, ACCENTS.map(([k]) => k));
+  fy.membres = fy.membres.slice(0, 40);
   r.foyer = fy.membres.length ? fy : null;
   return r;
 }
@@ -5631,9 +5630,9 @@ function initiale(m) {
 const avatar = (id, cls) => { const m = foyer().par.get(id), t = m ? initiale(m) : ''; return m ? '<span class="av av-' + m.couleur + (t.length > 1 ? ' duo' : '') + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + esc(t) + '</span>' : '<span class="av' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + ico('foyer') + '</span>'; };
 // Pastille au coin de l'icône d'une ligne : à qui elle est (rien = commun, ou une seule personne).
 function quiBadge(it) {
-  if (!foyer().multi) return '';
-  const m = foyer().par.get(quiOf(it));
-  return m ? avatar(m.id, 'b') + '<span class="vh">' + esc(m.nom) + '</span>' : '';
+  const f = foyer(); if (!f.multi) return '';
+  const m = f.par.get(quiOf(it));
+  return m && (m.off || f.ms.length > 1) ? avatar(m.id, 'b') + '<span class="vh">' + esc(m.nom) + '</span>' : '';
 }
 const pcPct = x => Math.round(x * 100) + '\u00a0%';
 // Carte « Part de chacun » : la même dans Mois (un mois) et dans Année (cumul depuis janvier). Toucher une personne = le détail.
@@ -5669,14 +5668,14 @@ function pcToggle(t) {
 // F.qui : personne choisie ('' = commun), null = pas de foyer. Proposé d'après la dernière opération du même libellé.
 function guessQui() {
   if (!foyerOn()) { F.qui = null; return; }
-  if (F.mode !== 'new' || F.quiTouched) { if (F.qui == null || (F.qui && !foyer().par.has(F.qui))) F.qui = quiOf(F.orig || { id: '', type: F.type }); return; }
+  if (F.mode !== 'new' || F.quiTouched) { if (F.qui == null || (F.qui && !foyer().par.has(F.qui))) F.qui = quiOf(F.orig || { id: '', type: F.type, createdAt: Date.now() }); return; }
   const l = fold($('#f-label').value), rev = F.type === 'revenu', ep = F.type === 'epargne';
   let best = null, t = -Infinity;
   if (l) for (const arr of ep ? [S.epargne, S.periodiques] : F.type === 'dette' ? [S.dettes] : [S.entries, S.recurring, S.periodiques, S.hebdo]) for (const it of arr) {
     if (fold(it.label) !== l || (!ep && F.type !== 'dette' && (it.type === 'revenu') !== rev) || (ep && arr === S.periodiques && it.type !== 'epargne')) continue;
     const ti = Number(it.createdAt) || 0; if (ti >= t) { t = ti; best = it; }
   }
-  const q = quiOf(best || { id: '', type: rev ? 'revenu' : 'depense', urssaf: rev && isPro() });
+  const q = quiOf(best || { id: '', type: rev ? 'revenu' : 'depense', urssaf: rev && isPro(), createdAt: Date.now() });
   F.qui = q && foyer().par.get(q).off ? '' : q;
 }
 // Le revenu de cette personne peut être soumis à l'URSSAF. Une opération déjà soumise le reste tant qu'on ne change pas la personne.
@@ -5699,9 +5698,13 @@ $('#f-label').addEventListener('input', () => { if (F.mode !== 'new' || F.quiTou
 // `from` : celle qu'elle remplace (un fixe coupé en deux garde sa personne, même si le foyer n'est plus affiché).
 function quiDoc(id, it, sel, from) {
   const had = S.qui.find(x => x.id === id), data = v => [doc(ucol('qui'), id), had ? { membre: v } : { membre: v, createdAt: Date.now() }];
-  if (sel == null) { const o = from && from !== id && S.qui.find(x => x.id === from); return o ? data(o.membre) : null; }
+  const o = F.orig, seul = quiOf(Object.assign({}, it, { id, createdAt: o && o.id === id ? o.createdAt : Date.now() })); // sans rien écrire
+  if (sel == null) {
+    if (!from || from === id || !o || o.id !== from) return null;
+    const v = quiOf(o); return v === seul && !S.qui.some(x => x.id === from) ? null : data(v || COMMUN);
+  }
   const m = foyer().par.get(sel);
-  if (quiOf(Object.assign({}, it, { id })) === sel && (had || !(m && Object.keys(m.taux).length))) return null; // déjà ce qui s'affiche
+  if (seul === sel && (had || !(m && Object.keys(m.taux).length))) return null; // déjà ce qui s'affiche
   return data(sel || COMMUN);
 }
 // Écrit un document avec son attribution, ensemble (jamais l'un sans l'autre).
@@ -5770,10 +5773,12 @@ function saveMembre() {
     if (!(v >= 0 && v < 100)) return err('Indique le taux URSSAF, par exemple 21,2.');
     if (mbPropre()) m.taux = { [y]: v }; else if (v !== rateFor(y) || S.settings.taux[y] == null) patch.taux = { [y]: v };
   }
-  if (back) m.off = false; else if (!MB.id) m.createdAt = Date.now();
-  // Le profil du compte suit : auto-entrepreneur dès que quelqu'un l'est.
-  const pro = MB.pro || f.pro.some(x => x !== id);
-  if (pro !== isPro()) patch.pro = pro;
+  // Le compte devient auto-entrepreneur dès que quelqu'un l'est. Jamais l'inverse ici : l'URSSAF de tous les mois passés disparaîtrait.
+  if (!MB.pro && isPro() && !f.pro.some(x => x !== id)) return err('Ton compte est auto-entrepreneur. Pour changer : Mon compte → Refaire la configuration.');
+  if (MB.pro && !isPro()) patch.pro = true;
+  const avant = f.par.get(id), now = Date.now();
+  if (avant && avant.pro && !MB.pro) m.proFin = now; // ses revenus d'avant restent à son nom
+  if (back) { m.off = false; m.retour = now; } else if (!MB.id) m.createdAt = now;
   // `merge` : les autres personnes et les champs inconnus restent.
   patch.foyer = { membres: { [id]: m } };
   closePanel();
@@ -5784,7 +5789,7 @@ function delMembre(t) {
   const m = foyer().par.get(MB.id); if (!m) return;
   if (!t.classList.contains('armed')) { t.classList.add('armed'); t.textContent = 'Confirmer : ses opérations restent à son nom'; return; }
   closePanel();
-  const set = off => write(setDoc(uref('meta', 'settings'), { foyer: { membres: { [m.id]: { off } } } }, { merge: true }));
+  const at = Date.now(), set = off => write(setDoc(uref('meta', 'settings'), { foyer: { membres: { [m.id]: off ? { off, retire: at } : { off, retour: at } } } }, { merge: true }));
   set(true);
   toastUndo(m.nom + ' ne fait plus partie du foyer', () => { if (!blocked()) { set(false); toast('Remis comme avant'); } });
 }

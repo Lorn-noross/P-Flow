@@ -1,5 +1,5 @@
 // Calcul du foyer (patch 13), sans navigateur : node tests/foyer.mjs
-import { normFoyer, nomPropre, tauxPropre, repartir, partsMois, partsTotal } from '../src/foyer.js';
+import { normFoyer, nomPropre, tauxPropre, parDefaut, repartir, partsMois, partsTotal } from '../src/foyer.js';
 let ok = 0, ko = 0;
 const eq = (a, b, msg) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x === y) ok++; else { ko++; console.log('ÉCHEC', msg, '\n  obtenu  ' + x + '\n  attendu ' + y); } };
 const COUL = ['bleu', 'rose', 'turquoise'], sum = (P, k) => Math.round(P.reduce((a, p) => a + p[k], 0) * 100) / 100;
@@ -45,6 +45,16 @@ const N = normFoyer(JSON.parse('{"partage":"revenus","membres":{"b":{"nom":"  Bo
 eq([N.partage, N.membres.map(m => [m.id, m.nom, m.couleur, m.pro, m.taux])], ['revenus', [['a', 'Ana', 'rose', true, { 2026: 21.2 }], ['b', 'Bo b', 'bleu', false, {}]]], 'réglage nettoyé, dans l\'ordre d\'ajout');
 eq(nomPropre('x'.repeat(99)).length, 24, 'nom raccourci');
 eq([tauxPropre({ taux: {} }, 2026), tauxPropre({ taux: { 2025: 12, 2027: 22 } }, 2026), tauxPropre({ taux: { 2027: 22 } }, 2026)], [null, 12, 22], 'taux propre repris de l\'année d\'avant');
+
+// Revenu sans « Qui ? » : le passé ne change jamais de nom quand quelqu'un arrive, part, revient ou change de profil.
+const P0 = [{ id: 'a', pro: true, off: false, retire: 0, retour: 0, proFin: 0 }, { id: 'b', pro: false, off: false, retire: 0, retour: 0, proFin: 0 }];
+const avec = (i, o) => P0.map((m, k) => (k === i ? Object.assign({}, m, o) : m)), qui = (M, c, u) => parDefaut(M, c, u);
+eq([qui(P0, 5, true), qui(P0, 5, false), qui([], 5, true)], ['a', 'a', ''], 'la première personne');
+eq([qui(avec(0, { off: true, retire: 10 }), 5, true), qui(avec(0, { off: true, retire: 10 }), 12, true)], ['a', 'b'], 'partie : ses revenus d\'avant restent à elle');
+eq([5, 12, 25].map(c => qui(avec(0, { retire: 10, retour: 20 }), c, false)), ['a', 'b', 'a'], 'revenue : son absence reste à l\'autre');
+eq([5, 12, 25].map(c => qui(avec(0, { retire: 10, retour: 10 }), c, false)), ['a', 'a', 'a'], 'retrait annulé : comme avant');
+const P1 = avec(0, { pro: false, proFin: 10 }); P1[1] = Object.assign({}, P1[1], { pro: true });
+eq([qui(P1, 5, true), qui(P1, 12, true), qui(P1, 12, false)], ['a', 'b', 'a'], 'plus auto-entrepreneur : son chiffre d\'affaires d\'avant reste à elle');
 
 console.log(ko ? ko + ' échec(s), ' + ok + ' réussies' : ok + ' vérifications du foyer réussies');
 process.exit(ko ? 1 : 0);

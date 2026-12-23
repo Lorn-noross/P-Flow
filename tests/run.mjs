@@ -2259,7 +2259,8 @@ async function scenarioPatch8(cfg, fx, tag) {
   const w0 = await page.evaluate(() => window.__PFLOW_DB__.writes());
   await page.waitForTimeout(400);
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === w0, 'rien n\'est effacé avant « Effacer »');
-  const MARS = ['entries/e1', 'entries/e2', 'entries/e3', 'epargne/ep2', 'epargne/ep3', 'epargne/ep5', 'epargne/ep6', 'soldes/s1', 'soldes/s2', 'pointages/e3'].concat(DVT ? ['dettes-versements/dv1'] : [], userKeys.some(k => k.includes('/notes/')) ? ['notes/2026-03'] : []).map(k => U + k);
+  const avecQui = ks => ks.concat(userKeys.filter(k => k.startsWith(U + 'qui/') && ks.some(x => /\/(entries|epargne|dettes-versements)\//.test(x) && x.split('/').pop() === k.split('/').pop()))); // patch 13 : « Qui ? » part avec l'opération
+  const MARS = avecQui(['entries/e1', 'entries/e2', 'entries/e3', 'epargne/ep2', 'epargne/ep3', 'epargne/ep5', 'epargne/ep6', 'soldes/s1', 'soldes/s2', 'pointages/e3'].concat(DVT ? ['dettes-versements/dv1'] : [], userKeys.some(k => k.includes('/notes/')) ? ['notes/2026-03'] : []).map(k => U + k));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, MARS, 'mars effacé');
   db = await dump(page);
@@ -2290,7 +2291,7 @@ async function scenarioPatch8(cfg, fx, tag) {
   await page.click('.pop [role="option"][data-v="er"]');
   await until(page, () => /Seront effacés/.test((document.getElementById('er-body') || {}).textContent || ''), null, 'Effacer 2026 : récapitulatif');
   check(clean(await page.locator('#er-body').innerText()).includes('6opérations,' + DVT + '6mouvementsd\'épargne,2soldesnotés' + (NVT.includes('note') && NVT.includes('1note') ? ',2paiementsURSSAFet1note' : 'et2paiementsURSSAF')), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
-  const Y = userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements|notes)\//.test(k));
+  const Y = avecQui(userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements|notes)\//.test(k)));
   await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, Y, '2026 effacée');
   db = await dump(page);
@@ -2860,7 +2861,9 @@ async function scenarioPatch13(cfg, fx, tag) {
   };
   await membre(' '); check((await T(page, '#mb-error')).includes('prénom'), 'prénom demandé'); check(clean(await page.locator('#panel-title').innerText()) === 'Commencepartoi', 'première personne : « Commence par toi »');
   check(await page.locator('#mb-pro [aria-pressed="true"]').getAttribute('data-v') === '1' && await page.inputValue('#mb-taux') === '21,2', 'première personne : profil et taux du compte');
-  await page.fill('#mb-nom', 'Zoé'); await page.click('[data-act="mb-save"]'); await panelShut(page);
+  await page.click('#mb-pro [data-v="0"]'); await page.fill('#mb-nom', 'Zoé'); await page.click('[data-act="mb-save"]');
+  check((await T(page, '#mb-error')).includes('auto-entrepreneur') && (await dump(page))[SET].pro === true, 'compte auto-entrepreneur : « Particulier » seul ne coupe pas l\'URSSAF');
+  await page.click('#mb-pro [data-v="1"]'); await page.click('[data-act="mb-save"]'); await panelShut(page);
   s = (await dump(page))[SET]; const z = Object.entries(s.foyer.membres)[0];
   check(z[1].nom === 'Zoé' && z[1].pro === true && !('taux' in z[1]) && s.taux['2026'] === 21.2 && s.pro === true && s.champFutur === avant[SET].champFutur, 'première personne enregistrée, taux du compte inchangé (' + JSON.stringify(s.foyer) + ')');
   check(await page.isHidden('#fy-partage') && (await T(page, '#fy-note')).includes('autrepersonne'), 'une seule personne : pas de partage');
@@ -2889,7 +2892,15 @@ async function scenarioPatch13(cfg, fx, tag) {
   check(Object.keys(await parts(page)).join() === 'Zoé,Ivo' && Math.abs(num((await legend(page)).find(([k]) => k.startsWith('URSSAF'))[1]) - (E.mars.urssaf + 123)) < 0.005, 'retrait : ce mois-ci ne change pas, son opération reste à son nom');
   await page.click('#ctx [data-act="prev-month"]'); await until(page, () => document.getElementById('pc-card').hidden, null, 'mois sans opération à son nom : une seule personne, plus de carte');
   await reglages(page, 'foyer'); await membre('Ivo', { pro: 1, taux: '12,3' }); await panelShut(page);
-  s = (await dump(page))[SET]; check(Object.keys(s.foyer.membres).length === 2 && s.foyer.membres[m0].off === false, 'la même personne revient, pas de doublon');
+  s = (await dump(page))[SET]; check(Object.keys(s.foyer.membres).length === 2 && s.foyer.membres[m0].off === false && s.foyer.membres[m0].retour >= s.foyer.membres[m0].retire, 'la même personne revient, pas de doublon');
+  // Retirer la première : ses revenus d'avant, jamais notés à son nom, ne passent pas à l'autre
+  await vue(page, 'mois'); if (await page.locator('#ctx [data-act="this-month"]').count()) await page.click('#ctx [data-act="this-month"]'); else await page.click('#ctx [data-act="next-month"]');
+  await until(page, () => !document.getElementById('pc-card').hidden, null, 'mars de nouveau'); const P0 = await parts(page);
+  await reglages(page, 'foyer'); await page.click('[data-act="mb-open"][data-id="' + z[0] + '"]'); await page.click('[data-act="mb-del"]'); await page.click('[data-act="mb-del"]');
+  await until(page, ([k, m]) => window.__PFLOW_DB__.dump()[k].foyer.membres[m].off === true, [SET, z[0]], 'première personne retirée');
+  await vue(page, 'mois'); await page.waitForTimeout(300); P = await parts(page);
+  check(same(P, P0), 'première personne retirée : la part de chacun de mars ne change pas (' + JSON.stringify([P0, P]) + ')');
+  await page.click('#toast .toast-undo').catch(() => {});
   noErr(errors, 'patch 13, réglages'); await ctx.close();
 
   // 4. Copie et restauration sur un compte vide : attributions et personnes ; éléments piégés refusés
