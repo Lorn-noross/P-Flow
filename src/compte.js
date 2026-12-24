@@ -3,10 +3,12 @@
 // Ordre, pour ne jamais laisser une moitié de compte :
 //   1. preuve que c'est elle (fenêtre Google ou mot de passe : Firebase refuse sinon de supprimer un compte) ;
 //   2. essai sans dégât (chercher ses messages, retirer sa demande d'accès) : si les règles du serveur sont d'avant le patch 15, tout s'arrête là ;
-//   3. les personnes invitées perdent l'accès, puis ses opérations sont effacées ;
-//   4. point de non-retour noté sur l'appareil (`pf-suppr-<uid>` = 1, puis 2) : si l'appli se coupe, elle finit toute
-//      seule à la connexion suivante (`reprendre`) ;
-//   5. réglages, invitations, idées, voix, messages, suivi, accès, puis le compte Firebase, puis l'appareil.
+//   3. point de non-retour noté sur l'appareil AVANT le premier effacement (`pf-suppr-<uid>` = 1) : si l'appli se coupe,
+//      elle finit toute seule à la connexion suivante (`reprendre`), en relisant ce qui reste ;
+//   4. les personnes invitées perdent l'accès, puis tout le compte est effacé (opérations, puis réglages), avec ses
+//      invitations, idées, voix, messages et suivi (= 2) ;
+//   5. dernier passage (un autre appareil a pu écrire entre-temps), son accès, puis le compte Firebase (= 3 : demandé),
+//      puis l'appareil.
 // Règles : firestore.rules ; tentatives d'intrusion : tests/securite/regles.mjs, partie 11 ; scénario `Patch15`.
 import { EmailAuthProvider, GoogleAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, deleteUser } from 'firebase/auth';
 import { collection, doc, query, where, getDocsFromServer, deleteDoc, writeBatch, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
@@ -17,7 +19,7 @@ export const cle = uid => 'pf-suppr-' + uid;
 
 // c : ce que main.js prête (base, état, lecture du compte, petites fonctions d'affichage).
 export function creer(c) {
-  const { db, S, PT, $, esc, isNative, lsGet, lsSet, joinFr, authErr, needNet, blocked, openPanel, layerOpen, riseIn, readAccount, backupFrom, saveBackupFile, bkName, BK, erPlan, erTxt, accepte, fermer, rouvrir, nettoyer, OFFLINE_MSG } = c;
+  const { db, S, PT, $, esc, isNative, lsGet, lsSet, joinFr, authErr, needNet, blocked, openPanel, layerOpen, riseIn, readAccount, backupFrom, saveBackupFile, bkName, BK, erPlan, erTxt, accepte, fermer, couper, nettoyer, OFFLINE_MSG } = c;
   const SP = { busy: false, req: 0 };
   const google = u => u.providerData.some(p => p.providerId === 'google.com');
   const mail = u => (u.email || '').toLowerCase();
@@ -26,6 +28,12 @@ export function creer(c) {
   // Sans réseau, Firestore attend au lieu d'échouer : au bout de 20 s, on le dit.
   const attend = p => { let t; return Promise.race([p, new Promise((r, rej) => { t = setTimeout(() => rej({ code: 'unavailable' }), 20000); })]).finally(() => clearTimeout(t)); };
   async function effacer(refs) { for (let k = 0; k < refs.length; k += LOT) { const b = writeBatch(db); refs.slice(k, k + LOT).forEach(r => b.delete(r)); await attend(b.commit()); } }
+  // Tout ce qui reste dans son compte, relu sur le serveur : opérations d'abord, réglages en dernier.
+  async function vider(uid) {
+    const acc = await attend(readAccount(uid)), L = erPlan(acc, 'tout', '').del.map(([col, d]) => doc(db, 'users', uid, col, d.id));
+    if (acc.st.exists()) L.push(doc(db, 'users', uid, 'meta', 'settings'));
+    await effacer(L);
+  }
   const trouver = (col, champ, v) => attend(getDocsFromServer(query(collection(db, col), where(champ, '==', v)))).then(s => s.docs.map(d => doc(db, col, d.id)));
 
   /* ----- la fenêtre ----- */
@@ -84,8 +92,7 @@ export function creer(c) {
       if (/invalid-credential|wrong-password/.test(code)) return 'Mot de passe incorrect.' + rien;
       return ((/^auth\//.test(code) && authErr(e)) || 'Annulé.') + rien;
     }
-    if (etape === 'essai') return (code === 'permission-denied' ? 'Pas encore possible' + NB + ': réessaie plus tard.' : 'Pas de connexion internet.') + rien;
-    return 'Interrompu. Vérifie ta connexion et réessaie.';
+    return (code === 'permission-denied' ? 'Pas encore possible' + NB + ': réessaie plus tard.' : 'Pas de connexion internet.') + rien;
   }
   async function go(btn) {
     const u = S.user; if (!u || SP.busy || blocked() || needNet()) return;
@@ -98,31 +105,41 @@ export function creer(c) {
       if (S.user !== u) throw new Error('compte changé');
       etape = 'essai'; btn.textContent = 'Suppression…';
       await trouver('problemes', 'uid', u.uid); await attend(deleteDoc(doc(db, 'demandes', mail(u))));
-      const acc = await attend(readAccount(u.uid)); // relu juste avant : tout ce qui est là maintenant
-      etape = 'efface'; fermer();
-      await effacer(await trouver('partages', 'de', u.uid));
-      await effacer(erPlan(acc, 'tout', '').del.map(([col, d]) => doc(db, 'users', u.uid, col, d.id)));
-      lsSet(cle(u.uid), '1');
+      if (S.user !== u || !btn.isConnected || !layerOpen()) throw new Error('fenêtre fermée'); // refermée avant le début : rien n'est effacé
+      etape = 'efface'; fermer(); lsSet(cle(u.uid), '1');
       await finir(u);
     } catch (e) {
-      SP.busy = false; dit(erreur(e, etape, u));
+      SP.busy = false;
+      if (etape === 'efface') return couper(u); // un nouvel essai tout de suite, sinon à la prochaine connexion
+      dit(erreur(e, etape, u));
       btn.textContent = 'Supprimer mon compte'; btn.disabled = !sur();
-      if (etape === 'efface' && S.user === u) rouvrir(u); // rien de fini : l'appli se rouvre, ou reprend si le point 4 est passé
     }
   }
   // Points 5 et suivants. Chaque suppression peut être refaite sans dégât : c'est ce qui permet de reprendre.
   async function finir(u) {
     const uid = u.uid, email = mail(u), un = (...p) => doc(db, ...p);
-    if (lsGet(cle(uid)) !== '2') {
-      const L = [].concat(...await Promise.all([trouver('partages', 'de', uid), trouver('partages', 'email', email), trouver('suggestions', 'uid', uid), trouver('problemes', 'uid', uid)]));
+    if (!/^[23]$/.test(lsGet(cle(uid)))) {
+      await effacer(await trouver('partages', 'de', uid));
+      await vider(uid);
+      const L = [].concat(...await Promise.all([trouver('partages', 'email', email), trouver('suggestions', 'uid', uid), trouver('problemes', 'uid', uid)]));
       (await attend(getDocsFromServer(collection(db, 'idees')))).docs.forEach(d => L.push(un('idees', d.id, 'votes', uid)));
       ['android', 'pc', 'iphone', 'mobile'].forEach(p => L.push(un('stats', uid + '_' + p)));
-      L.push(un('users', uid, 'meta', 'settings'), un('administrateurs', email), un('demandes', email));
+      L.push(un('administrateurs', email), un('demandes', email));
       await effacer(L);
       lsSet(cle(uid), '2');
     }
-    await attend(deleteDoc(un('allowlist', email))); // plus d'accès : un autre appareil encore ouvert ne peut plus rien écrire
-    await attend(deleteUser(u));
+    const deja = lsGet(cle(uid)) === '3';
+    if (!deja) {
+      try { await vider(uid); } catch (e) { if (!e || e.code !== 'permission-denied') throw e; } // refusé : l'accès est déjà retiré
+      await attend(deleteDoc(un('allowlist', email))); // plus d'accès : un autre appareil encore ouvert ne peut plus rien écrire
+      lsSet(cle(uid), '3');
+    }
+    try { await attend(deleteUser(u)); } catch (e) {
+      const code = String((e && e.code) || '');
+      if (/requires-recent-login/.test(code)) lsSet(cle(uid), '2'); // pas supprimé : à refaire après la reconnexion
+      // Déjà demandé, réponse perdue : le compte n'existe plus, et Firebase le dit par « session expirée ».
+      if (!deja || !/user-token-expired|user-not-found/.test(code)) throw e;
+    }
     if (isNative) { try { await FirebaseAuthentication.signOut(); } catch (e) { /* pas de session Google native */ } }
     // L'appareil : la copie locale de la base (hors ligne) et les réglages au nom de ce compte.
     try { await attend(terminate(db).then(() => clearIndexedDbPersistence(db))); } catch (e) { /* autre onglet ouvert : vidée à sa fermeture par le navigateur */ }

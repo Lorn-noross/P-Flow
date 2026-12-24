@@ -136,7 +136,12 @@ export function writeBatch() {
   return {
     set(ref, data, opt) { ops.push(() => { const v = resolve(data, ref.path); store.set(ref.path, opt && opt.merge ? deepMerge(store.get(ref.path) || {}, v) : v); }); return this; },
     delete(ref) { ops.push(() => { store.delete(ref.path); }); return this; },
-    async commit() { ops.forEach(f => f()); writes += ops.length; notify(); },
+    // Patch 15 : `__PFLOW_ATTENTE__` = serveur lent (une promesse) ; `__PFLOW_COUPE__` = n : le réseau tombe à la n-ième écriture groupée.
+    async commit() {
+      if (window.__PFLOW_ATTENTE__) await window.__PFLOW_ATTENTE__;
+      if (window.__PFLOW_COUPE__ > 0 && --window.__PFLOW_COUPE__ === 0) window.__PFLOW_OFFLINE__ = window.__PFLOW_COUPEE__ = true;
+      if (window.__PFLOW_COUPEE__) throw Object.assign(new Error('offline'), { code: 'unavailable' });
+      ops.forEach(f => f()); writes += ops.length; notify(); },
   };
 }
 export async function deleteDoc(ref) {

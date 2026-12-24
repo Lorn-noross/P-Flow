@@ -20,7 +20,7 @@ export function tirage(avant) { let i = Math.floor(Math.random() * (SCENES.lengt
 
 // apres : temps laissé à l'écran de chargement pour s'ouvrir (ms). t : le tirage.
 export function jouer({ $, $$, EASE, SPRING, EASE_IN, apres, t: { ops, reste } }) {
-  $$('.accueil').forEach(e => e.dispatchEvent(new Event('pointerdown'))); // reconnecté puis déconnecté très vite : jamais deux à la fois
+  $$('.accueil').forEach(e => e.click()); // reconnecté puis déconnecté très vite : jamais deux à la fois
   const ecran = $('#s-login'), ov = document.createElement('div'), live = [];
   ov.className = 'accueil'; ov.setAttribute('aria-hidden', 'true');
   ov.innerHTML = '<i class="ac-ring"></i>'.repeat(3) + ops.map(([l, c, n]) => '<div class="ac-pill"><span>' + l + '</span><b style="color:var(--c-' + c + ')">' + (n < 0 ? '−' : '+') + NB + euros(n) + '</b></div>').join('') + '<div class="ac-left"><span>Il te reste</span><b>' + euros(reste) + '</b></div>';
@@ -62,6 +62,6 @@ export function jouer({ $, $$, EASE, SPRING, EASE_IN, apres, t: { ops, reste } }
   wave(0, 2190); wave(1, 2420);
   an(left, [{ opacity: 0, transform: 'scale(.6)', easing: SPRING }, { opacity: 1, transform: 'none' }], 2220, 540, 'linear');
   compte(2240, 760); marque(3120, 4120); aspire(3580, 570);
-  ov.addEventListener('pointerdown', e => { e.preventDefault(); stop(); });
+  ov.addEventListener('click', stop); // pas `pointerdown` : le calque partirait avant le clic, qui toucherait le bouton caché dessous
   addEventListener('keydown', stop, { once: true });
 }

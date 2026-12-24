@@ -911,14 +911,17 @@ function loginMsg() {
 // src/accueil.js arrive ; en cas d'échec, connexion directe.
 function accueil() {
   if (!motionOK()) return false;
+  $('#app').hidden = true; // déconnexion : les montants partent tout de suite, même si le fichier tarde (version web)
+  let pret = false;
+  const direct = () => { if (pret) return; pret = true; if (!S.user) show('s-login'); }, tard = setTimeout(direct, 1500);
   import('./accueil.js').then(m => {
-    if (S.user) return;
+    clearTimeout(tard); if (pret || S.user) return; pret = true;
     const t = m.tirage(parseInt(lsGet('pf-accueil'), 10)); lsSet('pf-accueil', String(t.i));
     // L'appli s'efface et la page remonte d'abord (retour sur la « test 1 ») : à la déconnexion, la place du logo était
     // mesurée avec l'appli encore au-dessus et la page défilée, et il partait du bas de l'écran. Tout dans la même image.
     show('s-login'); window.scrollTo({ top: 0, behavior: 'instant' });
     m.jouer({ $, $$, EASE, SPRING, EASE_IN, apres: Math.max(0, 1250 - performance.now()) + 380, t });
-  }, () => { if (!S.user) show('s-login'); });
+  }, direct);
   return true;
 }
 onAuthStateChanged(auth, user => {
@@ -1098,7 +1101,7 @@ function startData() {
       renderSoon();
     }, () => {}));
     // Patch 13 : idées reçues (pastille d'Administration).
-    S.unsubs.push(onSnapshot(collection(db, 'problemes'), snap => { S.pbs = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id })); renderSoon(); }, () => {})); // patch 15
+    S.unsubs.push(onSnapshot(collection(db, 'problemes'), snap => { S.pbs = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id })); renderSoon(); pbMenage(); }, () => {})); // patch 15
     S.unsubs.push(onSnapshot(collection(db, 'suggestions'), snap => { S.recues = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id })); renderSoon(); }, () => {}));
   }
   ensureYearSub();
@@ -3868,6 +3871,7 @@ function openPanel(title, html) {
   panel.focus({ preventScroll: true }); // pour le clavier et les lecteurs d'écran, sans cadre de focus sur le bouton
 }
 function closePanel() {
+  if (LOGIN.part) return; // suppression du compte en cours : la fenêtre reste, l'appli dessous est déjà vidée
   soldeAsk = false;
   closeLayer(pbg, panel);
   setTimeout(renderTutoBanner, 260);
@@ -5826,6 +5830,13 @@ function renderFoyer() {
   box.hidden = !P || !com;
   if (!box.hidden) box.innerHTML = '<span class="hint">En ' + MONTHS[pYM(CUR).m - 1] + '</span>' + P.map(p => '<div class="r"><span class="l">' + avatar(p.id, 's') + esc(f.par.get(p.id).nom) + '</span><span class="p">' + pcPct(p.part) + '</span><span class="a">' + eur(p.commun) + '</span></div>').join('');
 }
+// Patch 15 : un problème réglé s'efface 90 jours après (promis dans « Confidentialité »), dès qu'un administrateur ouvre
+// l'appli. Une fois par ouverture : refusé ou coupé, il recommence à la suivante.
+const PB = { garde: 90, fait: false };
+function pbMenage() {
+  const vieux = S.pbs.filter(p => p.regle && Date.now() - tsMs(p.regle) > PB.garde * 864e5); if (PB.fait || !vieux.length || !navigator.onLine) return;
+  PB.fait = true; const b = writeBatch(db); vieux.slice(0, 400).forEach(p => b.delete(doc(db, 'problemes', p.id))); b.commit().catch(() => {});
+}
 /* ----- idées, votes et administration (patch 13) : src/commu.js, chargé à l'ouverture de l'écran ----- */
 const CM = { load: null, api: null, ko: 0 };
 function commuStop() { if (CM.api) CM.api.stop(); }
@@ -5856,7 +5867,7 @@ $('#suivi-toggle').addEventListener('change', e => {
 });
 
 /* ----- textes légaux et contact (patch 15) : src/textes.js, chargé en arrivant dans À propos ou d'un toucher sur l'écran de connexion ----- */
-const TX = { load: null, m: null, pli: '' };
+const TX = { load: null, m: null };
 function texteOpen(f) {
   if (TX.m) { f(TX.m); return; }
   if (!TX.load) TX.load = import('./textes.js').then(m => (TX.m = m));
@@ -5867,21 +5878,21 @@ function texteRend(k) {
     if (k === 'apropos') return; // seulement chargé d'avance : la page suivante arrive déjà écrite
     const el = $('#sub-' + k), sig = setWide() ? 'large' : 'seul'; if (el.dataset.sig === sig) return;
     // PC et tablette : la liste reste à gauche et la barre du haut dit « Réglages » ; le titre et le retour sont ici.
-    el.dataset.sig = sig; TX.pli = '';
+    el.dataset.sig = sig;
     el.innerHTML = (sig === 'large' ? '<div class="lg-tete"><button type="button" class="pill back" data-act="sub-back" aria-label="Retour à À propos">' + ico('left') + '</button><h2>' + esc(SUBS[k]) + '</h2></div>' : '') + m.rendu(k, 's', '', ico);
   });
 }
 function texteAct(a, t) {
   const k = t.dataset.k;
   if (a === 'texte-pli') {
-    const open = TX.pli !== k, prev = TX.pli && TX.pli[0] === k[0] ? TX.pli : '', boite = t.closest('.lg-fold');
+    // L'état se lit sur les en-têtes de cette page : chaque page garde son paragraphe ouvert.
+    const boite = t.closest('.lg-fold'), open = t.getAttribute('aria-expanded') !== 'true', autre = $$('.lg-head[aria-expanded="true"]', boite).find(h => h !== t), prev = autre ? autre.dataset.k : '';
     foldToggle({ sel: foldSel(a, k), open, block: true, out: open && prev ? foldSel(a, prev) : null, items: h => $$('.lg-txt', h.parentElement),
       apply: () => { // mêmes en-têtes gardés : seuls les textes entrent et sortent
-        TX.pli = open ? k : '';
-        const neuf = document.createElement('template'); neuf.innerHTML = TX.m.rendu(k.split('-')[1], k[0], TX.pli, ico);
+        const neuf = document.createElement('template'); neuf.innerHTML = TX.m.rendu(k.split('-')[1], k[0], open ? k : '', ico);
         $$('.lg-head', boite).forEach(h => { const n = neuf.content.querySelector('[data-k="' + h.dataset.k + '"]'); h.setAttribute('aria-expanded', n.getAttribute('aria-expanded')); if (h.nextElementSibling) h.nextElementSibling.remove(); if (n.nextElementSibling) h.after(n.nextElementSibling); });
       } });
-  } else if (a === 'texte-voir') texteOpen(m => { TX.pli = ''; openPanel(m.TEXTES[k].t, m.rendu(k, 'p', '', ico)); });
+  } else if (a === 'texte-voir') texteOpen(m => { openPanel(m.TEXTES[k].t, m.rendu(k, 'p', '', ico)); });
   else if (a === 'texte-licences') fetch('./licences.txt').then(r => (r.ok ? r.text() : Promise.reject(r.status))).then(x => openPanel('Licences', '<pre class="lg-lic">' + esc(x) + '</pre>'), () => toast('Écran indisponible hors ligne.', true));
   else if (a === 'contact-aide') texteOpen(m => openPanel('Un problème pour te connecter\u00a0?', '<p>Écris-nous depuis l\'email de ton compte et dis-nous ce qui bloque.</p><p><b>' + m.CONTACT + '</b></p><div class="btn-row"><a class="btn primary" href="mailto:' + m.CONTACT + '?subject=' + encodeURIComponent('Pofly\u00a0: connexion') + '">Écrire un email</a><button type="button" class="btn ghost" data-act="contact-copie">Copier l\'adresse</button></div>'));
   else if (a === 'contact-copie') navigator.clipboard.writeText(TX.m.CONTACT).then(() => toast('Adresse copiée'), () => toast('Copie impossible. Note l\'adresse.', true));
@@ -5892,7 +5903,7 @@ const CP = { load: null, api: null };
 function compteOpen(f) {
   if (CP.api) return Promise.resolve(f(CP.api));
   if (!CP.load) CP.load = import('./compte.js').then(m => (CP.api = m.creer({ db, S, PT, $, esc, isNative, lsGet, lsSet, joinFr, authErr, needNet, blocked, openPanel, layerOpen: () => layerOpen(pbg), riseIn, readAccount, backupFrom, saveBackupFile, bkName, BK, erPlan, erTxt, accepte, OFFLINE_MSG,
-    fermer() { LOGIN.part = true; stopReq(); stopData(); stopPartages(); commuStop(); }, rouvrir(u) { LOGIN.part = false; routeUser(u); }, nettoyer: compteFini })));
+    fermer() { LOGIN.part = true; stopReq(); stopData(); stopPartages(); commuStop(); }, couper(u) { if (S.user === u) compteReprise(u); else compteCoupe(u); }, nettoyer: compteFini })));
   return CP.load.then(f, e => { CP.load = null; toast('Écran indisponible hors ligne.', true); throw e; });
 }
 $('#panel-body').addEventListener('input', e => { if (e.target.id === 'sp-confirm' && CP.api) CP.api.saisie(); });
@@ -5905,7 +5916,15 @@ function compteFini(uid) {
 // Coupée en route : elle finit ici. Connexion trop ancienne ou réseau perdu : se reconnecter suffit pour finir.
 function compteReprise(user) {
   LOGIN.part = true;
-  compteOpen(x => x.reprendre(user)).catch(async () => { LOGIN.part = false; if (S.user !== user) return; LOGIN.msg = 'Reconnecte-toi pour finir la suppression de ton compte.'; await logout(); });
+  compteOpen(x => x.reprendre(user)).catch(() => compteCoupe(user));
+}
+// Pas finie : retour à la connexion, qui le dit. Firebase a parfois déjà fermé la session lui-même (S.user vide) :
+// sans cela, l'ancien écran resterait affiché et plus aucun bouton ne répondrait.
+function compteCoupe(user) {
+  LOGIN.part = false; if (layerOpen(pbg)) closePanel();
+  if (S.user && S.user !== user) return;
+  LOGIN.msg = 'Reconnecte-toi pour finir la suppression de ton compte.';
+  if (S.user) logout(); else { setLoginMode('login'); loginMsg(); show('s-login'); }
 }
 
 /* ----- foyer partagé : chacun sur son téléphone (patch 13, niveau 2) ----- */
@@ -6121,7 +6140,7 @@ function tutoSteps(depuis) {
     foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer\u00a0: invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
       : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne\u00a0: la part de chacun, et chacun sur son téléphone.' },
     { el: regl, d: '0.2.2', t: 'Une idée\u00a0? Réglages → Tes idées\u00a0: propose-la et vote pour les prochaines nouveautés.' },
-    { el: regl, d: '0.2.3', t: 'Un souci\u00a0? Écris-nous dans Réglages → «\u00a0Un problème\u00a0?\u00a0». Ton compte se supprime dans Mon compte.' },
+    { el: regl, d: '0.2.3', t: 'Un souci\u00a0? Écris-nous dans Réglages → «\u00a0Un problème\u00a0?\u00a0». Ton compte se supprime dans Mon compte. Confidentialité et conditions\u00a0: À propos.' },
     S.isAdmin ? { el: regl, d: '0.2.2', t: 'Réglages → Administration\u00a0: accès, problèmes, idées reçues, votes et suivi de l\'appli.' } : null,
   ];
   if (!isNative) st.forEach(x => { if (x) x.t = x.t.replace('import, et', 'import et'); });

@@ -10,7 +10,7 @@
 //     message effacé 90 jours après « Réglé ».
 import { collection, doc, query, where, onSnapshot, setDoc, deleteDoc, deleteField, updateDoc, getDoc, getDocs, getCountFromServer, serverTimestamp, writeBatch } from 'firebase/firestore';
 
-export const TEXTE_MAX = 300, TITRE_MAX = 80, PAR_JOUR = 3, PB_MAX = 500, PB_GARDE = 90;
+export const TEXTE_MAX = 300, TITRE_MAX = 80, PAR_JOUR = 3, PB_MAX = 500;
 export const STATUTS = [['vote', 'Au vote'], ['encours', 'En cours'], ['fait', 'Fait']];
 const statutTxt = s => (STATUTS.find(x => x[0] === s) || STATUTS[0])[1];
 
@@ -153,10 +153,6 @@ export function creer(c) {
     $('#ad-pbs').innerHTML = L.length ? L.map(p => { const rep = typeof p.email === 'string' && MAIL_RE.test(p.email), ms = tsMs(p.at); return '<div class="req-row"><span class="who"><span>«\u00a0' + esc(p.texte) + '\u00a0»</span><small>' + esc([verLabel(String(p.version || '')), APP_COURT[p.plateforme] || '', ms ? dateFr(ms) : ''].filter(Boolean).join(' · ')) + (rep ? '' : ' · sans réponse demandée') + '</small></span><span class="acts">' +
       (rep ? '<a class="btn primary sm" href="' + esc(lienMail(p)) + '">Répondre</a>' : '') + '<button type="button" class="btn ghost sm" data-act="ad-regle" data-id="' + esc(p.id) + '">Réglé</button></span></div>'; }).join('') : '<p class="empty">Aucun problème en attente.</p>';
   }
-  function menage() {
-    const vieux = S.pbs.filter(p => p.regle && Date.now() - tsMs(p.regle) > PB_GARDE * 864e5); if (!vieux.length || !navigator.onLine) return;
-    const b = writeBatch(db); vieux.slice(0, 400).forEach(p => b.delete(ref('problemes', p.id))); b.commit().catch(() => {}); // sinon à la prochaine ouverture
-  }
   const arme = (btn, txt) => { if (btn.classList.contains('armed')) return true; btn.classList.add('armed'); btn.textContent = txt; return false; };
 
   /* ----- administrateur ----- */
@@ -247,6 +243,6 @@ export function creer(c) {
   }
   function open(sub) {
     if (sub === 'aide') { startAide(); renderAide(); return; }
-    start(); if (sub === 'admin') { chargerSuivi(); menage(); } redraw(); compter(true); }
+    start(); if (sub === 'admin') chargerSuivi(); redraw(); compter(true); }
   return { open, stop, act, compteur, ajouterAdmin, renderIdees, renderAdmin };
 }
