@@ -34,8 +34,8 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, is
 const page = await ctx.newPage();
 await page.route(u => !u.href.startsWith(URL_APP), r => r.fulfill({ status: 200, body: '' }));
 await page.clock.setFixedTime(new Date('2026-03-15T12:00:00+01:00'));
-// Patch 11 : FOND=aurore (vagues, flux, bulles, uni) pour mesurer un fond animé (par défaut : « Reflets »).
-await page.addInitScript(([s, n, f]) => { window.__PFLOW_SEED__ = s; localStorage.setItem('pf-nouveautes', n); if (f) localStorage.setItem('pf-fond', f); }, [Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, fx.docs), notes, process.env.FOND || '']);
+// Patch 14 : STYLE=relief (bulle, calculette) pour mesurer un style. Patch 11 : FOND=aurore (vagues, flux, bulles, uni) pour mesurer un fond animé (par défaut : « Reflets »).
+await page.addInitScript(([s, n, f, st]) => { window.__PFLOW_SEED__ = s; localStorage.setItem('pf-nouveautes', n); if (f) localStorage.setItem('pf-fond', f); if (st) localStorage.setItem('pf-style', st); }, [Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, fx.docs), notes, process.env.FOND || '', process.env.STYLE || '']);
 await page.goto(URL_APP);
 await page.waitForFunction(() => document.getElementById('hero-amount').textContent !== '…');
 // Patch 11 : LG=0 pour mesurer sans la réfraction « goutte d'eau » (Chromium : html.lg).

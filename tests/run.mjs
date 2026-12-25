@@ -3157,6 +3157,77 @@ async function scenarioIdees(cfg, fx, tag) {
   noErr(errors, 'anciennes règles'); await ctx.close();
 }
 
+// Patch 14 : styles au choix (Relief, Bulle, Calculette) et couleurs de Bulle, propres à l'appareil.
+async function scenarioPatch14(cfg, fx, tag) {
+  const U = 'users/uid-test/', dark = cfg.colorScheme === 'dark';
+  // Un très gros montant : il doit tenir sur l'écran dans tous les styles.
+  const docs = Object.assign({}, fx.docs, { [U + 'soldes/gros']: { montant: -1234567.89, date: fx.expect._date, createdAt: 9e12 } });
+  let { ctx, page, errors } = await open(cfg, docs, { date: fx.expect._date, ls: { 'pf-noir': '1', 'pf-fond': 'aurore', 'pf-style': 'inconnu' } });
+  await waitApp(page);
+  const attr = n => page.evaluate(n => document.documentElement.getAttribute(n), n), lg = () => page.evaluate(() => document.documentElement.classList.contains('lg'));
+  const vue = v => page.locator('[data-act="view"][data-view="' + v + '"]:visible').click();
+  const css = (sel, p) => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s))[p], [sel, p]);
+  const pick = async (k, label) => { await page.click('#styles [data-t="' + k + '"]'); await until(page, k => (document.documentElement.getAttribute('data-style') || 'verre') === k && document.querySelector('#styles [data-t="' + k + '"]').getAttribute('aria-pressed') === 'true', k, label); await page.waitForTimeout(500); };
+  check(await attr('data-style') === null && await attr('data-fond') === 'aurore' && await attr('data-noir') === '', 'style inconnu : verre, avec le fond et le noir choisis');
+  const verre0 = await lg();
+  await reglages(page, 'apparence');
+  check(await page.locator('#styles .fond-t').count() === 4 && await page.getAttribute('#styles [data-t="verre"]', 'aria-pressed') === 'true', 'styles : 4 tuiles, « Verre » par défaut');
+  check(await page.isVisible('#fond-card') && await page.isVisible('#noir-row') && await page.isHidden('#bulles'), 'verre : fond et noir absolu réglables, pas de couleurs de Bulle');
+  const FOND = { relief: ['rgb(230, 235, 243)', 'rgb(34, 40, 49)'], bulle: ['rgb(211, 228, 250)', 'rgb(22, 35, 58)'], calculette: ['rgb(211, 208, 198)', 'rgb(21, 23, 26)'] };
+  for (const [k, nom] of [['relief', 'Relief'], ['bulle', 'Bulle'], ['calculette', 'Calculette']]) {
+    await pick(k, nom + ' choisi');
+    check(await css('body', 'backgroundColor') === FOND[k][dark ? 1 : 0], nom + ' : son fond (' + await css('body', 'backgroundColor') + ')');
+    check(await attr('data-fond') === null && await attr('data-noir') === null && await attr('data-teinte') === null && await page.locator('.glow .fx > *').count() === 0, nom + ' : ni fond animé ni noir absolu');
+    check(!(await lg()) && await css('.pill', 'backdropFilter') === 'none' && await css('.tab-bg', 'backdropFilter') === 'none', nom + ' : ni flou ni réfraction');
+    check(await page.isHidden('#fond-card') && await page.isHidden('#noir-row') && await page.isHidden('#bulles') === (k !== 'bulle'), nom + ' : réglages du verre cachés' + (k === 'bulle' ? ', couleurs de Bulle affichées' : ''));
+    check((await page.evaluate(() => document.querySelector('#sh-apparence').textContent)).includes('· ' + nom), nom + ' : écrit dans la liste des réglages');
+    for (const v of ['mois', 'annee', 'fixes']) {
+      await vue(v); await page.waitForTimeout(700);
+      const d = await page.evaluate(() => { const b = [...document.querySelectorAll('.big')].find(e => e.getClientRects().length); const r = b && document.createRange(); if (r) r.selectNodeContents(b); const t = r && r.getBoundingClientRect(), c = b && b.getBoundingClientRect(); return { x: document.documentElement.scrollWidth - innerWidth, big: !b || (t.left >= c.left - 1 && t.right <= c.right + 1), f: b ? getComputedStyle(b).fontFamily : '' }; });
+      check(d.x <= 0 && d.big, nom + ', ' + v + ' : rien ne dépasse, même un très gros montant');
+      if (v === 'mois') check(d.f.startsWith('LCD') === (k === 'calculette'), nom + ' : ' + (k === 'calculette' ? 'montant sur écran LCD' : 'montant en Figtree'));
+    }
+    if (k === 'calculette') check(await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some(f => f.family === 'LCD' && f.status === 'loaded'); }), 'Calculette : police de l\'écran chargée');
+    await reglages(page, 'apparence');
+  }
+  // Lisibilité : textes et montants à 4,5:1 au moins sur les cartes, textes discrets aussi dans les creux.
+  const bas = await page.evaluate(() => {
+    const d = document.documentElement, L = c => { const m = c.match(/[\d.]+/g).map(Number).slice(0, 3).map(x => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+    const perso = d.style.cssText; d.style.cssText = ''; // sans les couleurs choisies par la personne
+    const p = document.createElement('i'); document.body.append(p); const C = v => { p.style.color = ''; p.style.color = 'var(' + v + ')'; return L(getComputedStyle(p).color); }, out = [], av = ['data-style', 'data-pal', 'data-scheme'].map(a => [a, d.getAttribute(a)]);
+    for (const [s, pal] of [['relief'], ['bulle'], ['bulle', 'menthe'], ['bulle', 'lavande'], ['bulle', 'perle'], ['calculette']]) for (const sc of ['light', 'dark']) {
+      d.setAttribute('data-style', s); if (pal) d.setAttribute('data-pal', pal); else d.removeAttribute('data-pal'); d.setAttribute('data-scheme', sc);
+      for (const [f, vs] of [['--surface', ['--ink', '--muted', '--accent', '--c-brut', '--c-autres', '--c-fixes', '--c-urssaf', '--c-net', '--c-dep', '--c-ep', '--pos', '--neg']], ['--bg', ['--ink', '--muted']], ['--st-well', ['--ink', '--muted']]]) for (const v of vs) { const a = C(v), b = C(f), r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (r < 4.5) out.push([s, pal || '', sc, v, f, r.toFixed(2)].join(' ')); }
+    }
+    av.forEach(([a, v]) => (v == null ? d.removeAttribute(a) : d.setAttribute(a, v))); d.style.cssText = perso; p.remove(); return out;
+  });
+  check(!bas.length, 'lisibilité des styles' + (bas.length ? ' : ' + bas.join(' ; ') : ''));
+  // Couleurs de Bulle
+  await pick('bulle', 'retour à Bulle');
+  check(await page.locator('#bulles .dot').count() === 4 && await page.getAttribute('#bulles [data-bu="ciel"]', 'aria-pressed') === 'true' && await attr('data-pal') === null, 'Bulle : 4 couleurs, bleu ciel par défaut');
+  await page.click('#bulles [data-bu="menthe"]');
+  await until(page, () => document.documentElement.getAttribute('data-pal') === 'menthe', null, 'Bulle menthe');
+  check(await css('body', 'backgroundColor') === (dark ? 'rgb(19, 41, 31)' : 'rgb(205, 235, 221)'), 'Bulle menthe : son fond (' + await css('body', 'backgroundColor') + ')');
+  check(await page.evaluate(() => ['pf-style', 'pf-bulle', 'pf-fond', 'pf-noir'].map(k => localStorage.getItem(k)).join()) === 'bulle,menthe,aurore,1', 'style gardé sur cet appareil, fond et noir du verre intacts');
+  // Avant même le chargement de l'appli (script d'index.html) : pas d'éclair de verre à l'ouverture.
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const d = document.documentElement; window.__TOT__ = [d.dataset.style, d.dataset.pal, d.dataset.fond, d.hasAttribute('data-noir')].join(); }, { once: true, capture: true }));
+  await page.reload(); await waitApp(page);
+  check(await page.evaluate(() => window.__TOT__) === 'bulle,menthe,,false' && await attr('data-pal') === 'menthe' && !(await lg()), 'style retrouvé dès l\'ouverture');
+  await reglages(page, 'apparence'); await pick('verre', 'retour au verre');
+  check(await attr('data-fond') === 'aurore' && await attr('data-noir') === '' && await attr('data-pal') === null && await page.locator('.glow .fx .au').count() === 3 && await page.isVisible('#fond-card'), 'verre : le fond et le noir absolu choisis reviennent');
+  check(await lg() === verre0 && (!verre0 || await page.evaluate(() => /url\(/.test(document.querySelector('.tab-bg').style.getPropertyValue('--lg') + document.querySelector('.pill').style.getPropertyValue('--lg')))), 'verre : la réfraction revient');
+  check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'styles : rien n\'est écrit dans le compte');
+  noErr(errors, 'styles'); await ctx.close();
+  // Grand texte et effets réduits avec Calculette ; didacticiel : l'étape des styles.
+  ({ ctx, page, errors } = await open(cfg, docs, { date: fx.expect._date, news: true, ls: { 'pf-style': 'calculette', 'pf-texte': 'grand', 'pf-effets': 'reduits', 'pf-nouveautes': '0.2.3-beta' } })); await waitApp(page);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Calculette, grand texte : rien ne dépasse');
+  await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, '0.2.4 : mini-visite proposée'); await page.waitForTimeout(500);
+  await page.click('[data-act="tuto-news"]');
+  await until(page, () => /Apparence/.test(document.querySelector('#tuto .tuto-bub').innerText), null, 'mini-visite : le choix du style');
+  check(/Verre,Relief,BulleouCalculette/.test(await txt(page, '#tuto .tuto-bub')), 'mini-visite : les quatre styles sont nommés');
+  noErr(errors, 'styles, grand texte'); await ctx.close();
+}
+
 // Patch 15 : nouveau nom, « Un problème ? », « Supprimer mon compte », accueil animé.
 async function scenarioPatch15(cfg, fx, tag) {
   const D = { date: fx.expect._date }, T = (p, sel) => p.locator(sel).first().innerText().then(clean), J = Date.parse(D.date + 'T12:00:00+01:00'), jour = Math.floor(J / 864e5);
@@ -3456,9 +3527,9 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // ex. ONLY
 const ZONES = {
   mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Patch13|Checkup|Relecture', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup',
   saisie: 'Saisie|Patch3|Patch6|Patch12|Patch13', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture', urssaf: 'Patch4|Patch5|Patch8|Patch12',
-  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13|Partage', idees: 'Idees|Patch15', compte: 'Patch15|Patch8|Acces', aide: 'Patch15|Idees', tuto: 'Patch6|Patch13|Patch15|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
+  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13|Partage', idees: 'Idees|Patch15', compte: 'Patch15|Patch8|Acces', aide: 'Patch15|Idees', tuto: 'Patch6|Patch13|Patch14|Patch15|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
   donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9|Patch15|Textes', textes: 'Textes', maj: 'MisesAJour|MajAndroid|Nouveautes',
-  look: 'Couleurs|Apparence|Navigation|Patch5Ecrans|Patch7|Patch11|Goutte|Checkup',
+  look: 'Couleurs|Apparence|Navigation|Patch5Ecrans|Patch7|Patch11|Patch14|Goutte|Checkup',
 };
 const CIBLE = (process.argv.find(a => a.startsWith('--cible=')) || '').slice(8).split(',').filter(Boolean);
 for (const z of CIBLE) if (!ZONES[z]) { console.error('Zone inconnue : ' + z + '. Zones : ' + Object.keys(ZONES).join(', ')); process.exit(1); }
@@ -3514,6 +3585,7 @@ for (const file of fixtures) {
       await go('Patch13', () => scenarioPatch13(cfg, fx, tag));
       await go('Partage', () => scenarioPartage(cfg, fx, tag));
       await go('Idees', () => scenarioIdees(cfg, fx, tag));
+      await go('Patch14', () => scenarioPatch14(cfg, fx, tag));
       await go('Patch15', () => scenarioPatch15(cfg, fx, tag)); await go('Textes', () => scenarioTextes(cfg, fx, tag));
       await go('Checkup', () => scenarioCheckup(cfg, fx));
       await go('Relecture', () => scenarioRelecture(cfg));

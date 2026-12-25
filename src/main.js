@@ -1,6 +1,7 @@
 // Patch 4 : une seule police, Figtree (variable, chiffres tabulaires), à la place de trois.
 import '@fontsource-variable/figtree/wght.css';
 import './style.css';
+import './styles.css';
 
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification,
@@ -162,12 +163,19 @@ const FOND_KEYS = FONDS.map(f => f[0]);
 const TEINTES = [['neutre', 'Neutre', '#F5F6F8', '#000000'], ['ardoise', 'Ardoise', '#EAEEF3', '#0E1319'], ['nuit', 'Nuit', '#E8EEF8', '#0A1020'],
   ['sauge', 'Sauge', '#EAF1EC', '#0B140F'], ['sable', 'Sable', '#F4EFE6', '#15120C'], ['lavande', 'Lavande', '#EFECF7', '#110E19'], ['rose', 'Rose', '#F7EDEF', '#170D11']];
 const TEINTE_KEYS = TEINTES.map(t => t[0]);
+// Patch 14 : styles (pf-style, absent = verre) et couleurs de Bulle (pf-bulle, absent = bleu ciel : [clé, nom, clair, sombre]).
+const STYLES = [['verre', 'Verre'], ['relief', 'Relief'], ['bulle', 'Bulle'], ['calculette', 'Calculette']];
+const STYLE_KEYS = STYLES.map(s => s[0]);
+const BULLES = [['ciel', 'Bleu ciel', '#A9CBF5', '#3E6299'], ['menthe', 'Menthe', '#A3DBC0', '#2F7055'], ['lavande', 'Lavande', '#C2BAF6', '#5A4FA0'], ['perle', 'Gris perle', '#C3C9D2', '#59616D']];
+const BULLE_KEYS = BULLES.map(b => b[0]);
 const APP = {
   theme: ['clair', 'sombre'].includes(lsGet('pf-theme')) ? lsGet('pf-theme') : 'auto',
   noir: lsGet('pf-noir') === '1',
   texte: lsGet('pf-texte') === 'grand' ? 'grand' : 'normal',
   fond: FOND_KEYS.includes(lsGet('pf-fond')) ? lsGet('pf-fond') : 'reflets', // patch 11
   teinte: TEINTE_KEYS.includes(lsGet('pf-teinte')) ? lsGet('pf-teinte') : 'neutre',
+  style: STYLE_KEYS.includes(lsGet('pf-style')) ? lsGet('pf-style') : 'verre', // patch 14
+  bulle: BULLE_KEYS.includes(lsGet('pf-bulle')) ? lsGet('pf-bulle') : 'ciel',
   // Sans choix de la personne : effets réduits d'office sur les téléphones à 2 Go de mémoire ou moins.
   effets: lsGet('pf-effets') === 'reduits' || (!lsGet('pf-effets') && navigator.deviceMemory && navigator.deviceMemory <= 2) ? 'reduits' : 'normal',
 };
@@ -175,17 +183,24 @@ const mq = q => (window.matchMedia ? window.matchMedia(q) : { matches: false });
 const mqDark = mq('(prefers-color-scheme: dark)'), mqReduce = mq('(prefers-reduced-motion: reduce)');
 const onMq = (m, fn) => { if (m.addEventListener) m.addEventListener('change', fn); else if (m.addListener) m.addListener(fn); };
 const isDark = () => APP.theme === 'sombre' || (APP.theme !== 'clair' && mqDark.matches);
+// Patch 14 : Relief, Bulle et Calculette ont leur propre fond, uni. Le fond choisi (et le noir absolu) est gardé pour le verre.
+const enVerre = () => APP.style === 'verre';
+const fondOn = () => (enVerre() ? APP.fond : 'uni');
 const motionOK = () => !mqReduce.matches && APP.effets !== 'reduits';
 initPickers({ motionOK, today: () => new Date() });
 let lastBars = '';
 function applyAppearance() {
   const d = document.documentElement, dark = isDark();
   d.setAttribute('data-scheme', dark ? 'dark' : 'light');
-  if (APP.noir) d.setAttribute('data-noir', ''); else d.removeAttribute('data-noir');
+  const verre = enVerre(), attr = (n, v) => { if (v == null) d.removeAttribute(n); else d.setAttribute(n, v); };
+  attr('data-style', verre ? null : APP.style);
+  attr('data-pal', APP.style === 'bulle' && APP.bulle !== 'ciel' ? APP.bulle : null);
+  attr('data-noir', APP.noir && verre ? '' : null);
   if (APP.texte === 'grand') d.setAttribute('data-texte', 'grand'); else d.removeAttribute('data-texte');
   if (APP.effets === 'reduits') d.setAttribute('data-effets', 'reduits'); else d.removeAttribute('data-effets');
-  if (APP.fond !== 'reflets') d.setAttribute('data-fond', APP.fond); else d.removeAttribute('data-fond');
-  if (APP.fond === 'uni') d.setAttribute('data-teinte', APP.teinte); else d.removeAttribute('data-teinte');
+  attr('data-fond', verre && APP.fond !== 'reflets' ? APP.fond : null);
+  attr('data-teinte', verre && APP.fond === 'uni' ? APP.teinte : null);
+  lgStyle();
   renderFond();
   const cs = getComputedStyle(d);
   const top = cs.getPropertyValue('--bg-top').trim() || (dark ? '#111A2B' : '#E2E9F8');
@@ -215,9 +230,11 @@ function setAppearance(k, v) {
   else if (k === 'effets') lsSet('pf-effets', v);
   else if (k === 'fond') { lsSet('pf-fond', v); liveBgReset(); }
   else if (k === 'teinte') lsSet('pf-teinte', v);
+  else if (k === 'style') { lsSet('pf-style', v); liveBgReset(); }
+  else if (k === 'bulle') lsSet('pf-bulle', v);
   const go = () => { applyAppearance(); if (S.ready) renderReglages(); };
-  // Patch 11 : nouveau fond ou nouvelle couleur : fondu enchaîné de toute la page (jamais un changement sec).
-  if ((k === 'fond' || k === 'teinte') && document.startViewTransition && motionOK()) {
+  // Patch 11 : nouveau fond ou nouvelle couleur (patch 14 : nouveau style) : fondu enchaîné de toute la page (jamais un changement sec).
+  if (['fond', 'teinte', 'style', 'bulle'].includes(k) && document.startViewTransition && motionOK()) {
     try { document.startViewTransition(go); return; } catch (e) { /* navigateur sans fondu : tout de suite */ }
   }
   go();
@@ -1509,7 +1526,7 @@ function liveBgRun() {
   const cur = LIVE.anims.filter(a => a.playState !== 'finished');
   if (cur.length) { if (!liveBgBusy()) cur.forEach(a => { if (a.playState === 'paused') a.play(); }); liveBgSchedule(4000); return; }
   if (liveBgBusy()) { liveBgSchedule(4000); return; }
-  if (APP.fond !== 'reflets') { liveBgSchedule(20000); return; } // patch 11 : les autres fonds ont leur propre mouvement
+  if (fondOn() !== 'reflets') { liveBgSchedule(20000); return; } // patch 11 : les autres fonds ont leur propre mouvement
   const rnd = () => Math.random() * 2 - 1, dur = 7000 + Math.random() * 3000;
   const drift = (el, d, delay) => anim(el, [
     { transform: 'none', opacity: 1 },
@@ -1536,7 +1553,7 @@ function liveBgScroll() {
 // Patch 11 : les fonds animés (Aurore, Vagues, Flux, Bulles) tournent seulement au repos, comme le fond vivant :
 // en pause (html.bg-hold) pendant un défilement, une transition, une fenêtre ouverte, la visite ou en arrière-plan.
 function bgHold(on) { document.documentElement.classList.toggle('bg-hold', !!on); }
-setInterval(() => { if (APP.fond !== 'reflets' && APP.fond !== 'uni') bgHold(liveBgBusy()); }, 1000);
+setInterval(() => { if (fondOn() !== 'reflets' && fondOn() !== 'uni') bgHold(liveBgBusy()); }, 1000);
 // Chaque fond bouge à sa façon (proposé en vidéo au propriétaire le 17/12/2026). Seul Reflets suit la navigation,
 // plus lentement que le contenu (effet de profondeur, comme un fond d'écran de téléphone) et prend un petit élan au
 // changement de mois ; les autres restent en place et réagissent au changement de mois à leur manière (bgKick).
@@ -1544,7 +1561,7 @@ let bgX = null;
 function bgPan(v) {
   const el = $('.glow .pan'), i = VIEWS.indexOf(v);
   if (!el || i < 0) return;
-  const to = APP.fond === 'reflets' ? -16 * i : 0, from = bgX == null ? to : bgX;
+  const to = fondOn() === 'reflets' ? -16 * i : 0, from = bgX == null ? to : bgX;
   bgX = to;
   el.style.transform = to ? 'translateX(' + to + 'px)' : '';
   if (from !== to) springAnim(el, SPR.fond, p => 'translateX(' + (to + (from - to) * p).toFixed(2) + 'px)');
@@ -1553,7 +1570,7 @@ function bgPan(v) {
 const bgBump = (el, fn, o) => anim(el, [{ transform: fn(0), easing: 'cubic-bezier(.4,0,.2,1)' }, { transform: fn(1), offset: 0.38, easing: 'cubic-bezier(.45,0,.3,1)' }, { transform: fn(0) }],
   Object.assign({ duration: 2400, easing: 'linear' }, o));
 function bgKick(dir) {
-  const f = APP.fond, fx = $('.glow .fx');
+  const f = fondOn(), fx = $('.glow .fx');
   if (f === 'reflets') {
     const el = $('.glow .pan'), x = bgX || 0;
     if (el) springAnim(el, SPR.elan, p => 'translateX(' + (x - dir * 22 * p).toFixed(2) + 'px)');
@@ -1600,14 +1617,23 @@ function lgInit() {
   LG.defs = svg;
   LG.ro = new ResizeObserver(es => es.forEach(e => lgApply(e.target)));
   new MutationObserver(() => { if (!LG.raf) LG.raf = requestAnimationFrame(lgScan); }).observe(document.body, { childList: true, subtree: true });
-  document.documentElement.classList.add('lg');
+  lgStyle();
   lgScan();
+}
+// Patch 14 : la réfraction n'existe que dans le verre. De retour au verre, les cartes de déplacement sont refaites (formes changées).
+function lgStyle() {
+  if (!LG.ok) return;
+  const on = enVerre(), c = document.documentElement.classList;
+  if (c.contains('lg') === on) return;
+  c.toggle('lg', on);
+  if (on) $$('[data-lg]').forEach(lgApply);
 }
 function lgScan() {
   LG.raf = 0;
   $$(LG_SEL).forEach(el => { if (el.dataset.lg) return; el.dataset.lg = '1'; LG.ro.observe(el); });
 }
 function lgApply(el) {
+  if (!enVerre()) return;
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h || !el.isConnected) return;
   const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2);
@@ -1774,15 +1800,15 @@ function renderFond() {
   if (!fx) return;
   // Soie dépend du thème (couleurs) et de la largeur de l'écran : redessinée quand l'un des deux change, ou quand l'écran
   // devient plus haut que le dessin (pas quand il rapetisse, par exemple à l'ouverture du clavier).
-  const key = APP.fond === 'soie' ? ['soie', isDark() ? 'd' : 'l', innerWidth, cssVar('--so-1'), cssVar('--so-k')].join('|') : APP.fond;
-  if (fx.dataset.m === key && !(APP.fond === 'soie' && innerHeight > +(fx.dataset.h || 0))) return;
-  const changed = (fx.dataset.m || '').split('|')[0] !== APP.fond;
-  if (changed) { fx.className = 'fx ' + APP.fond; fx.innerHTML = fondFx(APP.fond); bgX = null; bgPan(S.view); } // seul Reflets suit les onglets
+  const f = fondOn(), key = f === 'soie' ? ['soie', isDark() ? 'd' : 'l', innerWidth, cssVar('--so-1'), cssVar('--so-k')].join('|') : f;
+  if (fx.dataset.m === key && !(f === 'soie' && innerHeight > +(fx.dataset.h || 0))) return;
+  const changed = (fx.dataset.m || '').split('|')[0] !== f;
+  if (changed) { fx.className = 'fx ' + f; fx.innerHTML = fondFx(f); bgX = null; bgPan(S.view); } // seul Reflets suit les onglets
   fx.dataset.m = key;
-  if (APP.fond === 'soie') { silkLayers($$('canvas', fx), innerWidth, innerHeight, isDark()); fx.dataset.h = String(Math.round(innerHeight * 1.08)); }
+  if (f === 'soie') { silkLayers($$('canvas', fx), innerWidth, innerHeight, isDark()); fx.dataset.h = String(Math.round(innerHeight * 1.08)); }
 }
 let fondResizeT = 0;
-window.addEventListener('resize', () => { if (APP.fond !== 'soie') return; clearTimeout(fondResizeT); fondResizeT = setTimeout(renderFond, 300); });
+window.addEventListener('resize', () => { if (fondOn() !== 'soie') return; clearTimeout(fondResizeT); fondResizeT = setTimeout(renderFond, 300); });
 // Aperçu en miniature de chaque fond (tuile de Réglages → Apparence).
 function fondPreview(k) {
   return k === 'soie' ? '<canvas></canvas>' : ''; // les autres aperçus sont en CSS (.fp-…)
@@ -1808,6 +1834,23 @@ function renderFonds() {
   } else $$('[data-te]', te).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.te === APP.teinte)));
   const show = APP.fond === 'uni';
   if (te.hidden === show) { te.hidden = !show; if (show) riseIn(te); }
+}
+
+// Patch 14 : tuiles de style (aperçus en CSS, .st-…) ; avec Bulle, ses couleurs ; sans le verre, ni « Fond » ni « Noir absolu ».
+function renderStyles() {
+  const box = $('#styles'), bu = $('#bulles');
+  if (!box || !bu) return;
+  if (!box.firstChild) box.innerHTML = STYLES.map(([k, n]) => '<button type="button" class="fond-t" data-act="style" data-t="' + k + '"><span class="fond-p st-p st-' + k + '" aria-hidden="true"><b></b><i></i><i></i><i></i></span><span>' + n + '</span></button>').join('');
+  $$('[data-t]', box).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.style)));
+  const dk = isDark() ? 'd' : 'l';
+  if (bu.dataset.dk !== dk || !bu.firstChild) {
+    bu.dataset.dk = dk;
+    bu.innerHTML = BULLES.map(b => '<button type="button" class="dot" data-act="bulle" data-bu="' + b[0] + '" style="background:' + (dk === 'd' ? b[3] : b[2]) + '" aria-label="' + b[1] + '">' + ico('check') + '</button>').join('');
+  }
+  $$('[data-bu]', bu).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bu === APP.bulle)));
+  const show = APP.style === 'bulle';
+  if (bu.hidden === show) { bu.hidden = !show; if (show) riseIn(bu); }
+  $('#fond-card').hidden = $('#noir-row').hidden = !enVerre();
 }
 
 const ico = (id, cls) => '<svg class="i' + (cls ? ' ' + cls : '') + '"><use href="#i-' + id + '"/></svg>';
@@ -3580,7 +3623,7 @@ function renderReglages() {
   $('#sh-compte').textContent = email;
   renderFoyer(); // patch 13
   $('#sh-pro').textContent = isPro() ? (foyerOn() && foyer().pro.length ? joinFr(foyer().pro.map(id => foyer().par.get(id).nom)) + ' · taux ' : 'Taux ') + pctf(rateFor(NOW.getFullYear())) + (vlFor(NOW.getFullYear()) ? ' + impôt ' + pctf(vlFor(NOW.getFullYear())) : '') + ' · déclaration ' + S.settings.periodicite : '';
-  $('#sh-apparence').textContent = (ACCENTS.find(([k]) => k === S.settings.accent) || ACCENTS[0])[1] + ' · ' + { auto: 'thème automatique', clair: 'thème clair', sombre: 'thème sombre' }[APP.theme] + (APP.noir ? ' · noir absolu' : '') + (APP.texte === 'grand' ? ' · grand texte' : '');
+  $('#sh-apparence').textContent = (ACCENTS.find(([k]) => k === S.settings.accent) || ACCENTS[0])[1] + ' · ' + { auto: 'thème automatique', clair: 'thème clair', sombre: 'thème sombre' }[APP.theme] + (enVerre() ? (APP.noir ? ' · noir absolu' : '') : ' · ' + STYLES.find(s => s[0] === APP.style)[1]) + (APP.texte === 'grand' ? ' · grand texte' : '');
   $('#sh-donnees').textContent = bkCfg().drive ? 'Copies sur Google Drive activées' : 'Sauvegardes et export';
   $('#sh-apropos').textContent = 'Version ' + APP_VERSION;
   $('#sh-apropos-badge').hidden = !UPD.info;
@@ -3617,7 +3660,7 @@ function renderReglages() {
   renderAccents();
   $$('#theme-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.theme)));
   $$('#texte-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === APP.texte)));
-  renderFonds();
+  renderFonds(); renderStyles();
   $('#noir-toggle').checked = APP.noir;
   $('#verrou-toggle').checked = LOCK.on;
   $('#effets-toggle').checked = APP.effets === 'reduits';
@@ -5103,6 +5146,8 @@ document.addEventListener('click', e => {
   else if (a === 'sub-admin') { if (S.view !== 'reglages') setView('reglages'); setSub('admin', 1); }
   else if (a === 'theme') setAppearance('theme', t.dataset.t);
   else if (a === 'fond') { const f = t.dataset.t; if (FOND_KEYS.includes(f) && f !== APP.fond) { pressBounce($('.fond-p', t)); setAppearance('fond', f); } }
+  else if (a === 'style') { const s = t.dataset.t; if (STYLE_KEYS.includes(s) && s !== APP.style) { pressBounce($('.fond-p', t)); setAppearance('style', s); } }
+  else if (a === 'bulle') { const b = t.dataset.bu; if (BULLE_KEYS.includes(b) && b !== APP.bulle) setAppearance('bulle', b); }
   else if (a === 'teinte') { const f = t.dataset.te; if (TEINTE_KEYS.includes(f) && f !== APP.teinte) setAppearance('teinte', f); }
   else if (a === 'accent') {
     const ac = t.dataset.a;
@@ -6137,6 +6182,7 @@ function tutoSteps(depuis) {
     { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes\u00a0: ce qui revient chaque semaine, mois ou année.' },
     { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année\u00a0: ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
     { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages\u00a0: couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte\u00a0: verrouille Pofly avec ton empreinte.' },
+    { el: regl, d: '0.2.4', t: 'Change le style de Pofly dans Réglages → Apparence\u00a0: Verre, Relief, Bulle ou Calculette.' },
     foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer\u00a0: invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
       : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne\u00a0: la part de chacun, et chacun sur son téléphone.' },
     { el: regl, d: '0.2.2', t: 'Une idée\u00a0? Réglages → Tes idées\u00a0: propose-la et vote pour les prochaines nouveautés.' },
@@ -6149,7 +6195,7 @@ function tutoSteps(depuis) {
 // Mini-visite après une mise à jour (accord du propriétaire, 23/12/2026) : seulement ce qui est arrivé depuis la dernière
 // version vue sur cet appareil. Rouverte depuis « À propos » : les nouveautés de cette version.
 const verNum = v => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m[1] * 1e6 + m[2] * 1e3 + +m[3] : 0; };
-const TUTO_NEWS = ['0.1.9', '0.2.0', '0.2.1', '0.2.2', '0.2.3']; // versions qui ont au moins une étape (0.1.9 : Android seulement)
+const TUTO_NEWS = ['0.1.9', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4']; // versions qui ont au moins une étape (0.1.9 : Android seulement)
 let newsFrom = 0;
 function tutoStart(depuis) {
   if (!S.ready || TUTO.on) return;

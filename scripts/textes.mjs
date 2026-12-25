@@ -34,14 +34,14 @@ ${bas}
 }
 
 // Ce qui est vraiment dans l'appli construite (relevé du 23/12/2026) ; tests/textes.mjs prévient si package.json change.
-export const LIBRES = [['Firebase (@firebase/*)', 'firebase', 'Copyright Google LLC'], ['Capacitor (@capacitor/core, app, keyboard, android)', '@capacitor/core'], ['Capacitor Firebase Authentication', '@capacitor-firebase/authentication', 'Copyright Robin Genz'], ['Figtree', '@fontsource-variable/figtree'], ['RE2JS', 're2js'], ['idb', 'idb'], ['tslib', 'tslib'], ['AndroidX', null, 'Copyright The Android Open Source Project']];
+export const LIBRES = [['Firebase (@firebase/*)', 'firebase', 'Copyright Google LLC'], ['Capacitor (@capacitor/core, app, keyboard, android)', '@capacitor/core'], ['Capacitor Firebase Authentication', '@capacitor-firebase/authentication', 'Copyright Robin Genz'], ['Figtree', '@fontsource-variable/figtree'], ['DSEG (écran du style Calculette)', 'src/fonts/DSEG-LICENSE.txt'], ['RE2JS', 're2js'], ['idb', 'idb'], ['tslib', 'tslib'], ['AndroidX', null, 'Copyright The Android Open Source Project']];
 // Lignes coupées à la main recollées (elles se couperaient deux fois sur un téléphone) ; le texte ne change pas.
 const recolle = t => t.split(/\n\s*\n/).map(p => p.split('\n').map(l => l.trim()).join(' ')).join('\n\n');
 export function licences() {
   const mod = p => new URL('node_modules/' + p + '/', R), lic = p => ['LICENSE', 'LICENSE.txt'].map(f => new URL(f, mod(p))).find(existsSync);
   const apache = readFileSync(lic('@capacitor-firebase/authentication'), 'utf8').replace(/\r/g, '').trim(), out = [];
   for (const [nom, p, qui] of LIBRES) {
-    const f = p && lic(p), t = f ? readFileSync(f, 'utf8').replace(/\r/g, '').trim() : apache;
+    const f = p && (p.startsWith('src/') ? new URL(p, R) : lic(p)), t = f ? readFileSync(f, 'utf8').replace(/\r/g, '').trim() : apache;
     out.push('• ' + nom + '\n\n' + (t === apache ? qui + '. Licence Apache 2.0, texte complet à la fin.' : recolle(t)));
   }
   return 'Pofly utilise ces outils libres. Voici leurs licences.\n\n' + out.join('\n\n\n') + '\n\n\n• Licence Apache 2.0\n\n' + recolle(apache) + '\n';

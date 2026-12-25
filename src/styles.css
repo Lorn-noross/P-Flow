@@ -2,7 +2,10 @@
    data-style sur <html> = relief | bulle | calculette ; absent = verre, et rien de ce fichier ne s'applique.
    1. Partie commune : chaque élément est « en relief » (--st-up, --st-ups), « en creux » (--st-in, --st-ins) ou « flottant » (--st-float).
    2. Un bloc par style : ses couleurs et ses ombres, puis ce qui lui est propre.
-   Ni flou ni réfraction (la classe .lg et les fonds animés sont coupés). Ne jamais animer box-shadow. */
+   Ni flou ni réfraction (sans la classe .lg, sans fond animé ni noir absolu : voir applyAppearance). Ne jamais animer box-shadow. */
+
+/* Écran LCD de Calculette : DSEG7 Classic Bold (keshikan, licence SIL OFL 1.1, voir src/fonts), 5 Ko, chargée seulement avec ce style. */
+@font-face{font-family:LCD;src:url(./fonts/DSEG7Classic-Bold.woff2) format("woff2");font-display:swap}
 
 /* ---------- 1. Partie commune ---------- */
 :root[data-style]{--sheen:none;--glass-rim:0 0 0 transparent;--glass-fx:none;--card:var(--surface);--card-line:transparent;--card-hi:none;--glass:var(--surface);--glass-solid:var(--surface);--glass-line:transparent;
@@ -14,12 +17,15 @@
 :root[data-style] .mini{box-shadow:var(--st-ups)}
 :root[data-style] :is(.pill,.tab-bg,.set-list button,.set-foot .btn,.side .brand,.side .nav,.side .sync,.ac-pill){background:var(--glass);border-color:transparent;box-shadow:var(--st-up);-webkit-backdrop-filter:none;backdrop-filter:none}
 :root[data-style] :is(.pop,.sheet,.bubble,.toast:not(.err),.tuto-bub,.boot-logo){background:var(--st-pop,var(--surface));border-color:transparent;box-shadow:var(--st-float);-webkit-backdrop-filter:none;backdrop-filter:none}
-:root[data-style] :is(.chip,.toggle-mini,.screen .btn.ghost,.sheet .btn.ghost,.pop .btn.ghost,.btn.google,.chips button,.acc-chips button,.choice button,.ob-row,.vote){background:var(--st-lift);border-color:transparent;box-shadow:var(--st-ups)}
+:root[data-style] :is(.chip,.toggle-mini,.btn.ghost:not(.armed,[aria-pressed="true"]),.btn.google,.chips button,.acc-chips button,.choice button,.ob-row,.vote:not([aria-pressed="true"])){background:var(--st-lift);border-color:transparent;box-shadow:var(--st-ups)}
 :root[data-style] :is(.btn.primary,.fab){box-shadow:var(--st-key)}
+:root[data-style] .update:not(.warn){background:var(--surface);box-shadow:var(--st-up)}
+:root[data-style] .set-list button[aria-current="page"]{background:var(--st-well);box-shadow:var(--st-in)}
 :root[data-style] :is(.input,.suggest,.uc-due:not(.late),.calc-out,.preview,.notice:not(.ok,.err),.code,.pt-row,.day-bubble,.cexp,.cal-m:not(.sel),.ob-progress){background:var(--st-well);border-color:transparent;box-shadow:var(--st-in)}
 :root[data-style] :is(.uc-due.late,.notice.ok,.notice.err){box-shadow:none}
 :root[data-style][data-scheme] .sheet .input:not(:focus){border-color:transparent}
 :root[data-style] .input:focus,:root[data-style] .input.pick[aria-expanded="true"]{box-shadow:var(--st-in),var(--st-focus)}
+:root[data-style] .input::placeholder{color:var(--muted);opacity:.9}
 :root[data-style] :is(.bar,.cascade .cb){background:var(--st-well);box-shadow:var(--st-ins)}
 :root[data-style] :is(.row-ico,.offer-ico,.si,.tag:not(.prev)){box-shadow:var(--st-ico,none)}
 :root[data-style] :is(.seg,.pop .seg,.ob .seg,.seg.hero-mode){background:var(--st-well);border-color:transparent;box-shadow:var(--st-in)}
@@ -31,7 +37,7 @@
 :root[data-style][data-scheme="dark"] .check input:not(:checked){box-shadow:var(--st-in),inset 0 0 0 1.5px color-mix(in srgb,var(--muted) 38%,transparent)}
 :root[data-style] .grab{background:color-mix(in srgb,var(--muted) 45%,transparent)}
 :root[data-style] .check input::after{background:var(--st-knob,#fff);box-shadow:var(--st-ups)}
-:root[data-style] .check input:checked{background:var(--accent)}
+:root[data-style][data-scheme] .check input:checked{background:var(--accent);box-shadow:inset 1px 2px 5px rgba(0,0,0,.28)}
 :root[data-style] .quick .qi{background:var(--quick);border-color:transparent;box-shadow:var(--st-up);-webkit-backdrop-filter:none;backdrop-filter:none}
 :root[data-style] .tab-ind,:root[data-style] .nav-ind{box-shadow:var(--st-ins)}
 :root[data-style] :is(.card h3,.card .h3,.panel-body h3){letter-spacing:0;text-transform:none;font-size:calc(15*var(--u));color:var(--ink)}
@@ -39,14 +45,14 @@
 :root[data-style] .fond-p{box-shadow:none}
 
 /* ---------- 2a. Relief ---------- */
-:root[data-style="relief"]{--bg:#E6EBF3;--hi:#FFFFFF;--lo:#BFC9D9;--surface:var(--bg);--surface-2:var(--bg);--surface-3:#DCE3ED;--line:#D3DBE7;--muted:#56637A;--accent-soft:var(--bg);
+:root[data-style="relief"]{--bg:#E6EBF3;--hi:#FFFFFF;--lo:#BFC9D9;--surface:var(--bg);--surface-2:#DDE4EE;--surface-3:#D3DCE8;--line:#D3DBE7;--muted:#56637A;--accent-soft:#D8E2F4;--st-well:var(--bg);
   --c-autres:#0B6A75;--c-fixes:#55657A;--c-urssaf:#AB4716;--c-net:#2163BD;--c-dep:#B4302A;--c-ep:#6243D9;--pos:#0F6C47;--neg:#B4302A;--urssaf:#8A5A00;
   --st-up:6px 6px 13px var(--lo),-6px -6px 13px var(--hi);--st-ups:3px 3px 7px var(--lo),-3px -3px 7px var(--hi);
   --st-in:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi);--st-ins:inset 2px 2px 4px var(--lo),inset -2px -2px 4px var(--hi);
   --st-ico:var(--st-ins);--st-float:0 20px 50px rgba(60,80,115,.34),inset 1px 1px 1px var(--hi);--st-key:4px 4px 9px var(--lo),-3px -3px 7px var(--hi)}
-:root[data-style="relief"][data-scheme="dark"]{--bg:#222831;--hi:#343D4A;--lo:#13171D;--surface-3:#2B333E;--line:#2F3743;--muted:#9DAABA;
+:root[data-style="relief"][data-scheme="dark"]{--bg:#222831;--hi:#343D4A;--lo:#13171D;--surface-2:#29313C;--surface-3:#303945;--line:#2F3743;--muted:#9DAABA;--accent-soft:#2A364B;
   --c-brut:#6C9CFA;--c-autres:#3CC6D2;--c-fixes:#93A3B5;--c-urssaf:#F28A52;--c-net:#9DBEFF;--c-dep:#F0736B;--c-ep:#A58BFF;--pos:#4DC48B;--neg:#F2766B;--urssaf:#E4A940;--st-knob:#DCE4EE;--st-float:0 20px 50px rgba(0,0,0,.6),inset 1px 1px 1px var(--hi)}
-:root[data-style="relief"] :is(.row-ico,.offer-ico,.si){background:var(--bg)}
+:root[data-style="relief"] :is(.row-ico,.offer-ico,.si,.tab-ind,.nav-ind,.tag:not(.prev)){background:var(--bg)}
 :root[data-style="relief"] .seg button[aria-pressed="true"]{color:var(--accent)}
 :root[data-style="relief"] :is(.cascade .cb,.bar){height:9px;border-radius:5px}
 :root[data-style="relief"] .cascade .cb i{border-radius:5px;top:2px;bottom:2px}
@@ -55,7 +61,7 @@
 :root[data-style="relief"] .dot[aria-pressed="true"]{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
 :root[data-style="relief"] .nav button[aria-current="page"]{background:none}
 
-/* ---------- 2b. Bulle (data-pal : ciel par défaut, menthe, lavande, perle) ---------- */
+/* ---------- 2b. Bulle (data-pal = menthe | lavande | perle ; absent = bleu ciel) ---------- */
 :root[data-style="bulle"]{--bg:#D3E4FA;--surface:#F6FAFF;--surface-2:#E6F0FD;--surface-3:#CBDEF7;--line:#D5E3F5;--ink:#13263F;--muted:#48607F;--accent-soft:#E6F0FD;--t:52,104,176;
   --c-autres:#0A6D78;--c-fixes:#566270;--c-urssaf:#AF450E;--c-net:#2163BD;--c-dep:#BE2A38;--c-ep:#6541D6;--pos:#0E6A44;--neg:#BE2A38;
   --st-r:32px;--st-rs:20px;--st-well:var(--surface-3);
@@ -99,8 +105,9 @@
   --st-key:0 4px 0 rgba(0,0,0,.65),0 7px 10px rgba(0,0,0,.4),inset 0 1.5px 0 rgba(255,255,255,.28);--st-float:0 22px 50px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.1)}
 :root[data-style="calculette"] :is(.pill,.top .sync){border-radius:11px}
 :root[data-style="calculette"] :is(.btn,.seg,.chip,.input,.quick .qi,.fab,.toggle-mini,.tag,.row-ico,.offer-ico,.si,.cal-m,.acc-chips button,.chips button,.choice button){border-radius:10px}
+:root[data-style="calculette"] :is(.pop,.bubble,.tuto-bub,.day-bubble,.cexp,.preview,.notice,.uc-due,.set-list button){border-radius:14px}
 :root[data-style="calculette"] :is(.seg button,.seg-ind){border-radius:8px}
-:root[data-style="calculette"] .big{font-family:LCD,var(--f-display);font-weight:400;font-size:calc(44*var(--u));letter-spacing:0;text-align:right;justify-self:stretch;color:var(--lcd-ink)!important;background:linear-gradient(160deg,rgba(255,255,255,.13),transparent 42%),var(--lcd);border-radius:9px;padding:24px 16px 20px;margin:10px 0 12px;box-shadow:inset 0 4px 9px rgba(0,0,0,.36),inset 0 0 0 2px rgba(0,0,0,.24),0 1.5px 0 rgba(255,255,255,.5)}
+:root[data-style="calculette"] .big{font-family:LCD,var(--f-display);font-weight:400;font-size:min(calc(44*var(--u)),calc((min(100cqi,440px) - 34px)/(var(--n,10)*.67)));letter-spacing:0;text-align:right;justify-self:stretch;color:var(--lcd-ink)!important;background:linear-gradient(160deg,rgba(255,255,255,.13),transparent 42%),var(--lcd);border-radius:9px;padding:24px 16px 20px;margin:10px 0 12px;box-shadow:inset 0 4px 9px rgba(0,0,0,.36),inset 0 0 0 2px rgba(0,0,0,.24),0 1.5px 0 rgba(255,255,255,.5)}
 :root[data-style="calculette"][data-scheme="dark"] .big{text-shadow:0 0 14px rgba(95,245,218,.55);box-shadow:inset 0 4px 10px #000,inset 0 0 0 2px #000,0 1px 0 rgba(255,255,255,.12)}
 :root[data-style="calculette"] .quick{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;justify-self:stretch}
 :root[data-style="calculette"] .quick button{justify-items:stretch;text-align:center;gap:10px}
@@ -120,7 +127,7 @@
 
 /* ---------- 3. Tuiles du réglage « Style » : chaque aperçu garde les couleurs de son style ---------- */
 .styles{grid-template-columns:repeat(4,minmax(0,1fr))}
-.st-p{display:grid;grid-template-columns:repeat(3,1fr);align-content:center;justify-items:center;gap:7px 4px;padding:9px;--k:#2A5BD7}
+.st-p{display:grid;grid-template-columns:repeat(3,minmax(0,24px));place-content:center;justify-items:center;gap:7px 4px;padding:9px;--k:#2A5BD7}
 .fond-p.st-p>*{position:static}
 .st-p b{grid-column:1/-1;justify-self:stretch;height:17px;border-radius:7px}
 .st-p i{width:13px;height:13px;border-radius:50%}
@@ -145,3 +152,5 @@
 :root[data-scheme="dark"] .st-calculette{background:#202327}
 :root[data-scheme="dark"] .st-calculette b{background:#04110F;box-shadow:inset 0 0 0 1px #000,inset 0 0 9px rgba(95,245,218,.45)}
 :root[data-style] .styles .fond-t[aria-pressed="true"] .fond-p,.styles .fond-t[aria-pressed="true"] .fond-p{box-shadow:0 0 0 2.5px var(--surface),0 0 0 4.5px var(--accent)}
+/* Pastilles des couleurs de Bulle : coche lisible sur les teintes claires. */
+#bulles .dot{color:var(--ink)}

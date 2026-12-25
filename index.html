@@ -23,15 +23,22 @@
     var d = document.documentElement, g = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
     var t = g('pf-theme'), dark = t === 'sombre' || (t !== 'clair' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     d.setAttribute('data-scheme', dark ? 'dark' : 'light');
-    if (g('pf-noir') === '1') d.setAttribute('data-noir', '');
     if (g('pf-texte') === 'grand') d.setAttribute('data-texte', 'grand');
     var ac = g('pf-accent'); // copie locale de la couleur d'accentuation du compte (évite un flash de bleu)
     if (ac && /^[a-z]{3,12}$/.test(ac) && ac !== 'bleu') d.setAttribute('data-accent', ac);
     var fx = g('pf-effets');
     if (fx === 'reduits' || (!fx && navigator.deviceMemory && navigator.deviceMemory <= 2)) d.setAttribute('data-effets', 'reduits');
-    // patch 11 : fond (et sa couleur s'il est uni), réglés pour cet appareil
-    var fo = g('pf-fond'); if (/^(aurore|halo|lumiere|crepuscule|soie|uni)$/.test(fo || '')) d.setAttribute('data-fond', fo);
-    var te = g('pf-teinte'); if (fo === 'uni') d.setAttribute('data-teinte', /^(ardoise|nuit|sauge|sable|lavande|rose)$/.test(te || '') ? te : 'neutre');
+    // patch 14 : style (et la couleur de Bulle) ; il a son propre fond, donc ni fond ni noir absolu, gardés pour le verre
+    var st = g('pf-style'), bu = g('pf-bulle');
+    if (/^(relief|bulle|calculette)$/.test(st || '')) {
+      d.setAttribute('data-style', st);
+      if (st === 'bulle' && /^(menthe|lavande|perle)$/.test(bu || '')) d.setAttribute('data-pal', bu);
+    } else {
+      if (g('pf-noir') === '1') d.setAttribute('data-noir', '');
+      // patch 11 : fond (et sa couleur s'il est uni), réglés pour cet appareil
+      var fo = g('pf-fond'); if (/^(aurore|halo|lumiere|crepuscule|soie|uni)$/.test(fo || '')) d.setAttribute('data-fond', fo);
+      var te = g('pf-teinte'); if (fo === 'uni') d.setAttribute('data-teinte', /^(ardoise|nuit|sauge|sable|lavande|rose)$/.test(te || '') ? te : 'neutre');
+    }
     if (g('pf-verrou') === '1' && g('pf-deconnecte') !== '1') d.classList.add('locked'); // patch 9 : verrou (Android), écran caché dès le départ ; patch 15 : sauf sans compte ouvert
   } catch (e) { /* apparence par défaut */ }
 })();
@@ -480,11 +487,18 @@
             <button type="button" data-act="theme" data-t="clair">Clair</button>
             <button type="button" data-act="theme" data-t="sombre">Sombre</button>
           </div>
-          <label class="check"><span>Noir absolu<small>En mode sombre, fond noir avec de légers reflets de couleur : idéal pour les écrans OLED.</small></span><input type="checkbox" id="noir-toggle"></label>
+          <label class="check" id="noir-row"><span>Noir absolu<small>En mode sombre, fond noir avec de légers reflets de couleur : idéal pour les écrans OLED.</small></span><input type="checkbox" id="noir-toggle"></label>
+          <p class="hint">Réglé pour cet appareil seulement.</p>
+        </article>
+        <!-- Patch 14 : style, réglage de l'appareil pf-style / pf-bulle ; tuiles et pastilles remplies par renderStyles() -->
+        <article class="card stack">
+          <h3>Style</h3>
+          <div class="fonds styles" id="styles" role="group" aria-label="Style"></div>
+          <div class="palette accents" id="bulles" role="group" aria-label="Couleur de Bulle" hidden></div>
           <p class="hint">Réglé pour cet appareil seulement.</p>
         </article>
         <!-- Patch 11 : fond (animé ou uni), réglage de l'appareil pf-fond / pf-teinte ; tuiles remplies par renderFonds() -->
-        <article class="card stack">
+        <article class="card stack" id="fond-card">
           <h3>Fond</h3>
           <div class="fonds" id="fonds" role="group" aria-label="Fond"></div>
           <div class="palette accents teintes" id="teintes" role="group" aria-label="Couleur du fond" hidden></div>

@@ -93,7 +93,7 @@ export const TEXTES = {
   },
   outils: {
     t: 'Outils libres',
-    liste: [['Firebase', 'Google', 'Apache 2.0'], ['Capacitor', 'Ionic', 'MIT'], ['Capacitor Firebase', 'Robin Genz', 'Apache 2.0'], ['Figtree, la police', 'Erik Kennedy', 'SIL OFL 1.1'], ['RE2JS', 'Oleksii Vasyliev', 'MIT'], ['idb', 'Jake Archibald', 'ISC'], ['tslib', 'Microsoft', '0BSD'], ['AndroidX', 'Google', 'Apache 2.0']],
+    liste: [['Firebase', 'Google', 'Apache 2.0'], ['Capacitor', 'Ionic', 'MIT'], ['Capacitor Firebase', 'Robin Genz', 'Apache 2.0'], ['Figtree, la police', 'Erik Kennedy', 'SIL OFL 1.1'], ['DSEG, l\'écran de Calculette', 'keshikan', 'SIL OFL 1.1'], ['RE2JS', 'Oleksii Vasyliev', 'MIT'], ['idb', 'Jake Archibald', 'ISC'], ['tslib', 'Microsoft', '0BSD'], ['AndroidX', 'Google', 'Apache 2.0']],
   },
 };
 
