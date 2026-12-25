@@ -21,7 +21,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
-import { MV, mvOn, mvSync, initMouvement, barrePlace, barreDecale, ouvre, ferme, sansRetour, pars, arrive, chiffres, listesAvant, listesApres, listesRepli, hautInit } from './mouvement.js';
+import { MV, mvOn, mvSync, initMouvement, barrePlace, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, arrive, chiffres, listesAvant, listesApres, listesRepli, hautInit } from './mouvement.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
 // Module natif de Pofly (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
@@ -197,13 +197,14 @@ function applyAppearance() {
   d.setAttribute('data-scheme', dark ? 'dark' : 'light');
   const verre = enVerre(), attr = (n, v) => { if (v == null) d.removeAttribute(n); else d.setAttribute(n, v); };
   attr('data-style', verre ? null : APP.style);
+  attr('data-look', verre && APP.look ? APP.look : null); // le nouveau look n'existe que dans le Verre : jamais mélangé à un autre style (retour du 25/12/2026)
   attr('data-pal', APP.style === 'bulle' && APP.bulle !== 'ciel' ? APP.bulle : null);
   attr('data-noir', APP.noir && verre ? '' : null);
   if (APP.texte === 'grand') d.setAttribute('data-texte', 'grand'); else d.removeAttribute('data-texte');
   if (APP.effets === 'reduits') d.setAttribute('data-effets', 'reduits'); else d.removeAttribute('data-effets');
   attr('data-fond', verre && APP.fond !== 'reflets' ? APP.fond : null);
   attr('data-teinte', verre && APP.fond === 'uni' ? APP.teinte : null);
-  lgStyle();
+  lgStyle(); mvSync(); // goutte et lumière : seulement dans le Verre
   renderFond();
   barres();
   lastChartW = 0;
@@ -434,7 +435,7 @@ function goutte(a, b, L) {
     return [d, w * l / w1, 1 / Math.sqrt(l)];
   };
 }
-initMouvement({ anim, springPts, springAnim, SPR, motionOK, setView: v => setView(v) });
+initMouvement({ enVerre, anim, springPts, springAnim, SPR, motionOK, setView: v => setView(v) });
 hautInit();
 const pressBounce = el => springAnim(el, SPR.rebond, p => 'scale(' + (1 - 0.08 * p).toFixed(4) + ')');
 function segSlide(seg, ind, f, b) {
@@ -1473,7 +1474,7 @@ $('#s-onboard').addEventListener('change', e => {
 // sont regroupées en un seul rendu par image ; un changement de métadonnées seul (envoyé, en cache) ne met à jour que
 // le nuage. Un rendu direct (geste, changement d'écran) passe tout de suite et annule celui qui attendait.
 let renderRaf = 0;
-function renderSoon() { if (!renderRaf) renderRaf = requestAnimationFrame(() => { renderRaf = 0; render(); }); }
+function renderSoon() { if (!renderRaf) renderRaf = requestAnimationFrame(() => { renderRaf = 0; if (!enPassage()) render(); }); } // pendant un passage, le nouvel écran se dessine déjà avec les données du moment
 // Vrai si l'instantané ne change que les métadonnées (déjà chargé, aucun document ajouté, modifié ou retiré).
 const metaOnly = (snap, loaded) => loaded && typeof snap.docChanges === 'function' && snap.docChanges().length === 0;
 function render() {
@@ -3384,7 +3385,7 @@ function renderAnnee() {
   // Tableau, « Où part l'argent » et seuils (sous le graphique) : après l'animation d'arrivée sur l'écran,
   // pour que l'écran apparaisse tout de suite, même sur un vieux téléphone.
   clearTimeout(yearLater);
-  if (S.deferYear && motionOK()) { S.deferYear = false; const key = y; yearLater = setTimeout(() => { if (S.view === 'annee' && S.year === key) renderAnneeBottom(yd, ok, pro, on); }, 360); }
+  if (S.deferYear && motionOK()) { S.deferYear = false; const key = y; yearLater = setTimeout(() => { if (S.view === 'annee' && S.year === key) renderAnneeBottom(yd, ok, pro, on); }, mvOn('glisse') ? 720 : 360); }
   else { S.deferYear = false; renderAnneeBottom(yd, ok, pro, on); }
   if (switched) anim($('#y-table'), [{ opacity: 0.25 }, { opacity: 1 }], { duration: 320, easing: EASE });
 }
@@ -4889,7 +4890,7 @@ if (isNative) {
 }
 // Tests uniquement (tests/vite.config.js) : simule le clavier d'Android 15, qui recouvre sans redimensionner.
 /* global __PFLOW_TEST__ */
-if (typeof __PFLOW_TEST__ !== 'undefined') window.__MV__ = o => { Object.assign(MV, o); if ('look' in o) { if (o.look) document.documentElement.setAttribute('data-look', o.look); else document.documentElement.removeAttribute('data-look'); delete MV.look; } mvSync(); barres(); ctxHtml = ''; if (S.ready) { render(); positionIndicator(false); } }; // démo : avant / après
+if (typeof __PFLOW_TEST__ !== 'undefined') window.__MV__ = o => { Object.assign(MV, o); if ('look' in o) { APP.look = o.look; delete MV.look; } applyAppearance(); mvSync(); ctxHtml = ''; if (S.ready) { render(); positionIndicator(false); } }; // démo : avant / après
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__pfSetKeyboard = h => { KB.native = h; kbUpdate(); };
 
 /* ---------- navigation ---------- */
@@ -4952,7 +4953,7 @@ function setView(v) {
   const from = VIEWS.indexOf(S.view), to = VIEWS.indexOf(v);
   if (S.view === v && !(v === 'reglages' && S.sub)) { window.scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' }); return; }
   liveBgScroll(); // fond vivant : même pause que pendant un défilement, le temps de la transition
-  const mvDe = $('#v-' + S.view);
+  const de = $('#v-' + S.view);
   S.view = v; S.sub = null; S.deferYear = v === 'annee';
   bgPan(v);
   closeInfo(true);
@@ -4962,11 +4963,14 @@ function setView(v) {
   barreDecale(dx);
   if (indX != null) indX += dx; // le surlignage part de là où il était à l'écran
   positionIndicator(true); // avant le rendu : la position des onglets se lit sans recalcul de la page
-  const dv = to >= from ? 1 : -1, part = pars(mvDe, dv);
-  ensureYearSub(); render(); window.scrollTo(0, 0);
-  if (part) { arrive($('#v-' + v), dv); barres2(v); return; }
-  slideIn($('#v-' + v), dv);
-  viewIn(v);
+  $$('.tabbar [data-act="view"]').forEach(b => { if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const dv = to >= from ? 1 : -1;
+  passage(de, dv, mv => {
+    ensureYearSub(); render(); window.scrollTo(0, 0);
+    if (mv) { arrive($('#v-' + v), dv); barres2(v); return; }
+    slideIn($('#v-' + v), dv);
+    viewIn(v);
+  });
 }
 // Patch 4 : à l'arrivée sur un écran, ses blocs arrivent en cascade et les barres poussent.
 function viewIn(v) {
@@ -4979,32 +4983,42 @@ function barres2(v) {
   if (v === 'mois') growBars($$('#legend .cb i'), 'x');
 }
 function setSub(name, dir) {
-  const part = !setWide() && pars($('#v-reglages'), dir);
-  S.sub = name;
-  render(); window.scrollTo(0, 0);
-  if (part) { arrive($('#v-reglages'), dir, 46); return; }
-  if (setWide()) { riseIn($('#sub-' + (name || 'compte'))); return; } // patch 5 : la liste reste à gauche ; patch 6 : même apparition qu'une carte
-  slideIn(name ? $('#sub-' + name) : $('#set-home'), dir, 40);
-  cascadeIn(name ? $$('#sub-' + name + ' .card, #sub-' + name + ' .set-foot') : $$('#set-home .set-list button'), { dy: 10, step: 28 });
+  passage(setWide() ? null : $('#v-reglages'), dir, mv => {
+    S.sub = name;
+    render(); window.scrollTo(0, 0);
+    if (mv) { arrive($('#v-reglages'), dir, 46); return; }
+    if (setWide()) { riseIn($('#sub-' + (name || 'compte'))); return; } // patch 5 : la liste reste à gauche ; patch 6 : même apparition qu'une carte
+    slideIn(name ? $('#sub-' + name) : $('#set-home'), dir, 40);
+    cascadeIn(name ? $$('#sub-' + name + ' .card, #sub-' + name + ' .set-foot') : $$('#set-home .set-list button'), { dy: 10, step: 28 });
+  });
 }
 function setMonth(m, dir, vite) {
-  const part = dir && pars($('#v-mois .month-grid'), dir, vite); { const g = $('#v-mois .month-grid'); g.style.opacity = g.style.transform = ''; }
   if (dir) { liveBgScroll(); bgKick(dir); } // fond vivant en pause pendant le glissement ; patch 11 : petit élan du fond
   closeInfo(true);
-  S.month = m; S.year = pYM(m).y; ensureYearSub(); render();
-  if (part) { arrive($('#v-mois'), dir, vite ? 120 : 56); slideIn($('#ctx h1'), dir, 14); growBars($$('#legend .cb i'), 'x'); return; }
-  if (dir) {
-    slideIn($('#v-mois .month-grid'), dir, 36); slideIn($('#ctx h1'), dir, 14);
-    // Patch 4 : les lignes du mois arrivent en cascade, les barres du calcul repoussent.
-    cascadeIn($$('#lists .row'), { max: 8, dy: 8, step: 26 });
+  S.month = m; S.year = pYM(m).y; // tout de suite : deux touchers rapides avancent de deux mois
+  const g = $('#v-mois .month-grid');
+  passage(dir && S.view === 'mois' ? g : null, dir, mv => {
+    g.style.opacity = g.style.transform = '';
+    ensureYearSub(); render();
+    if (!dir) return;
+    slideIn($('#ctx h1'), dir, 14);
+    if (mv) arrive($('#v-mois'), dir, vite ? 120 : 56);
+    else {
+      slideIn(g, dir, 36);
+      // Patch 4 : les lignes du mois arrivent en cascade, les barres du calcul repoussent.
+      cascadeIn($$('#lists .row'), { max: 8, dy: 8, step: 26 });
+    }
     growBars($$('#legend .cb i'), 'x');
-  }
+  }, vite);
 }
 function setYear(y, dir) {
-  const part = dir && pars($('#v-annee'), dir);
-  S.year = y; S.deferYear = !!dir; ensureYearSub(); render();
-  if (part) { arrive($('#v-annee'), dir, 56); slideIn($('#ctx h1'), dir, 14); growBars($$('#chart .b-pos, #chart .b-neg')); return; }
-  if (dir) { slideIn($('#v-annee'), dir, 30); slideIn($('#ctx h1'), dir, 14); growBars($$('#chart .b-pos, #chart .b-neg')); }
+  S.year = y;
+  passage(dir ? $('#v-annee') : null, dir, mv => {
+    S.deferYear = !!dir; ensureYearSub(); render();
+    if (!dir) return;
+    if (mv) arrive($('#v-annee'), dir, 56); else slideIn($('#v-annee'), dir, 30);
+    slideIn($('#ctx h1'), dir, 14); growBars($$('#chart .b-pos, #chart .b-neg'));
+  });
 }
 // Glisser à gauche / à droite sur l'écran Mois pour changer de mois.
 (function swipeMonths() {
@@ -5019,7 +5033,7 @@ function setYear(y, dir) {
     if (!on || e.pointerId !== pid) return;
     const ddx = e.clientX - x0, ddy = e.clientY - y0;
     if (lock === null) {
-      if (Math.abs(ddx) > 12 && Math.abs(ddx) > Math.abs(ddy) * 1.4) { lock = 'x'; liveBgScroll(); }
+      if (Math.abs(ddx) > 12 && Math.abs(ddx) > Math.abs(ddy) * 1.4) { lock = 'x'; liveBgScroll(); if (mvOn('glisse')) grid().style.willChange = 'transform,opacity'; } // calque à part : le mois suit le doigt sans être redessiné
       else if (Math.abs(ddy) > 12) { on = false; return; }
     }
     if (lock === 'x') { dx = ddx; const gl = mvOn('glisse'); if (motionOK()) grid().style.transform = 'translateX(' + (dx * (gl ? 1 : 0.35)) + 'px)'; if (gl) grid().style.opacity = (1 - Math.min(0.55, Math.abs(dx) / innerWidth * 0.8)).toFixed(3); }
@@ -5028,6 +5042,7 @@ function setYear(y, dir) {
     if (!on || e.pointerId !== pid) return;
     on = false;
     if (lock !== 'x') return;
+    { const g0 = grid(); setTimeout(() => { if (!on) g0.style.willChange = ''; }, 420); }
     until = Date.now() + 400; // le « clic » qui suit le glissement ne doit rien ouvrir
     const gl = mvOn('glisse'), g = grid(), off = dx * (gl ? 1 : 0.35), vif = gl && Math.abs(dx) > 24 && Math.abs(dx) / (performance.now() - t0) > 0.45;
     if (gl && !cancel && (Math.abs(dx) > 90 || vif)) { const s = dx < 0 ? 1 : -1; g.dataset.mv = '1'; setMonth(addM(S.month, s), s, true); return; }

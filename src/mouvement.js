@@ -2,7 +2,9 @@
 // Chaque idée se coupe à part (MV) : la démo compare avant et après. Tout est coupé par « Effets réduits » (motionOK).
 export const MV = { barre: 1, ouvre: 1, glisse: 1, chiffres: 1, doigt: 1, listes: 1, haut: 1 };
 let H = null; // outils de main.js : anim, springPts, springAnim, SPR, motionOK
-export const mvOn = k => !!(H && MV[k] && H.motionOK());
+// La goutte de la barre et la lumière sous le doigt sont du verre : seulement dans ce style. Les autres mouvements valent partout.
+const VERRE = ['barre', 'doigt'];
+export const mvOn = k => !!(H && MV[k] && H.motionOK() && (H.enVerre() || !VERRE.includes(k)));
 export function mvSync() { const c = document.documentElement.classList; for (const k in MV) c.toggle('mv-' + k, mvOn(k)); }
 const q = (s, r) => (r || document).querySelector(s), qa = (s, r) => Array.from((r || document).querySelectorAll(s));
 const born = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -11,10 +13,12 @@ export function initMouvement(h) {
   H = h;
   TR = [0, 1, 2, 3, 4, 5, 6].map(i => H.springPts(240 - i * 20, 23 - i * 0.7, 1, 0)); // chaque bloc suit le précédent, un peu plus mou
   mvSync(); barreInit(); doigtInit();
+  const pret = () => { if (mvOn('barre')) goutteEl(); }; // loupe préparée au repos, pas au premier toucher
+  (window.requestIdleCallback || (f => setTimeout(f, 900)))(pret, { timeout: 3000 });
 }
 
 /* ---------- 1. barre du bas : la goutte se soulève, suit le doigt et grossit ce qu'elle survole ---------- */
-const B = { x: null, v: 0, to: 0, w: 0, l: 0, lv: 0, raf: 0, t: 0, drag: null, clic: 0, el: null, key: '' };
+const B = { x: null, v: 0, to: 0, w: 0, l: 0, lv: 0, raf: 0, t: 0, drag: null, clic: 0, el: null, key: '', vol: null, dec: false };
 const barre = () => q('.tabbar'), onglets = () => qa('.tabbar button[data-view]'), actif = () => q('.tabbar button[aria-current="page"]');
 function goutteEl() {
   const bar = barre(); if (!bar) return null;
@@ -47,48 +51,70 @@ function loupe(w, h) {
   document.body.appendChild(box.firstChild);
   return id;
 }
+const pose = (x, v, l) => { // aspect de la goutte pour une position, une vitesse et une hauteur données
+  const s = 1 + Math.min(0.24, Math.abs(v) / 3600), p = 1 / Math.sqrt(s), h = Math.max(0, l), z = 0.72 + 0.28 * h, tx = 'translateX(' + x.toFixed(2) + 'px)';
+  return [{ transform: tx, opacity: +born(1 - h * 1.5, 0, 1).toFixed(3) }, { transform: tx + ' scale(' + (z * s).toFixed(4) + ',' + (z * p).toFixed(4) + ')', opacity: +born(h * 2.2, 0, 1).toFixed(3) }];
+};
+function pas(o, dt, tenu) { // un pas de ressort ; tenue par le doigt : plus ferme et soulevée
+  const k = tenu ? 520 : 250, c = tenu ? 40 : 24, up = tenu || Math.abs(o.x - B.to) > B.w * 0.4 ? 1 : 0;
+  while (dt > 1e-6) {
+    const h = Math.min(dt, 0.004); dt -= h;
+    o.v += (-k * (o.x - B.to) - c * o.v) * h; o.x += o.v * h;
+    o.lv += (-320 * (o.l - up) - (up ? 30 : 26) * o.lv) * h; o.l += o.lv * h;
+  }
+}
+const calme = (o, l) => Math.abs(o.x - B.to) < 0.3 && Math.abs(o.v) < 6 && Math.abs(o.l - l) < 0.01 && Math.abs(o.lv) < 0.1;
 function barreDraw() {
   const ind = q('.tab-ind'), el = goutteEl(); if (!ind || !el) return;
-  const s = 1 + Math.min(0.24, Math.abs(B.v) / 3600), p = 1 / Math.sqrt(s), l = Math.max(0, B.l), z = 0.72 + 0.28 * l;
-  ind.style.transformOrigin = '';
-  ind.style.transform = 'translateX(' + B.x.toFixed(2) + 'px)'; ind.style.opacity = born(1 - l * 1.5, 0, 1).toFixed(3);
-  el.style.transform = 'translateX(' + B.x.toFixed(2) + 'px) scale(' + (z * s).toFixed(4) + ',' + (z * p).toFixed(4) + ')';
-  el.style.opacity = born(l * 2.2, 0, 1).toFixed(3);
+  const [a, b] = pose(B.x, B.v, B.l); ind.style.transformOrigin = ''; Object.assign(ind.style, a); Object.assign(el.style, b);
+}
+// Où en est la goutte en ce moment (elle peut être en plein vol) : point de départ du mouvement suivant, sans à-coup.
+function barreLis() {
+  if (B.vol) {
+    const V = B.vol; B.vol = null; const f = born((V.a.currentTime || 0) / 1000 * 60, 0, V.T.length - 1), i = Math.floor(f), m = V.T[i], n = V.T[Math.min(i + 1, V.T.length - 1)], r = f - i;
+    for (const k of ['x', 'v', 'l', 'lv']) B[k] = m[k] + (n[k] - m[k]) * r;
+    barreDraw(); V.a.cancel(); V.b.cancel();
+  }
+  if (B.raf) { cancelAnimationFrame(B.raf); B.raf = 0; }
+}
+// Retour du propriétaire (25/12/2026, « micro-freeze ») : toute la course est calculée d'avance puis confiée au processeur graphique
+// (Web Animations, transform et opacité). L'appli peut préparer l'écran suivant : la goutte ne s'arrête pas. Seul le doigt qui tire passe par barreTick.
+function barreVol(tenu) {
+  barreLis(); const ind = q('.tab-ind'), el = goutteEl(); if (!ind || !el) return;
+  const o = { x: B.x, v: B.v, l: B.l, lv: B.lv }, T = [Object.assign({}, o)];
+  while (T.length < 110) { pas(o, 1 / 60, tenu); T.push(Object.assign({}, o)); if (calme(o, tenu ? 1 : 0)) break; }
+  Object.assign(T[T.length - 1], { x: B.to, v: 0, l: tenu ? 1 : 0, lv: 0 });
+  const K = T.map(t => pose(t.x, t.v, t.l)), opt = { duration: (T.length - 1) / 60 * 1000, easing: 'linear', fill: 'forwards' };
+  const a = H.anim(ind, K.map(k => k[0]), opt), b = H.anim(el, K.map(k => k[1]), opt); if (!a || !b) { Object.assign(B, T[T.length - 1]); barreDraw(); return; }
+  const V = B.vol = { a, b, T, tenu, to: B.to };
+  a.finished.then(() => { if (B.vol !== V) return; B.vol = null; Object.assign(B, V.T[V.T.length - 1]); barreDraw(); if (!tenu) ind.style.opacity = ''; a.cancel(); b.cancel(); }, () => {});
 }
 function barreTick(t) {
-  let dt = Math.min(0.034, (t - B.t) / 1000 || 0.016); B.t = t;
-  const k = B.drag ? 520 : 250, c = B.drag ? 40 : 24, up = B.drag || Math.abs(B.x - B.to) > B.w * 0.4 ? 1 : 0;
-  while (dt > 0) {
-    const h = Math.min(dt, 0.004); dt -= h;
-    B.v += (-k * (B.x - B.to) - c * B.v) * h; B.x += B.v * h;
-    B.lv += (-320 * (B.l - up) - (up ? 30 : 26) * B.lv) * h; B.l += B.lv * h;
-  }
-  if (!B.drag && Math.abs(B.x - B.to) < 0.3 && Math.abs(B.v) < 6 && Math.abs(B.l) < 0.01 && Math.abs(B.lv) < 0.1) {
-    B.x = B.to; B.v = B.l = B.lv = 0; B.raf = 0; barreDraw(); q('.tab-ind').style.opacity = ''; return;
-  }
-  barreDraw(); B.raf = requestAnimationFrame(barreTick);
+  const dt = Math.min(0.034, (t - B.t) / 1000 || 0.016); B.t = t;
+  pas(B, dt, true); barreDraw(); B.raf = B.drag ? requestAnimationFrame(barreTick) : 0;
 }
-const barreGo = () => { if (!B.raf) { B.t = performance.now(); B.raf = requestAnimationFrame(barreTick); } };
+const barreSuit = () => { if (B.raf) return; barreLis(); B.t = performance.now(); B.raf = requestAnimationFrame(barreTick); };
 // Appelée par positionIndicator : renvoie vrai si la goutte s'en charge.
 export function barrePlace(x, w, anime) {
-  if (!mvOn('barre')) { if (B.el) B.el.style.opacity = 0; if (B.raf) { cancelAnimationFrame(B.raf); B.raf = 0; } B.x = x; const i = q('.tab-ind'); if (i) i.style.opacity = ''; return false; }
-  B.w = w; B.to = x;
-  if (B.x == null || !anime) { if (!B.raf) { B.x = x; B.v = 0; B.l = 0; barreDraw(); q('.tab-ind').style.opacity = ''; } return true; }
-  barreGo(); return true;
+  if (!mvOn('barre')) { barreLis(); if (B.el) B.el.style.opacity = 0; B.x = x; B.v = B.l = B.lv = 0; const i = q('.tab-ind'); if (i) i.style.opacity = ''; return false; }
+  const change = B.to !== x || B.dec; B.w = w; B.to = x; B.dec = false;
+  if (B.x == null || !anime) { if (B.x == null || (!B.vol && !B.raf) || change) { barreLis(); B.x = x; B.v = B.l = B.lv = 0; barreDraw(); q('.tab-ind').style.opacity = ''; } return true; }
+  if (!B.vol || B.vol.tenu || change) barreVol(false);
+  return true;
 }
-export const barreDecale = dx => { if (B.x != null) B.x += dx; };
+export const barreDecale = dx => { if (B.x == null || !dx) return; barreLis(); B.x += dx; B.dec = true; };
 function barreInit() {
   const bar = barre(); if (!bar) return;
   const pres = x => onglets().reduce((a, b) => (Math.abs(b.offsetLeft + b.offsetWidth / 2 - x) < Math.abs(a.offsetLeft + a.offsetWidth / 2 - x) ? b : a));
   const vise = b => { onglets().forEach(o => o.classList.toggle('vise', o === b)); bar.classList.toggle('tire', !!b); };
   bar.addEventListener('pointerdown', e => {
     const b = e.target.closest('button[data-view]'); if (!b || e.button > 0 || !mvOn('barre')) return;
-    B.drag = { id: e.pointerId, x0: e.clientX, bouge: false }; B.to = b.offsetLeft; barreGo();
+    B.drag = { id: e.pointerId, x0: e.clientX, bouge: false }; B.to = b.offsetLeft; barreVol(true);
   });
   addEventListener('pointermove', e => {
     const d = B.drag; if (!d || e.pointerId !== d.id) return;
     if (!d.bouge && Math.abs(e.clientX - d.x0) < 9) return;
-    d.bouge = true;
+    d.bouge = true; barreSuit();
     const T = onglets(), a = T[0].offsetLeft, z = T[T.length - 1].offsetLeft, x = e.clientX - bar.getBoundingClientRect().left - B.w / 2;
     B.to = x < a ? a - Math.min(9, (a - x) * 0.2) : x > z ? z + Math.min(9, (x - z) * 0.2) : x;
     vise(pres(B.to + B.w / 2));
@@ -97,7 +123,8 @@ function barreInit() {
     const d = B.drag; if (!d || e.pointerId !== d.id) return;
     B.drag = null; const b = pres(B.to + B.w / 2); vise(null);
     if (ok && d.bouge) { B.clic = performance.now(); if (b !== actif()) { H.setView(b.dataset.view); return; } }
-    setTimeout(() => { const a = actif(); if (a && !B.drag) { B.to = a.offsetLeft; barreGo(); } }, ok && !d.bouge ? 90 : 0);
+    if (ok && !d.bouge) barreVol(false); // simple toucher : le « clic » qui suit change d'écran
+    setTimeout(() => { const a = actif(); if (a && !B.drag && (B.to !== a.offsetLeft || !B.vol)) { B.to = a.offsetLeft; barreVol(false); } }, ok && !d.bouge ? 90 : 0);
   };
   addEventListener('pointerup', fin(true)); addEventListener('pointercancel', fin(false));
   bar.addEventListener('click', e => { if (performance.now() - B.clic < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -120,13 +147,13 @@ function forme(g, r0, bas, dy0) { // p : 1 = l'élément touché, 0 = la fenêtr
   };
 }
 function teinte(sheet, el, g, O) {
-  const t = document.createElement('i'), c = el.cloneNode(true), bgc = getComputedStyle(el).backgroundColor;
-  t.className = 'mv-t'; t.style.background = /rgba\(.*, ?0(\.\d+)?\)|transparent/.test(bgc) ? 'var(--surface)' : bgc;
+  const t = document.createElement('i'), c = el.cloneNode(true), cs = getComputedStyle(el), bgc = cs.backgroundColor;
+  t.className = 'mv-t'; t.style.backgroundColor = /rgba\(.*, ?0(\.\d+)?\)|transparent/.test(bgc) ? 'var(--surface)' : bgc; t.style.backgroundImage = cs.backgroundImage; // la matière du bouton, dans tous les styles
   c.removeAttribute('id'); qa('.mv-l', c).forEach(x => x.remove()); c.style.cssText = 'position:absolute;margin:0;visibility:visible;background:none;box-shadow:none;border-color:transparent;transform:none;backdrop-filter:none;-webkit-backdrop-filter:none;left:' + g.l + 'px;top:' + (g.t + sheet.scrollTop) + 'px;width:' + O.width + 'px;height:' + O.height + 'px';
   t.appendChild(c); sheet.appendChild(t); return t;
 }
 // Le flou du verre ne se calcule pas pendant que la forme change (Chromium) : un fond plein, derrière le contenu, le remplace et s'efface après.
-function plein(sheet) { const f = document.createElement('i'); f.className = 'mv-f'; f.style.height = sheet.scrollHeight + 'px'; sheet.prepend(f); return f; }
+function plein(sheet) { if (!H.enVerre()) return document.createElement('i'); /* fenêtres pleines dans les autres styles : rien à remplacer */ const f = document.createElement('i'); f.className = 'mv-f'; f.style.height = sheet.scrollHeight + 'px'; sheet.prepend(f); return f; }
 const visibles = sheet => Array.from(sheet.children).filter(k => k.offsetHeight && !/^mv-/.test(k.className));
 export function ouvre(back, sheet) {
   (back._mv && back._mv.anims || []).forEach(a => a && a.cancel()); qa('.mv-t,.mv-f', sheet).forEach(x => x.remove());
@@ -165,24 +192,22 @@ export const sansRetour = back => { if (back._mv) back._mv.perdu = true; }; // �
 /* ---------- 3. les écrans et les mois glissent ensemble ---------- */
 const BLOCS = '.hero,.card,.page-intro,.set-list,.set-foot';
 const vus = (racine, sel) => qa(sel || BLOCS, racine).filter(e => { if (e.parentElement.closest(BLOCS)) return false; const r = e.getBoundingClientRect(); return r.height && r.bottom > 40 && r.top < innerHeight; });
-// Copie de ce qui est à l'écran : elle part pendant que le nouveau arrive.
-export function pars(racine, dir, vite) {
-  if (!mvOn('glisse') || !racine) return false;
-  const main = q('.main'), M = main.getBoundingClientRect(), box = document.createElement('div'), L = vus(racine);
-  box.className = 'mv-part'; box.setAttribute('aria-hidden', 'true'); box.inert = true;
-  const sy = scrollY, op = parseFloat(getComputedStyle(racine).opacity) || 1;
-  L.forEach(e => { const r = e.getBoundingClientRect(), c = e.cloneNode(true); c.style.cssText += ';position:absolute;margin:0;left:' + (r.left - M.left) + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px'; box.appendChild(c); });
-  box.style.top = -(M.top + sy) + 'px';
-  main.appendChild(box);
-  const a = H.anim(box, [{ transform: 'none', opacity: op }, { transform: 'translateX(' + -dir * (vite ? innerWidth * 0.62 : 64) + 'px)', opacity: 0 }], { duration: vite ? 230 : 150, easing: vite ? 'cubic-bezier(.2,.6,.5,1)' : 'cubic-bezier(.3,0,.8,1)', fill: 'forwards' });
-  a.finished.then(() => box.remove(), () => box.remove());
-  return true;
+// Retour du propriétaire (25/12/2026) : aucun à-coup. Au toucher, l'ancien écran part tout de suite, animé par le processeur graphique ;
+// le nouveau est préparé juste après (`fait`), pendant que plus rien de visible ne dépend du calcul, puis ses blocs arrivent.
+let PASSE = null;
+export const enPassage = () => !!PASSE;
+export function passage(el, dir, fait, vite) {
+  if (PASSE) PASSE();
+  if (!mvOn('glisse') || !el || !el.offsetWidth) { fait(false); return; }
+  const cs = getComputedStyle(el), de = { transform: cs.transform === 'none' ? 'translateX(0px)' : cs.transform, opacity: cs.opacity };
+  const a = H.anim(el, [de, { transform: 'translateX(' + -dir * (vite ? innerWidth * 0.55 : 34) + 'px)', opacity: 0 }], { duration: vite ? 150 : 110, easing: 'cubic-bezier(.25,.6,.5,1)', fill: 'forwards' });
+  let t = 0; const va = PASSE = () => { if (PASSE !== va) return; PASSE = null; clearTimeout(t); fait(true); if (a) a.cancel(); };
+  t = setTimeout(va, vite ? 100 : 70);
 }
 export function arrive(racine, dir, loin, sel) {
-  vus(racine, sel).slice(0, 9).forEach((e, i) => {
-    const P = TR[Math.min(i, TR.length - 1)], d = (loin || 46) + i * 24;
-    H.springAnim(e, P, p => 'translateX(' + (dir * d * p).toFixed(2) + 'px)');
-    H.anim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 230, delay: 70 + i * 18, easing: 'ease-out', fill: 'backwards' });
+  vus(racine, sel).slice(0, 7).forEach((e, i) => { // un seul mouvement par bloc : glissement et apparition ensemble
+    const P = TR[Math.min(i, TR.length - 1)], d = (loin || 46) + i * 22, T = P[P.length - 1].t, dl = i * 0.016;
+    H.anim(e, P.map(p => ({ transform: 'translateX(' + (dir * d * p.x).toFixed(2) + 'px)', opacity: +born((p.t - dl) / 0.17, 0, 1).toFixed(3), offset: p.t / T })), { duration: Math.round(T * 1000), easing: 'linear' });
   });
 }
 

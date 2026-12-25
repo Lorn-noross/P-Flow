@@ -72,3 +72,5 @@
 :root[data-look] .si{border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
 :root[data-look] .card .input{background:var(--surface-2);border-color:transparent}
 :root[data-look] .quick .qi{--mv-lu:rgba(255,255,255,.5)}
+/* sélecteur sous le titre : le fond est déjà doux derrière lui, pas besoin de le recalculer à chaque image quand il glisse */
+:root[data-look].lg:not([data-effets="reduits"]) .seg.hero-mode::before{-webkit-backdrop-filter:none;backdrop-filter:none}

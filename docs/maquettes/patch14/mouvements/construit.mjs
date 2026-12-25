@@ -8,7 +8,7 @@ import base, { TODAY, QUI } from '../../patch13/donnees.mjs';
 import cfg from '../../../../tests/vite.config.js';
 import { latestNotes } from '../../../../vite.config.js';
 const ICI = fileURLToPath(new URL('.', import.meta.url)), OUT = process.argv[2] || '/tmp/demo', TMP = '/tmp/demo-build', lire = f => readFileSync(f, 'utf8');
-await build(mergeConfig(cfg, { configFile: false, build: { outDir: TMP, emptyOutDir: true, assetsInlineLimit: 1e6, cssCodeSplit: false, modulePreload: false, rollupOptions: { output: { inlineDynamicImports: true } } } }));
+await build(mergeConfig(cfg, { configFile: false, build: { minify: process.env.LISIBLE ? false : undefined, outDir: TMP, emptyOutDir: true, assetsInlineLimit: 1e6, cssCodeSplit: false, modulePreload: false, rollupOptions: { output: { inlineDynamicImports: true } } } }));
 const U = 'users/uid-test/', T0 = Date.parse('2026-01-01T08:00:00Z'), docs = Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, base);
 docs[U + 'meta/settings'] = Object.assign({}, base[U + 'meta/settings'], { foyer: { partage: 'revenus', membres: { camille: { nom: 'Camille', couleur: 'rose', pro: true, taux: null, createdAt: T0 }, alex: { nom: 'Alex', couleur: 'turquoise', pro: false, taux: null, createdAt: T0 + 1 } } } });
 for (const [id, qui] of Object.entries(QUI)) docs[U + 'qui/' + id] = { membre: qui, createdAt: T0 };
