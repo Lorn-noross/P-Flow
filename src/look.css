@@ -11,7 +11,8 @@
   --glass-lg:rgba(255,255,255,.72); --glass-rim:inset 0 1px 0 #fff,inset 1px 0 0 rgba(255,255,255,.8),inset -1px -1px 0 rgba(255,255,255,.5);
 }
 :root[data-look]:not([data-accent]){--glow-2:rgba(104,92,240,.17)}
-:root[data-look]:not([data-accent],[data-fond]){--bg:#E8EDFB;--bg-top:#D5E0FC}
+/* fond clair : seulement en clair (retour du 25/12/2026 : il passait par-dessus le noir absolu, haut de l'écran blanc au défilement) */
+:root[data-look][data-scheme="light"]:not([data-accent],[data-fond]){--bg:#E8EDFB;--bg-top:#D5E0FC}
 :root[data-look][data-scheme="dark"]{
   --glow:color-mix(in srgb,var(--accent) 38%,transparent); --glow-2:color-mix(in srgb,var(--accent) 20%,transparent);
   --surface-2:rgba(255,255,255,.075); --surface-3:rgba(255,255,255,.14); --line:rgba(255,255,255,.085); --muted:#A0ADBE;
@@ -24,7 +25,7 @@
 :root[data-look][data-scheme="dark"]:not([data-accent],[data-fond],[data-noir]){--bg:#070A14;--bg-top:#101B38}
 :root[data-look][data-scheme="dark"][data-noir]{--card:linear-gradient(165deg,rgba(255,255,255,.085),rgba(255,255,255,.04) 55%,rgba(255,255,255,.055));--glass-lg:rgba(14,16,22,.70)}
 /* fond : une troisième lueur en bas, pour que le verre du bas ait quelque chose à laisser passer */
-:root[data-look]:not([data-fond],[data-noir]) .glow{background:radial-gradient(90% 46% at 88% 104%,var(--glow) 0%,transparent 70%),radial-gradient(70% 34% at 0% 78%,var(--glow-2) 0%,transparent 72%),linear-gradient(180deg,var(--bg-top) 0,var(--bg) 460px)}
+:root[data-look]:not([data-fond]):not([data-scheme="dark"][data-noir]) .glow{background:radial-gradient(90% 46% at 88% 104%,var(--glow) 0%,transparent 70%),radial-gradient(70% 34% at 0% 78%,var(--glow-2) 0%,transparent 72%),linear-gradient(180deg,var(--bg-top) 0,var(--bg) 460px)}
 
 /* titres : une phrase normale, plus grande, au lieu de petites capitales grises */
 :root[data-look] .card h3,:root[data-look] .h3{font-size:calc(16*var(--u));text-transform:none;letter-spacing:-.012em;color:var(--ink);font-weight:690}
