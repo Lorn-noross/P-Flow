@@ -1,0 +1,31 @@
+// Démo « avant / après » des mouvements (patch 14) : vraie appli (faux Firebase, données inventées) dans une seule page, plus la page de choix.
+// node docs/maquettes/patch14/mouvements/construit.mjs [dossier]
+import { build, mergeConfig } from 'vite';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import base, { TODAY, QUI } from '../../patch13/donnees.mjs';
+import cfg from '../../../../tests/vite.config.js';
+import { latestNotes } from '../../../../vite.config.js';
+const ICI = fileURLToPath(new URL('.', import.meta.url)), OUT = process.argv[2] || '/tmp/demo', TMP = '/tmp/demo-build', lire = f => readFileSync(f, 'utf8');
+await build(mergeConfig(cfg, { configFile: false, build: { outDir: TMP, emptyOutDir: true, assetsInlineLimit: 1e6, cssCodeSplit: false, modulePreload: false, rollupOptions: { output: { inlineDynamicImports: true } } } }));
+const U = 'users/uid-test/', T0 = Date.parse('2026-01-01T08:00:00Z'), docs = Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, base);
+docs[U + 'meta/settings'] = Object.assign({}, base[U + 'meta/settings'], { foyer: { partage: 'revenus', membres: { camille: { nom: 'Camille', couleur: 'rose', pro: true, taux: null, createdAt: T0 }, alex: { nom: 'Alex', couleur: 'turquoise', pro: false, taux: null, createdAt: T0 + 1 } } } });
+for (const [id, qui] of Object.entries(QUI)) docs[U + 'qui/' + id] = { membre: qui, createdAt: T0 };
+docs[U + 'soldes/b'] = { montant: 1386.4, date: '2026-10-20', createdAt: Date.parse('2026-10-20T19:00:00Z') };
+docs[U + 'buts/v'] = { compte: 'Vacances', montant: 1500, date: '2027-06', createdAt: T0 };
+docs[U + 'budgets/courses'] = { montant: 420, createdAt: T0 }; docs[U + 'budgets/transport'] = { montant: 180, createdAt: T0 };
+docs[U + 'dettes/d'] = { label: 'Crédit voiture', total: 7200, mensualite: 200, start: '2025-06', jour: 10, createdAt: T0 };
+const LS = { 'pf-nouveautes': latestNotes().version, 'pf-tuto': 'vu', 'pf-solde-plus-tard': TODAY + '|fin', 'pf-copie-uid-test': '2027-01-01', 'pf-suivi': '0', 'pf-offre-ep': '2026-01-01|9', 'pf-effets': 'normal', 'pf-maj-auto': 'jamais' };
+const A = join(TMP, 'assets'), fs = readdirSync(A), js = lire(join(A, fs.find(f => f.endsWith('.js')))), css = lire(join(A, fs.find(f => f.endsWith('.css'))));
+let h = lire(join(TMP, 'index.html'));
+h = h.replace(/<link rel="(icon|apple-touch-icon|manifest)"[^>]*>\s*/g, '').replace(/<script type="module"[^>]*src=[^>]*><\/script>/, '').replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + css + '</style>');
+const J = o => JSON.stringify(o).replace(/</g, '\\u003c'), S = s => s.replace(/<\/script/gi, '<\\/script');
+h = h.replace(/<script>/, () => '<script>' + S(lire(join(ICI, 'avant.js')).replace('__LS__', J(LS)).replace('__SEED__', J(docs))) + '</script>\n<script>');
+h = h.replace(/<\/body>/, () => '<script type="module">' + S(js) + '</script>\n<script>' + S(lire(join(ICI, 'apres.js'))) + '</script>\n</body>');
+mkdirSync(OUT, { recursive: true });
+writeFileSync(join(OUT, 'appli.html'), h);
+const pol = readFileSync(join(fileURLToPath(new URL('../../../../node_modules/@fontsource-variable/figtree/files/', import.meta.url)), 'figtree-latin-wght-normal.woff2')).toString('base64');
+writeFileSync(join(OUT, 'index.html'), lire(join(ICI, 'page.html')).replace('__FIGTREE__', pol));
+rmSync(TMP, { recursive: true, force: true });
+console.log('appli.html', (h.length / 1024).toFixed(0), 'Ko');

@@ -2,6 +2,8 @@
 import '@fontsource-variable/figtree/wght.css';
 import './style.css';
 import './styles.css';
+import './mouvement.css';
+import './look.css';
 
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification,
@@ -19,6 +21,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
+import { MV, mvOn, mvSync, initMouvement, barrePlace, barreDecale, ouvre, ferme, sansRetour, pars, arrive, chiffres, listesAvant, listesApres, listesRepli, hautInit } from './mouvement.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
 // Module natif de Pofly (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
@@ -187,7 +190,7 @@ const isDark = () => APP.theme === 'sombre' || (APP.theme !== 'clair' && mqDark.
 const enVerre = () => APP.style === 'verre';
 const fondOn = () => (enVerre() ? APP.fond : 'uni');
 const motionOK = () => !mqReduce.matches && APP.effets !== 'reduits';
-initPickers({ motionOK, today: () => new Date() });
+initPickers({ motionOK, today: () => new Date(), mv: () => mvOn('ouvre') });
 let lastBars = '';
 function applyAppearance() {
   const d = document.documentElement, dark = isDark();
@@ -280,9 +283,11 @@ function cascadeIn(els, o) {
 // Montant qui défile d'une valeur à l'autre (écran Année, Fixes) ; le premier affichage ne bouge pas.
 const ROLL = new Map();
 function rollNumber(el, key, v, fmt) {
+  if (el && el.classList.contains('big') && document.documentElement.hasAttribute('data-look')) poseMontant(el, (fmt || eur)(v));
   const from = ROLL.get(key); ROLL.set(key, v);
   if (!el || from == null || from === v || !motionOK()) return;
   const f = fmt || eur, t0 = performance.now(), D = 520;
+  if (chiffres(el, f(from), f(v), v > from ? 1 : -1, el.classList.contains('big') ? poseMontant : null)) return;
   const step = t => {
     if (!el.isConnected) return;
     const p = Math.min(1, (t - t0) / D), k = 1 - Math.pow(1 - p, 3);
@@ -325,7 +330,7 @@ function foldToggle(o) {
   const anims = outHead && motionOK() ? foldOut(outHead, o.items(outHead)) : [];
   const run = () => {
     FOLDING.delete(o.sel);
-    o.apply();
+    listesRepli(true); o.apply(); listesRepli(false);
     anims.forEach(a => a.cancel()); // éléments gardés d'un rendu à l'autre (bloc URSSAF) : retirer le fondu figé
     const h = o.open && $(o.sel);
     if (h && motionOK()) foldIn(h, o.items(h), o.block);
@@ -429,6 +434,8 @@ function goutte(a, b, L) {
     return [d, w * l / w1, 1 / Math.sqrt(l)];
   };
 }
+initMouvement({ anim, springPts, springAnim, SPR, motionOK, setView: v => setView(v) });
+hautInit();
 const pressBounce = el => springAnim(el, SPR.rebond, p => 'scale(' + (1 - 0.08 * p).toFixed(4) + ')');
 function segSlide(seg, ind, f, b) {
   if (!f.w || (Math.abs(f.x - b.x) < 1 && Math.abs(f.y - b.y) < 1)) return;
@@ -1473,7 +1480,8 @@ function render() {
   if (renderRaf) { cancelAnimationFrame(renderRaf); renderRaf = 0; }
   calcReset();
   if (!S.ready) return;
-  const on = epOn();
+  const on = epOn(), mvk = [S.view, S.month, S.year, S.sub].join('|');
+  listesAvant(S.mvk === mvk ? mvk : null); S.mvk = mvk;
   document.body.classList.toggle('ep-on', on);
   if (S.view === 'reglages' && S.sub && (!SUBS[S.sub] || (S.sub === 'pro' && !isPro()) || (S.sub === 'admin' && !S.isAdmin))) S.sub = null;
   $$('.view').forEach(el => { el.hidden = el.id !== 'v-' + S.view; });
@@ -1484,6 +1492,7 @@ function render() {
   else if (S.view === 'fixes') renderFixes();
   else if (S.view === 'annee') renderAnnee();
   else renderReglages();
+  listesApres(mvk);
   maybeAutoBackup();
 }
 function updateSync() {
@@ -1872,7 +1881,7 @@ function renderCtx() {
   let h;
   // Pilules en verre : le titre (avec ses flèches) et, dans une sous-page des réglages, le retour.
   if (S.view === 'mois') {
-    h = '<div class="pill"><button class="icon-btn" data-act="prev-month" aria-label="Mois précédent">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="month-cal" aria-haspopup="dialog" aria-expanded="' + (CAL.open ? 'true' : 'false') + '" aria-label="' + esc(cap(mLabel(S.month))) + ', ouvrir le calendrier du mois" data-court="' + esc(cap(mShort(S.month))) + '"><span>' + esc(cap(mLabel(S.month))) + '</span></button></h1><button class="icon-btn" data-act="next-month" aria-label="Mois suivant">' + ico('right') + '</button>' + ER_MORE + '</div>';
+    h = '<div class="pill"><button class="icon-btn" data-act="prev-month" aria-label="Mois précédent">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="month-cal" aria-haspopup="dialog" aria-expanded="' + (CAL.open ? 'true' : 'false') + '" aria-label="' + esc(cap(mLabel(S.month))) + ', ouvrir le calendrier du mois" data-court="' + esc(cap(mShort(S.month))) + '"><span>' + esc(cap(mLabel(S.month))) + '</span>' + (MV.haut ? '<i class="mt2" aria-hidden="true"><small data-c="' + esc(cap(mLabel(S.month))) + '"></small><b></b></i>' : '') + '</button></h1><button class="icon-btn" data-act="next-month" aria-label="Mois suivant">' + ico('right') + '</button>' + ER_MORE + '</div>';
   } else if (S.view === 'annee') {
     h = '<div class="pill"><button class="icon-btn" data-act="prev-year" aria-label="Année précédente">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="year-pick" aria-haspopup="dialog" aria-expanded="' + (YP.open ? 'true' : 'false') + '" aria-label="' + S.year + ', choisir une autre année">' + S.year + '</button></h1><button class="icon-btn" data-act="next-year" aria-label="Année suivante">' + ico('right') + '</button>' + ER_MORE + '</div>';
   } else if (S.view === 'reglages' && S.sub && !setWide()) {
@@ -1991,13 +2000,20 @@ const byDate = (a, b) => (b.date || '').localeCompare(a.date || '') || (b.create
 let heroVal = null, heroRaf = 0;
 // Nombre de caractères du gros chiffre (`--n`) : au-delà d'une dizaine, il rétrécit au lieu de sortir de sa colonne.
 const fitBig = (el, ...vs) => { if (el) el.style.setProperty('--n', Math.max(...vs.map(v => eur(v).length))); };
+// Refonte du verre : les centimes en petit (même texte pour le lecteur d'écran).
+function poseMontant(el, t) {
+  const i = document.documentElement.hasAttribute('data-look') ? t.indexOf(',') : -1;
+  if (i < 0) { el.textContent = t; return; }
+  const s = document.createElement('small'); s.textContent = t.slice(i); el.replaceChildren(t.slice(0, i), s);
+}
 function setHero(v) {
-  const el = $('#hero-amount');
+  const el = $('#hero-amount'), t2 = $('#ctx .mt2 b'); if (t2) { t2.dataset.c = eur(v); t2.className = el.className.replace('big', ''); }
   fitBig(el, v, heroVal || 0);
   cancelAnimationFrame(heroRaf);
-  if (heroVal == null || !motionOK() || heroVal === v || $('#v-mois').hidden) { el.textContent = eur(v); heroVal = v; return; }
+  if (heroVal == null || !motionOK() || heroVal === v || $('#v-mois').hidden) { poseMontant(el, eur(v)); heroVal = v; return; }
   const from = heroVal, t0 = performance.now(), D = 460;
   heroVal = v;
+  if (mvOn('chiffres')) { fitBig(el, v); if (chiffres(el, eur(from), eur(v), v > from ? 1 : -1, poseMontant)) return; }
   const step = t => {
     const p = Math.min(1, (t - t0) / D), k = 1 - Math.pow(1 - p, 3);
     el.textContent = eur(p < 1 ? from + (v - from) * k : v);
@@ -3890,6 +3906,7 @@ function openLayer(back, sheet) {
   sheet.getAnimations && sheet.getAnimations().forEach(a => a.cancel());
   delete back.dataset.closing; back.style.pointerEvents = '';
   back.hidden = false;
+  const mv = ouvre(back, sheet); if (mv) { anim(back, [{ backgroundColor: 'transparent' }, {}], { duration: 260, easing: EASE }); return mv; }
   anim(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
   return anim(sheet, isWide()
     ? [{ transform: 'translateY(18px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }]
@@ -3897,11 +3914,11 @@ function openLayer(back, sheet) {
 }
 function closeLayer(back, sheet, fromY) {
   if (back.hidden || back.dataset.closing) return;
-  const a = anim(sheet, isWide()
+  const mv = ferme(back, sheet, fromY), a = mv || anim(sheet, isWide()
     ? [{ transform: 'none', opacity: 1 }, { transform: 'translateY(12px) scale(.98)', opacity: 0 }]
     : [{ transform: fromY ? 'translateY(' + fromY + 'px)' : 'none' }, { transform: 'translateY(100%)' }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
   if (!a) { back.hidden = true; return; }
-  const b = anim(back, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
+  const b = anim(back, mv ? [{}, { backgroundColor: 'transparent' }] : [{ opacity: 1 }, { opacity: 0 }], { duration: mv ? 280 : 220, easing: EASE_IN, fill: 'forwards' });
   back.dataset.closing = '1'; back.style.pointerEvents = 'none';
   a.finished.then(() => {
     if (!back.dataset.closing) return; // rouverte entre-temps
@@ -4061,6 +4078,7 @@ function openSheet(o) {
   }
   $('#f-start').value = start;
   guessQui(); F.qui0 = F.qui; // patch 13
+  if (mvOn('ouvre')) { bg.hidden = false; delete bg.dataset.closing; syncSheet(); catUi(); } // taille finale connue avant de partir du bouton
   const opening = openLayer(bg, form);
   document.body.style.overflow = 'hidden';
   syncSheet(); catUi(); draftUi();
@@ -4709,7 +4727,7 @@ $('#f-delete').addEventListener('click', () => {
   if (blocked()) { closeSheet(); return; }
   const b = $('#f-delete');
   if (!F.armed) { F.armed = true; b.classList.add('armed'); b.textContent = isFixe() || F.mode === 'edit-dette' ? 'Confirmer : retirer de tous les mois' : 'Confirmer la suppression'; return; }
-  const o = F.orig, mode = F.mode, col = COL[mode]; closeSheet();
+  const o = F.orig, mode = F.mode, col = COL[mode]; sansRetour(bg); closeSheet();
   if (mode === 'edit-dette') { // patch 10 : la dette et ses remboursements en plus, ensemble ; « Annuler » remet tout
     const vs = S.dettesVers.filter(v => v.dette === o.id), all = [['dettes', o]].concat(vs.map(v => ['dettes-versements', v])), jobs = fn => { const b = writeBatch(db); all.slice(0, 500).forEach(([c, x]) => fn(b, doc(ucol(c), x.id), x)); return b.commit(); };
     write(jobs((b, r) => b.delete(r)));
@@ -4860,6 +4878,7 @@ if (isNative) {
 }
 // Tests uniquement (tests/vite.config.js) : simule le clavier d'Android 15, qui recouvre sans redimensionner.
 /* global __PFLOW_TEST__ */
+if (typeof __PFLOW_TEST__ !== 'undefined') window.__MV__ = o => { Object.assign(MV, o); if ('look' in o) { if (o.look) document.documentElement.setAttribute('data-look', o.look); else document.documentElement.removeAttribute('data-look'); delete MV.look; } mvSync(); barres(); ctxHtml = ''; if (S.ready) { render(); positionIndicator(false); } }; // démo : avant / après
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__pfSetKeyboard = h => { KB.native = h; kbUpdate(); };
 
 /* ---------- navigation ---------- */
@@ -4872,6 +4891,7 @@ function positionIndicator(animate) {
   const b = $('.tabbar [data-view="' + S.view + '"]'); if (!b) return;
   const x = b.offsetLeft, w = b.offsetWidth;
   ind.style.width = w + 'px';
+  if (barrePlace(x, w, animate)) { indX = x; return; }
   ind.style.transform = 'translateX(' + x + 'px)';
   if (animate && indX != null && indX !== x) {
     const x0 = indX, g = goutte([x0, x0 + w], [x, x + w], bar.clientWidth);
@@ -4921,36 +4941,47 @@ function setView(v) {
   const from = VIEWS.indexOf(S.view), to = VIEWS.indexOf(v);
   if (S.view === v && !(v === 'reglages' && S.sub)) { window.scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' }); return; }
   liveBgScroll(); // fond vivant : même pause que pendant un défilement, le temps de la transition
+  const mvDe = $('#v-' + S.view);
   S.view = v; S.sub = null; S.deferYear = v === 'annee';
   bgPan(v);
   closeInfo(true);
   try { history.replaceState(null, '', '#' + v); } catch (e) { /* ignoré */ }
   hideBubble();
   const dx = morphTabbar(() => { $('.tabbar').dataset.view = v; });
+  barreDecale(dx);
   if (indX != null) indX += dx; // le surlignage part de là où il était à l'écran
   positionIndicator(true); // avant le rendu : la position des onglets se lit sans recalcul de la page
+  const dv = to >= from ? 1 : -1, part = pars(mvDe, dv);
   ensureYearSub(); render(); window.scrollTo(0, 0);
-  slideIn($('#v-' + v), to >= from ? 1 : -1);
+  if (part) { arrive($('#v-' + v), dv); barres2(v); return; }
+  slideIn($('#v-' + v), dv);
   viewIn(v);
 }
 // Patch 4 : à l'arrivée sur un écran, ses blocs arrivent en cascade et les barres poussent.
 function viewIn(v) {
   const V = '#v-' + v + ' ';
   cascadeIn($$(v === 'reglages' ? V + '.set-list button' : V + '.hero, ' + V + '.card, ' + V + '.page-intro'));
+  barres2(v);
+}
+function barres2(v) {
   if (v === 'annee') growBars($$('#chart .b-pos, #chart .b-neg'));
   if (v === 'mois') growBars($$('#legend .cb i'), 'x');
 }
 function setSub(name, dir) {
+  const part = !setWide() && pars($('#v-reglages'), dir);
   S.sub = name;
   render(); window.scrollTo(0, 0);
+  if (part) { arrive($('#v-reglages'), dir, 46); return; }
   if (setWide()) { riseIn($('#sub-' + (name || 'compte'))); return; } // patch 5 : la liste reste à gauche ; patch 6 : même apparition qu'une carte
   slideIn(name ? $('#sub-' + name) : $('#set-home'), dir, 40);
   cascadeIn(name ? $$('#sub-' + name + ' .card, #sub-' + name + ' .set-foot') : $$('#set-home .set-list button'), { dy: 10, step: 28 });
 }
-function setMonth(m, dir) {
+function setMonth(m, dir, vite) {
+  const part = dir && pars($('#v-mois .month-grid'), dir, vite); { const g = $('#v-mois .month-grid'); g.style.opacity = g.style.transform = ''; }
   if (dir) { liveBgScroll(); bgKick(dir); } // fond vivant en pause pendant le glissement ; patch 11 : petit élan du fond
   closeInfo(true);
   S.month = m; S.year = pYM(m).y; ensureYearSub(); render();
+  if (part) { arrive($('#v-mois'), dir, vite ? 120 : 56); slideIn($('#ctx h1'), dir, 14); growBars($$('#legend .cb i'), 'x'); return; }
   if (dir) {
     slideIn($('#v-mois .month-grid'), dir, 36); slideIn($('#ctx h1'), dir, 14);
     // Patch 4 : les lignes du mois arrivent en cascade, les barres du calcul repoussent.
@@ -4959,17 +4990,19 @@ function setMonth(m, dir) {
   }
 }
 function setYear(y, dir) {
+  const part = dir && pars($('#v-annee'), dir);
   S.year = y; S.deferYear = !!dir; ensureYearSub(); render();
+  if (part) { arrive($('#v-annee'), dir, 56); slideIn($('#ctx h1'), dir, 14); growBars($$('#chart .b-pos, #chart .b-neg')); return; }
   if (dir) { slideIn($('#v-annee'), dir, 30); slideIn($('#ctx h1'), dir, 14); growBars($$('#chart .b-pos, #chart .b-neg')); }
 }
 // Glisser à gauche / à droite sur l'écran Mois pour changer de mois.
 (function swipeMonths() {
   const host = $('#v-mois');
-  let x0 = 0, y0 = 0, dx = 0, on = false, lock = null, pid = null, until = 0;
+  let x0 = 0, y0 = 0, dx = 0, on = false, lock = null, pid = null, until = 0, t0 = 0;
   const grid = () => $('#v-mois .month-grid');
   host.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || !S.ready || e.target.closest('input,select,textarea,label,#sim')) return;
-    on = true; lock = null; dx = 0; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId;
+    on = true; lock = null; dx = 0; t0 = performance.now(); x0 = e.clientX; y0 = e.clientY; pid = e.pointerId;
   });
   host.addEventListener('pointermove', e => {
     if (!on || e.pointerId !== pid) return;
@@ -4978,14 +5011,17 @@ function setYear(y, dir) {
       if (Math.abs(ddx) > 12 && Math.abs(ddx) > Math.abs(ddy) * 1.4) { lock = 'x'; liveBgScroll(); }
       else if (Math.abs(ddy) > 12) { on = false; return; }
     }
-    if (lock === 'x') { dx = ddx; if (motionOK()) grid().style.transform = 'translateX(' + (dx * 0.35) + 'px)'; }
+    if (lock === 'x') { dx = ddx; const gl = mvOn('glisse'); if (motionOK()) grid().style.transform = 'translateX(' + (dx * (gl ? 1 : 0.35)) + 'px)'; if (gl) grid().style.opacity = (1 - Math.min(0.55, Math.abs(dx) / innerWidth * 0.8)).toFixed(3); }
   });
   const end = cancel => e => {
     if (!on || e.pointerId !== pid) return;
     on = false;
     if (lock !== 'x') return;
     until = Date.now() + 400; // le « clic » qui suit le glissement ne doit rien ouvrir
-    const g = grid(), off = dx * 0.35; g.style.transform = '';
+    const gl = mvOn('glisse'), g = grid(), off = dx * (gl ? 1 : 0.35), vif = gl && Math.abs(dx) > 24 && Math.abs(dx) / (performance.now() - t0) > 0.45;
+    if (gl && !cancel && (Math.abs(dx) > 90 || vif)) { const s = dx < 0 ? 1 : -1; g.dataset.mv = '1'; setMonth(addM(S.month, s), s, true); return; }
+    g.style.transform = ''; g.style.opacity = '';
+    if (gl) { springAnim(g, SPR.glisse, p => 'translateX(' + (off * p).toFixed(2) + 'px)'); return; }
     if (!cancel && Math.abs(dx) > 70) setMonth(addM(S.month, dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
     else anim(g, [{ transform: 'translateX(' + off + 'px)' }, { transform: 'none' }], { duration: 300, easing: SPRING });
   };

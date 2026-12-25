@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pofly : le verre, avant et après</title>
+<meta name="claude:search" content="Démo tactile de l'appli de budget Pofly, avec des données inventées. On y compare le look et les animations du thème Verre, avant et après, et on choisit les idées une par une.">
+<style>
+@font-face{font-family:Figtree;src:url(data:font/woff2;base64,__FIGTREE__) format("woff2");font-weight:300 900}
+:root{color-scheme:light dark;--bg:light-dark(#DCE5FB,#0A1022);--ink:light-dark(#0F1722,#EEF2FA);--muted:light-dark(#4C5A72,#A3B0C6);--card:light-dark(rgba(255,255,255,.78),rgba(255,255,255,.07));--rail:light-dark(rgba(30,52,110,.10),rgba(255,255,255,.10));--on:light-dark(#fff,rgba(255,255,255,.20));--accent:light-dark(#2A5BD7,#7DA3FF);--ai:light-dark(#fff,#0A0E14);--line:light-dark(rgba(30,52,110,.13),rgba(255,255,255,.11));--sheet:light-dark(#F3F6FD,#141C30)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--rail);border-radius:99px;padding:4px}
+.seg button{min-height:40px;border-radius:99px;font-weight:650;color:var(--muted);padding:0 14px;white-space:nowrap;transition:background-color .2s,color .2s}
+.seg button[aria-pressed=true]{background:var(--on);color:var(--ink);box-shadow:0 1px 6px rgba(20,40,90,.16)}
+</style></head><body>
+<style>
+header{display:flex;align-items:center;gap:10px;padding:8px 12px}
+header h1{display:none}
+header .seg{flex:1}
+#ouvre{min-height:48px;padding:0 18px;border-radius:99px;background:var(--accent);color:var(--ai);font-weight:680;white-space:nowrap}
+</style>
+<header>
+  <h1>Le verre, avant et après</h1>
+  <div class="seg" id="tout" role="group" aria-label="Version de l'appli"><button type="button" data-v="0" aria-pressed="false">Avant</button><button type="button" data-v="1" aria-pressed="true">Après</button></div>
+  <button type="button" id="ouvre" aria-expanded="false" aria-controls="liste">Les idées</button>
+</header>
+<style>
+main{position:relative;display:grid;min-height:0}
+#tel{min-height:0;position:relative;display:grid}
+iframe{border:0;width:100%;height:100%;display:block;background:var(--bg)}
+#att{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);pointer-events:none}
+#liste{position:absolute;inset:0;z-index:2;background:var(--sheet);overflow:auto;overscroll-behavior:contain;padding:14px 16px 28px}
+#liste h2{font-size:22px;line-height:1.15;margin:4px 0 6px;letter-spacing:-.02em}
+#liste p{margin:0;color:var(--muted);font-size:15px}
+#liste ol{list-style:none;margin:16px 0 0;padding:0}
+#liste li{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center}
+#liste li b{font-size:17px;font-weight:680;letter-spacing:-.01em}
+#liste li p{grid-column:1/-1;color:var(--ink)}
+#liste li p.e{color:var(--muted)}
+#liste li .voir{grid-column:1/-1;justify-self:start;margin-top:6px;min-height:44px;padding:0 18px;border-radius:99px;background:var(--rail);font-weight:650}
+.voir[aria-busy=true]{background:var(--accent)!important;color:var(--ai)}
+.sw{position:relative;width:52px;height:32px;border-radius:99px;background:var(--rail);flex:none;transition:background-color .2s}
+.sw::before{content:"";position:absolute;inset:-6px}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
+.sw[aria-checked=true]{background:var(--accent)}.sw[aria-checked=true]::after{transform:translateX(20px)}
+.pied{margin-top:14px!important;font-size:14px!important}
+@media (min-width:820px){
+  body{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
+  header{display:none}
+  main{grid-template-columns:minmax(340px,520px) minmax(400px,1fr);max-width:1180px;margin:0 auto;width:100%}
+  #liste{position:static;background:none;padding:34px 24px 34px 28px}
+  #liste[hidden]{display:block!important}
+  #tel{order:2;place-items:center;padding:20px}
+  .cadre{width:392px;height:min(846px,calc(100vh - 40px));border-radius:46px;overflow:hidden;box-shadow:0 0 0 9px light-dark(#1B2233,#000),0 0 0 10.5px light-dark(#3A445C,#3A4358),0 30px 70px -20px rgba(10,20,60,.55)}
+}
+.cadre{min-height:0;height:100%}
+@media (min-width:820px){.cadre{height:min(846px,calc(100vh - 40px))}}
+.large{display:none}@media (min-width:820px){.large{display:grid;margin-top:16px;max-width:320px}}
+</style>
+<main>
+  <section id="liste" hidden aria-label="Les idées">
+    <h2>Le verre, avant et après</h2>
+    <p>C'est la vraie appli, avec des montants inventés. Touche « Voir », ou essaie toi-même.</p>
+    <div class="seg large" id="tout2" role="group" aria-label="Version de l'appli"><button type="button" data-v="0" aria-pressed="false">Avant</button><button type="button" data-v="1" aria-pressed="true">Après</button></div>
+    <ol id="idees"></ol>
+    <p class="pied">L'interrupteur coupe une idée sans toucher aux autres. Tes essais s'effacent quand tu recharges la page.</p>
+  </section>
+  <div id="tel"><div class="cadre"><iframe id="app" title="Pofly, version d'essai"></iframe></div><div id="att">L'appli se charge…</div></div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const IDEES=[
+ ['look','Nouveau look','Cartes en verre, fond plus lumineux, boutons en couleur, titres plus lisibles et centimes en petit.','Fais le tour des écrans, puis repasse sur « Avant ».',0],
+ ['barre','La goutte de la barre','Elle se soulève sous ton doigt, le suit et grossit les icônes comme une loupe.','Garde le doigt sur la barre du bas et glisse.',1],
+ ['ouvre','Le bouton devient la fenêtre','Le « + », une ligne ou « ⋯ » grandit pour devenir la fenêtre, puis elle rentre dedans.','Touche le « + », puis la croix.',1],
+ ['glisse','Les écrans se suivent','L\'ancien écran part pendant que le nouveau arrive. Les mois suivent ton doigt.','Glisse à gauche ou à droite sur l\'écran Mois.',1],
+ ['chiffres','Les chiffres roulent','Seuls les chiffres qui changent tournent, un par un.','Passe de « Sur mon compte » à « Reste du mois ».',1],
+ ['doigt','Le verre réagit au doigt','Une lumière part de ton doigt. Les boutons ronds gonflent et s\'étirent.','Appuie sur « Dépense » et tire sans lâcher.',1],
+ ['listes','Les lignes se poussent','Une ligne ajoutée ou supprimée fait glisser les autres au lieu de les faire sauter.','Ajoute une dépense, puis supprime-la.',1],
+ ['haut','Ton montant reste en haut','Quand tu défiles, le gros montant se range sous le nom du mois.','Descends dans l\'écran Mois.',1]];
+const etat={};IDEES.forEach(i=>etat[i[0]]=1);
+let pret=false,joue=null;
+const dit=o=>{if(pret)$('app').contentWindow.postMessage(o,'*')};
+const envoie=()=>{const m={};for(const k in etat)m[k]=k==='look'?(etat[k]?'2':''):etat[k];dit({mv:m})};
+$('idees').innerHTML=IDEES.map(([k,n,d,e,v])=>`<li><b id="n-${k}">${n}</b><button type="button" class="sw" role="switch" aria-checked="true" aria-labelledby="n-${k}" data-k="${k}"></button><p>${d}</p><p class="e">${e}</p>${v?`<button type="button" class="voir" data-j="${k}">Voir</button>`:''}</li>`).join('');
+const peins=()=>{
+  document.querySelectorAll('.sw').forEach(b=>b.setAttribute('aria-checked',String(!!etat[b.dataset.k])));
+  const v=Object.values(etat),t=v.every(Boolean)?'1':v.some(Boolean)?'':'0';
+  document.querySelectorAll('#tout button,#tout2 button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===t)));
+};
+const etroit=()=>innerWidth<820;
+const montre=o=>{$('liste').hidden=!o;$('ouvre').textContent=o?'Voir l\'appli':'Les idées';$('ouvre').setAttribute('aria-expanded',String(o))};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='ouvre')montre($('liste').hidden);
+  else if(b.dataset.v){for(const k in etat)etat[k]=+b.dataset.v;peins();envoie()}
+  else if(b.dataset.k){etat[b.dataset.k]=etat[b.dataset.k]?0:1;peins();envoie()}
+  else if(b.dataset.j&&!joue){joue=b;b.setAttribute('aria-busy','true');b.textContent='Regarde l\'appli…';if(etroit())montre(false);dit({joue:b.dataset.j})}
+});
+addEventListener('message',e=>{
+  if(e.source!==$('app').contentWindow||!e.data)return;
+  if(e.data.pret){pret=true;$('att').hidden=true;envoie()}
+  if(e.data.fini&&joue){joue.removeAttribute('aria-busy');joue.textContent='Revoir';joue=null}
+});
+const sombre=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches};
+let th=null;
+const charge=()=>{const s=sombre()?'sombre':'clair';if(s===th)return;th=s;pret=false;$('att').hidden=false;const f=$('app'),n=f.cloneNode(false);n.name=s;n.src='appli.html';f.replaceWith(n)};
+new MutationObserver(charge).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',charge);
+charge();
+}
+</script>
+</body></html>

@@ -1,0 +1,74 @@
+/* Patch 14, proposition : refonte du thème Verre (à valider par le propriétaire). Un vrai verre partout : cartes translucides à
+   l'arête lumineuse, fond plus lumineux derrière, couleurs dans les boutons, titres lisibles, centimes plus petits.
+   Aucun flou en plus : le fond est déjà doux, les cartes le laissent passer (transparence simple). */
+:root[data-look]{
+  --r:26px;
+  --glow:color-mix(in srgb,var(--accent) 30%,transparent); --glow-2:color-mix(in srgb,var(--accent) 16%,transparent);
+  --surface-2:rgba(30,52,110,.065); --surface-3:rgba(30,52,110,.12); --line:rgba(30,52,110,.10);
+  --card:linear-gradient(165deg,rgba(255,255,255,.86),rgba(255,255,255,.62) 60%,rgba(255,255,255,.74)); --card-line:transparent;
+  --card-hi:inset 0 1px 0 #fff,inset 1px 0 0 rgba(255,255,255,.7),inset -1px -1px 0 rgba(255,255,255,.45),0 1px 2px rgba(30,52,110,.05),0 14px 34px -18px rgba(30,52,110,.30);
+  --choix:#fff; --choix-o:inset 0 1px 0 #fff,0 2px 8px rgba(30,52,110,.16);
+  --glass-lg:rgba(255,255,255,.72); --glass-rim:inset 0 1px 0 #fff,inset 1px 0 0 rgba(255,255,255,.8),inset -1px -1px 0 rgba(255,255,255,.5);
+}
+:root[data-look]:not([data-accent]){--glow-2:rgba(104,92,240,.17)}
+:root[data-look]:not([data-accent],[data-fond]){--bg:#E8EDFB;--bg-top:#D5E0FC}
+:root[data-look][data-scheme="dark"]{
+  --glow:color-mix(in srgb,var(--accent) 38%,transparent); --glow-2:color-mix(in srgb,var(--accent) 20%,transparent);
+  --surface-2:rgba(255,255,255,.075); --surface-3:rgba(255,255,255,.14); --line:rgba(255,255,255,.085); --muted:#A0ADBE;
+  --card:linear-gradient(165deg,rgba(255,255,255,.105),rgba(255,255,255,.05) 55%,rgba(255,255,255,.07));
+  --card-hi:inset 0 1px 0 rgba(255,255,255,.17),inset 1px 0 0 rgba(255,255,255,.06),inset -1px -1px 0 rgba(255,255,255,.035),0 18px 36px -22px rgba(0,0,0,.75);
+  --choix:rgba(255,255,255,.17); --choix-o:inset 0 1px 0 rgba(255,255,255,.22),0 2px 10px rgba(0,0,0,.25);
+  --glass-lg:rgba(22,29,44,.70); --glass-rim:inset 0 1px 0 rgba(255,255,255,.22),inset 1px 0 0 rgba(255,255,255,.07),inset -1px -1px 0 rgba(255,255,255,.05);
+}
+:root[data-look][data-scheme="dark"]:not([data-accent]){--glow:rgba(70,116,255,.44);--glow-2:rgba(112,88,255,.25)}
+:root[data-look][data-scheme="dark"]:not([data-accent],[data-fond],[data-noir]){--bg:#070A14;--bg-top:#101B38}
+:root[data-look][data-scheme="dark"][data-noir]{--card:linear-gradient(165deg,rgba(255,255,255,.085),rgba(255,255,255,.04) 55%,rgba(255,255,255,.055));--glass-lg:rgba(14,16,22,.70)}
+/* fond : une troisième lueur en bas, pour que le verre du bas ait quelque chose à laisser passer */
+:root[data-look]:not([data-fond],[data-noir]) .glow{background:radial-gradient(90% 46% at 88% 104%,var(--glow) 0%,transparent 70%),radial-gradient(70% 34% at 0% 78%,var(--glow-2) 0%,transparent 72%),linear-gradient(180deg,var(--bg-top) 0,var(--bg) 460px)}
+
+/* titres : une phrase normale, plus grande, au lieu de petites capitales grises */
+:root[data-look] .card h3,:root[data-look] .h3{font-size:calc(16*var(--u));text-transform:none;letter-spacing:-.012em;color:var(--ink);font-weight:690}
+:root[data-look] .ep-when{color:var(--muted)}
+/* gros montant : les euros d'abord, les centimes en petit */
+:root[data-look] .hero .big{font-size:min(clamp(calc(50*var(--u)),16.5vw,calc(74*var(--u))),calc(100cqi / (var(--n,10)*.47)));font-weight:770}
+.big small{font-size:.54em;font-weight:680;letter-spacing:-.02em;opacity:.82}
+:root[data-look] .hero-sub{font-size:calc(14.5*var(--u))}
+/* cartes, petites cartes */
+:root[data-look] .mini{border-radius:20px;padding:12px 14px} :root[data-look] .mini b{font-size:calc(16*var(--u));font-weight:640}
+:root[data-look] .mini span{font-size:calc(12.5*var(--u))}
+/* choix : le verre choisi est plus clair que le rail */
+:root[data-look] .seg-ind,:root[data-look][data-scheme] .seg button[aria-pressed="true"]{background:var(--choix);box-shadow:var(--choix-o)}
+/* boutons pleins et « + » : verre teinté, lumière en haut */
+:root[data-look] .btn.primary,:root[data-look] .fab{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 80%,#fff),var(--accent) 62%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.10),0 8px 20px -8px color-mix(in srgb,var(--accent) 70%,transparent)}
+:root[data-look]:not([data-scheme="dark"]) .btn.primary,:root[data-look]:not([data-scheme="dark"]) .fab{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff),var(--accent) 62%)}
+:root[data-look] .btn.ghost{box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+/* boutons ronds : chacun sa couleur, dans la masse */
+:root[data-look] .quick{gap:clamp(18px,8vw,38px);margin-top:20px}
+:root[data-look] .quick .qi{width:60px;height:60px;--q:var(--c-dep)} :root[data-look] .quick [data-type="revenu"] .qi{--q:var(--c-net)} :root[data-look] .pro .quick [data-type="revenu"] .qi{--q:var(--c-brut)} :root[data-look] .quick [data-type="epargne"] .qi{--q:var(--c-ep)}
+:root[data-look][data-look] .quick .qi,:root[data-look].lg:not([data-effets="reduits"]) .quick .qi{border-color:transparent;color:#fff!important;
+  background:linear-gradient(165deg,color-mix(in srgb,var(--q) 74%,#fff),var(--q) 58%,color-mix(in srgb,var(--q) 86%,#000));-webkit-backdrop-filter:none;backdrop-filter:none;
+  box-shadow:inset 0 1.5px 1px rgba(255,255,255,.55),inset 0 -1px 1px rgba(0,0,0,.14),0 10px 22px -10px var(--q)}
+:root[data-look][data-scheme="dark"] .quick .qi,:root[data-look][data-scheme="dark"].lg:not([data-effets="reduits"]) .quick .qi{background:linear-gradient(165deg,color-mix(in srgb,var(--q) 78%,transparent),color-mix(in srgb,var(--q) 44%,transparent));
+  box-shadow:inset 0 1.5px 1px rgba(255,255,255,.38),inset 0 -1px 1px rgba(255,255,255,.08),0 12px 24px -12px var(--q)}
+:root[data-look] .quick .qi svg.i{width:25px;height:25px;stroke-width:2.2}
+/* pastilles des lignes : même matière, plus légère */
+:root[data-look] .row-ico{width:40px;height:40px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)} :root[data-look][data-scheme="dark"] .row-ico{box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+:root[data-look] .row-ico.out{background:color-mix(in srgb,var(--c-dep) 17%,transparent)} :root[data-look] .row-ico.ep{background:color-mix(in srgb,var(--c-ep) 18%,transparent)}
+:root[data-look] .row-ico.aut{background:color-mix(in srgb,var(--c-autres) 18%,transparent)} :root[data-look] .row-ico.fix,:root[data-look] .row-ico.dt{background:color-mix(in srgb,var(--c-fixes) 18%,transparent)}
+:root[data-look] .offer-ico{border-radius:50%} :root[data-look] .row-label{font-weight:620} :root[data-look] .row-amt{font-weight:620}
+/* barres : un peu plus épaisses, bouts ronds, dégradé vers la lumière */
+:root[data-look] .bar,:root[data-look] .cascade .cb{height:8px;border-radius:4px} :root[data-look] .bar i,:root[data-look] .cascade .cb i{border-radius:4px;background-image:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.24))}
+:root[data-look] .cascade dt{font-size:calc(14.5*var(--u))} :root[data-look] .cascade dd{font-size:calc(15*var(--u));font-weight:560} :root[data-look] .cascade>div{padding:11px 0} :root[data-look] .cascade .tot dd{font-weight:720}
+/* barre du bas : plus claire, arête nette, icône choisie sur un verre teinté */
+:root[data-look] .tab-bg{border-color:transparent} :root[data-look] .pill{border-color:transparent}
+:root[data-look] .tab-ind{background:color-mix(in srgb,var(--accent) 17%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)} :root[data-look][data-scheme="dark"] .tab-ind{background:color-mix(in srgb,var(--accent) 24%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+/* Réglages : une seule grande carte, séparée par des traits fins */
+@media (max-width:899px){
+:root[data-look] .set-list{gap:0;background:var(--card);box-shadow:var(--card-hi);border-radius:var(--r);padding:4px 6px}
+:root[data-look][data-look] .set-list button{background:none;border:0;box-shadow:none;border-radius:20px;padding:13px 10px;position:relative}
+:root[data-look] .set-list button+button::before{content:"";position:absolute;top:0;left:64px;right:10px;height:1px;background:var(--line)}
+}
+:root[data-look] .si{border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+:root[data-look] .card .input{background:var(--surface-2);border-color:transparent}
+:root[data-look] .quick .qi{--mv-lu:rgba(255,255,255,.5)}
