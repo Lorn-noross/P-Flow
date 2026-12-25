@@ -94,6 +94,14 @@ L'appli garde les données financières de vraies personnes. La sécurité et le
 10. **Code à jour (exigence du propriétaire, 14/12/2026)** : l'IA a tendance à écrire du code ancien ; à chaque patch, vérifier que l'appli utilise les pratiques et API actuelles, pas celles de sa mémoire. Avant chaque publication : `npm outdated` et `npm audit --omit=dev` (versions et failles du jour), recherche en ligne des API dépréciées ou retirées (Firebase, Capacitor, Android/targetSdk, Web) et des recommandations de sécurité du moment (OWASP, CNIL, Firebase, Google Play) ; tout nouveau code suit la doc officielle à jour. Dire au propriétaire ce qui est vieux ou faible et le plan pour le corriger (montées majeures : dans un patch avec test complet des données et APK de test).
 
 
+11. **Nouveau modèle de Claude = revue proposée (demande du propriétaire, 25/12/2026)** : chaque modèle voit des choses que le précédent a ratées. En début de session, comparer le modèle utilisé à la dernière revue notée ci-dessous ; s'il est plus récent, proposer au propriétaire, une seule fois et en deux phrases, une revue de l'appli :
+   - ce qu'elle regarde : le look de chaque thème, les animations et leur fluidité, les défauts laissés par les modèles d'avant (visuels, textes, code) ;
+   - comment : des propositions en images et une démo tactile « avant / après » (`docs/maquettes/patch14/mouvements/`), idée par idée ; rien n'est codé dans l'appli ni compilé sans son accord ; règles n°1 et n°2 d'abord ;
+   - ne pas changer pour changer : dire aussi ce qui est déjà bien et doit rester. Ses choix validés (styles, couleurs, textes) restent, sauf s'il les remet en question ;
+   - après la revue, mettre à jour la ligne suivante.
+   - **Dernière revue : Claude Opus 5.6, 25/12/2026** (thème Verre : look et animations, proposés avec le patch 14, en attente de sa validation).
+
+
 ## Versions publiées (détail : `docs/historique-patchs.md`, à lire seulement si besoin)
 - 0.1.2 bêta (patch 2, 23/10/2026) : refonte façon Revolut, épargne, fixes trimestriels / annuels, Réglages en sous-pages, couleur d'accentuation, apparence par appareil, premier démarrage guidé, demandes d'accès (bloc `demandes` de `firestore.rules` à recopier dans la console).
 - 0.1.3 bêta (patch 3, 24/10/2026) : calendriers maison, solde du compte courant, jours des fixes, plus aucune fenêtre native, ⓘ de la cascade, annuler une suppression.
