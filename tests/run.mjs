@@ -338,7 +338,12 @@ async function scenarioSaisie(cfg, fx, tag) {
   await page.click('#sheet-close');
   await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre d\'ajout refermée');
   await page.locator('[data-act="add"]:visible').click();
-  await until(page, () => document.activeElement.id === 'f-amount', null, 'sans rien toucher : le curseur va sur le montant');
+  if (await page.evaluate(() => matchMedia('(hover:hover) and (pointer:fine)').matches)) await until(page, () => document.activeElement.id === 'f-amount', null, 'souris, sans rien toucher : le curseur va sur le montant');
+  else { // au doigt (25/12/2026) : pas de clavier tant qu'on ne touche pas un champ
+    await page.waitForTimeout(700);
+    check(await page.evaluate(() => document.activeElement.id === 'sheet' && document.activeElement.tagName === 'FORM'), 'au doigt : la fenêtre s\'ouvre sans clavier');
+    await page.click('#f-amount'); check(await page.evaluate(() => document.activeElement.id) === 'f-amount', 'montant touché : le curseur y va');
+  }
 
   // Suggestions : au focus, celles du type choisi seulement
   await page.click('#f-label');

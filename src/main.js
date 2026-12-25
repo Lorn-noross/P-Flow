@@ -4027,6 +4027,16 @@ const isFixe = () => F.mode === 'edit-rec' || F.mode === 'edit-per' || F.mode ==
 const LISTS = () => ({ 'edit-entry': S.entries, 'edit-rec': S.recurring, 'edit-per': S.periodiques, 'edit-ep': S.epargne, 'edit-heb': S.hebdo, 'edit-dette': S.dettes });
 // Champ ou calendrier déjà touché pendant que la fenêtre s'ouvre : le curseur y reste, il ne repart pas sur le montant.
 const fieldTaken = () => { const e = document.activeElement; return popOpen() || (e !== $('#f-amount') && form.contains(e) && e.matches('input:not([type="checkbox"])')); };
+// Au doigt (demande du propriétaire, 25/12/2026) : la fenêtre s'ouvre sans clavier, on voit d'abord tous les réglages ; il vient quand on
+// touche un champ. Avec une souris (PC), le curseur va toujours sur le montant.
+const curseurAuto = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
+function curseurMontant(tout) {
+  if (!layerOpen(bg) || fieldTaken()) return;
+  if (!curseurAuto()) { F.sel = tout; if (!form.contains(document.activeElement)) form.focus({ preventScroll: true }); return; }
+  const a = $('#f-amount'); a.focus({ preventScroll: true }); if (tout) a.select();
+}
+// Premier toucher du montant d'une opération déjà notée : tout est sélectionné, il suffit de taper le nouveau.
+$('#f-amount').addEventListener('click', e => { if (F.sel) { F.sel = false; e.target.select(); } });
 function openSheet(o) {
   if (blocked()) return;
   if (popOpen()) closePop();
@@ -4044,7 +4054,7 @@ function openSheet(o) {
     const op = openLayer(bg, form);
     document.body.style.overflow = 'hidden';
     syncSheet(); catUi(); draftUi();
-    const fa = () => { if (layerOpen(bg) && !fieldTaken()) $('#f-amount').focus({ preventScroll: true }); };
+    const fa = () => curseurMontant(false);
     if (op) op.finished.then(fa, () => {}); else setTimeout(fa, 60);
     return;
   }
@@ -4084,7 +4094,8 @@ function openSheet(o) {
   syncSheet(); catUi(); draftUi();
   F.sig0 = sheetSig();
   // Le clavier s'ouvre une fois la fenêtre en place : les deux mouvements ne se gênent pas.
-  const focusAmount = () => { if (!layerOpen(bg) || fieldTaken()) return; const a = $('#f-amount'); a.focus({ preventScroll: true }); if (o.mode !== 'new' || o.amount > 0) a.select(); };
+  F.sel = false;
+  const focusAmount = () => curseurMontant(o.mode !== 'new' || o.amount > 0);
   if (opening) opening.finished.then(focusAmount, () => {}); else setTimeout(focusAmount, 60);
 }
 // soft : fermeture « en passant » (toucher le fond, glisser vers le bas, Retour d'Android, Échap) : si quelque chose

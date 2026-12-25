@@ -1036,6 +1036,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 @media (min-width:900px){.draft{left:calc(50% + 122px);bottom:24px}}
 /* Fenêtre d'ajout : la barre de prise et le titre se glissent vers le bas (le navigateur ne les fait pas défiler). */
 .sheet .grab,.sheet .sheet-head{touch-action:none}
+#sheet:focus{outline:none}
 .sheet .grab{position:relative}
 .sheet .grab::after{content:"";position:absolute;inset:-12px -60px}
 /* Jours du rappel du solde. */
