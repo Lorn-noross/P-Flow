@@ -994,7 +994,8 @@ async function scenarioApparence(cfg, fx, tag) {
   const btnBg = () => page.locator('#ctx .back').evaluate(e => getComputedStyle(e).color); // le bouton « Réglages » prend la couleur d'accentuation
   const bg0 = await btnBg();
   await page.click('[data-act="accent"][data-a="violet"]');
-  check(await attr('data-accent') === 'violet' && await btnBg() !== bg0, 'couleur d\'accentuation appliquée tout de suite');
+  await until(page, () => document.documentElement.getAttribute('data-accent') === 'violet', null, 'couleur d\'accentuation appliquée tout de suite');
+  check(await btnBg() !== bg0, 'bouton de retour à la couleur d\'accentuation');
   await until(page, () => window.__PFLOW_DB__.dump()['users/uid-test/meta/settings'].accent === 'violet', null, 'couleur d\'accentuation enregistrée dans le compte');
   const S1 = (await dump(page))['users/uid-test/meta/settings'], S0 = fx.docs['users/uid-test/meta/settings'];
   check(S1.pro === S0.pro && S1.taux['2026'] === S0.taux['2026'] && S1.createdAt === S0.createdAt && JSON.stringify(S1.couleurs) === JSON.stringify(S0.couleurs), 'les autres réglages sont intacts');
@@ -2546,6 +2547,32 @@ async function scenarioPatch11(cfg, fx, tag) {
   await page.locator('[data-act="view"][data-view="annee"]:visible').click();
   await until(page, () => (document.querySelector('.glow .pan').style.transform || '').includes('-32px'), null, 'Reflets suit les onglets (Année : −32 px)');
   check(await page.isHidden('#teintes'), 'couleurs du fond uni cachées hors « Uni »');
+  // Retour du propriétaire (25/12/2026) : Reflets et Halo, d'une seule couleur, suivent entièrement l'accentuation (sans reste de bleu ni de
+  // violet) ; les fonds qui ont leurs propres couleurs n'en dépendent pas.
+  const teintes = await page.evaluate(() => {
+    const d = document.documentElement, p = document.createElement('i'), av = ['data-accent', 'data-fond', 'data-scheme', 'data-noir'].map(a => [a, d.getAttribute(a)]), out = []; document.body.append(p);
+    const c = v => { p.style.color = ''; p.style.color = 'var(' + v + ')'; const s = getComputedStyle(p).color, m = s.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number).slice(0, 3), k = s.startsWith('rgb') ? 255 : 1; return m.map(x => x / k); };
+    const hue = ([r, g, b]) => { const M = Math.max(r, g, b), n = Math.min(r, g, b), k = M - n; if (k < 0.008) return null; return (60 * (M === r ? ((g - b) / k + 6) % 6 : M === g ? (b - r) / k + 2 : (r - g) / k + 4)) % 360; };
+    const set = (a, v) => (v == null ? d.removeAttribute(a) : d.setAttribute(a, v));
+    for (const [sc, noir] of [['light', null], ['light', ''], ['dark', null], ['dark', '']]) {
+      set('data-scheme', sc); set('data-noir', noir);
+      for (const f of [null, 'halo', 'aurore', 'lumiere', 'crepuscule', 'soie', 'uni']) {
+        set('data-fond', f); set('data-accent', null); const V = ['--bg', '--bg-top', ...(f ? ['--au-a', '--lu-src', '--cr-1', '--so-1'] : [])], ref = V.map(v => c(v).join()).join('|');
+        for (const a of ['violet', 'rose', 'rouge', 'orange', 'ambre', 'vert', 'turquoise', 'graphite']) {
+          set('data-accent', a); const nom = [sc, noir == null ? '' : 'noir', f || 'reflets', a].join(' ');
+          if (f && f !== 'halo') { if (V.map(v => c(v).join()).join('|') !== ref) out.push(nom + ' : change'); continue; }
+          const h = hue(c('--accent'));
+          for (const v of ['--bg', '--bg-top', '--glow', '--glow-2', ...(f ? ['--ha-core', '--ha-ring', '--ha-out', '--ha-wave'] : [])]) {
+            const q = c(v), x = hue(q); if (x == null || (sc === 'dark' && noir === '' && v.startsWith('--bg'))) continue;
+            const e = Math.abs((x - h + 540) % 360 - 180); if (e > 45) out.push(nom + ' ' + v + ' : ' + Math.round(e) + '°');
+            if (a === 'graphite' && v.startsWith('--bg') && Math.max(...q) - Math.min(...q) > 0.03) out.push(nom + ' ' + v + ' : pas gris');
+          }
+        }
+      }
+    }
+    av.forEach(([a, v]) => set(a, v)); p.remove(); return out;
+  });
+  check(!teintes.length, 'fonds et accentuation' + (teintes.length ? ' : ' + teintes.slice(0, 8).join(' ; ') : ''));
   noErr(errors, 'fonds');
   await ctx.close();
 }

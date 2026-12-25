@@ -86,22 +86,27 @@
 
 /* Couleurs d'accentuation (Réglages → Apparence ; réglage `accent` du compte). Bleu = couleurs ci-dessus.
    Fonds teintés translucides : ils restent justes sur toutes les surfaces, noir absolu compris. */
-:root[data-accent="violet"]{--accent:#6B4BE0;--accent-soft:rgba(107,75,224,.13);--glow:rgba(107,75,224,.20);--glow-2:rgba(197,54,124,.09)}
-:root[data-accent="rose"]{--accent:#BD3477;--accent-soft:rgba(197,54,124,.12);--glow:rgba(197,54,124,.18);--glow-2:rgba(107,75,224,.09)}
-:root[data-accent="rouge"]{--accent:#C4362E;--accent-soft:rgba(200,55,47,.12);--glow:rgba(200,55,47,.17);--glow-2:rgba(201,86,26,.09)}
-:root[data-accent="orange"]{--accent:#B24C17;--accent-soft:rgba(201,86,26,.13);--glow:rgba(201,86,26,.18);--glow-2:rgba(197,54,124,.08)}
-:root[data-accent="ambre"]{--accent:#965E00;--accent-soft:rgba(168,106,0,.14);--glow:rgba(214,150,30,.20);--glow-2:rgba(201,86,26,.08)}
-:root[data-accent="vert"]{--accent:#117A52;--accent-soft:rgba(19,134,90,.13);--glow:rgba(19,134,90,.18);--glow-2:rgba(10,135,148,.09)}
-:root[data-accent="turquoise"]{--accent:#097681;--accent-soft:rgba(10,135,148,.13);--glow:rgba(10,135,148,.19);--glow-2:rgba(42,91,215,.09)}
-:root[data-accent="graphite"]{--accent:#3A4656;--accent-soft:rgba(58,70,86,.12);--glow:rgba(58,70,86,.14);--glow-2:rgba(58,70,86,.07)}
-:root[data-accent="violet"][data-scheme="dark"]{--accent:#A992FF;--accent-soft:rgba(169,146,255,.17);--glow:rgba(169,146,255,.24);--glow-2:rgba(244,140,192,.12)}
-:root[data-accent="rose"][data-scheme="dark"]{--accent:#F48CC0;--accent-soft:rgba(244,140,192,.16);--glow:rgba(244,140,192,.22);--glow-2:rgba(169,146,255,.12)}
-:root[data-accent="rouge"][data-scheme="dark"]{--accent:#FF7A70;--accent-soft:rgba(255,122,112,.15);--glow:rgba(255,122,112,.20);--glow-2:rgba(255,154,92,.11)}
-:root[data-accent="orange"][data-scheme="dark"]{--accent:#FF9A5C;--accent-soft:rgba(255,154,92,.15);--glow:rgba(255,154,92,.21);--glow-2:rgba(244,140,192,.10)}
-:root[data-accent="ambre"][data-scheme="dark"]{--accent:#F2B84B;--accent-soft:rgba(242,184,75,.15);--glow:rgba(242,184,75,.19);--glow-2:rgba(255,154,92,.10)}
-:root[data-accent="vert"][data-scheme="dark"]{--accent:#4DC48B;--accent-soft:rgba(77,196,139,.15);--glow:rgba(77,196,139,.20);--glow-2:rgba(69,200,214,.11)}
-:root[data-accent="turquoise"][data-scheme="dark"]{--accent:#45C8D6;--accent-soft:rgba(69,200,214,.15);--glow:rgba(69,200,214,.21);--glow-2:rgba(125,163,255,.11)}
-:root[data-accent="graphite"][data-scheme="dark"]{--accent:#B9C4D2;--accent-soft:rgba(185,196,210,.13);--glow:rgba(185,196,210,.14);--glow-2:rgba(185,196,210,.07)}
+:root[data-accent="violet"]{--accent:#6B4BE0;--accent-soft:rgba(107,75,224,.13);--glow:rgba(107,75,224,.20);--glow-2:rgba(107,75,224,.09);--a-bg:#F3F1F6;--a-top:#EBE7F3}
+:root[data-accent="rose"]{--accent:#BD3477;--accent-soft:rgba(197,54,124,.12);--glow:rgba(197,54,124,.18);--glow-2:rgba(197,54,124,.09);--a-bg:#F7F0F2;--a-top:#F5E5EA}
+:root[data-accent="rouge"]{--accent:#C4362E;--accent-soft:rgba(200,55,47,.12);--glow:rgba(200,55,47,.17);--glow-2:rgba(200,55,47,.09);--a-bg:#F7F0EF;--a-top:#F6E5E2}
+:root[data-accent="orange"]{--accent:#B24C17;--accent-soft:rgba(201,86,26,.13);--glow:rgba(201,86,26,.18);--glow-2:rgba(201,86,26,.08);--a-bg:#F7F0EE;--a-top:#F5E6DF}
+:root[data-accent="ambre"]{--accent:#965E00;--accent-soft:rgba(168,106,0,.14);--glow:rgba(214,150,30,.20);--glow-2:rgba(214,150,30,.08);--a-bg:#F5F1ED;--a-top:#F2E7DD}
+:root[data-accent="vert"]{--accent:#117A52;--accent-soft:rgba(19,134,90,.13);--glow:rgba(19,134,90,.18);--glow-2:rgba(19,134,90,.09);--a-bg:#EDF3F0;--a-top:#DEECE4}
+:root[data-accent="turquoise"]{--accent:#097681;--accent-soft:rgba(10,135,148,.13);--glow:rgba(10,135,148,.19);--glow-2:rgba(10,135,148,.09);--a-bg:#ECF3F4;--a-top:#DAECEF}
+:root[data-accent="graphite"]{--accent:#3A4656;--accent-soft:rgba(58,70,86,.12);--glow:rgba(58,70,86,.14);--glow-2:rgba(58,70,86,.07);--a-bg:#F1F2F3;--a-top:#E7E9EB}
+:root[data-accent="violet"][data-scheme="dark"]{--accent:#A992FF;--accent-soft:rgba(169,146,255,.17);--glow:rgba(169,146,255,.24);--glow-2:rgba(169,146,255,.12);--a-bg:#0F0D12;--a-top:#1C1826}
+:root[data-accent="rose"][data-scheme="dark"]{--accent:#F48CC0;--accent-soft:rgba(244,140,192,.16);--glow:rgba(244,140,192,.22);--glow-2:rgba(244,140,192,.12);--a-bg:#130C0F;--a-top:#26151D}
+:root[data-accent="rouge"][data-scheme="dark"]{--accent:#FF7A70;--accent-soft:rgba(255,122,112,.15);--glow:rgba(255,122,112,.20);--glow-2:rgba(255,122,112,.11);--a-bg:#140C0B;--a-top:#271513}
+:root[data-accent="orange"][data-scheme="dark"]{--accent:#FF9A5C;--accent-soft:rgba(255,154,92,.15);--glow:rgba(255,154,92,.21);--glow-2:rgba(255,154,92,.10);--a-bg:#130C08;--a-top:#25170D}
+:root[data-accent="ambre"][data-scheme="dark"]{--accent:#F2B84B;--accent-soft:rgba(242,184,75,.15);--glow:rgba(242,184,75,.19);--glow-2:rgba(242,184,75,.10);--a-bg:#110D07;--a-top:#211909}
+:root[data-accent="vert"][data-scheme="dark"]{--accent:#4DC48B;--accent-soft:rgba(77,196,139,.15);--glow:rgba(77,196,139,.20);--glow-2:rgba(77,196,139,.11);--a-bg:#080F0B;--a-top:#0D1D14}
+:root[data-accent="turquoise"][data-scheme="dark"]{--accent:#45C8D6;--accent-soft:rgba(69,200,214,.15);--glow:rgba(69,200,214,.21);--glow-2:rgba(69,200,214,.11);--a-bg:#060F10;--a-top:#031E21}
+:root[data-accent="graphite"][data-scheme="dark"]{--accent:#B9C4D2;--accent-soft:rgba(185,196,210,.13);--glow:rgba(185,196,210,.14);--glow-2:rgba(185,196,210,.07);--a-bg:#0D0E0F;--a-top:#181A1D}
+/* Retour du propriétaire (25/12/2026) : un fond d'une seule couleur (Reflets, Halo) suit entièrement l'accentuation, sans reste de
+   bleu ni de violet ; un fond qui a ses propres couleurs (Aurore, Lumière, Crépuscule, Soie, Uni) n'en dépend jamais.
+   --a-bg / --a-top : même clarté et même intensité que le fond bleu d'origine, dans la teinte choisie (gris pour Graphite). Codes
+   fixes, pas de color-mix : applyAppearance() les donne aux barres d'Android. Noir absolu et styles du patch 14 : leur propre fond. */
+:root[data-accent]:not([data-fond],[data-style]):not([data-scheme="dark"][data-noir]),:root[data-accent][data-fond="halo"]:not([data-scheme="dark"][data-noir]){--bg:var(--a-bg);--bg-top:var(--a-top)}
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -1135,7 +1140,8 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 :root[data-scheme="dark"]{--ha-core:rgba(96,132,255,.50);--ha-ring:rgba(132,160,255,.44);--ha-ring2:rgba(132,160,255,.14);--ha-out:rgba(160,120,255,.17);--ha-wave:rgba(132,160,255,.26)}
 @supports (color:color-mix(in srgb,red,blue)){
   :root{--ha-c:color-mix(in srgb,var(--accent) 85%,#fff);--ha-core:color-mix(in srgb,var(--ha-c) 42%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 56%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 18%,transparent);--ha-wave:color-mix(in srgb,var(--ha-c) 38%,transparent)}
-  :root[data-scheme="dark"]{--ha-c:var(--accent);--ha-core:color-mix(in srgb,var(--ha-c) 54%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 48%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 15%,transparent);--ha-wave:color-mix(in srgb,var(--ha-c) 28%,transparent)}}
+  :root[data-scheme="dark"]{--ha-c:var(--accent);--ha-core:color-mix(in srgb,var(--ha-c) 54%,transparent);--ha-ring:color-mix(in srgb,var(--ha-c) 48%,transparent);--ha-ring2:color-mix(in srgb,var(--ha-c) 15%,transparent);--ha-wave:color-mix(in srgb,var(--ha-c) 28%,transparent)}
+  :root[data-accent]{--ha-out:color-mix(in srgb,var(--ha-c) 26%,transparent)} :root[data-accent][data-scheme="dark"]{--ha-out:color-mix(in srgb,var(--ha-c) 18%,transparent)}}
 .fx.halo i{left:50%;top:calc(var(--sat) + 190px);border-radius:50%}
 .ha0{width:min(96vw,460px);height:min(96vw,460px);margin:calc(min(96vw,460px) / -2) 0 0 calc(min(96vw,460px) / -2);background:radial-gradient(closest-side,var(--ha-core),transparent 72%);animation:ha-b 15s ease-in-out infinite alternate}
 .ha1{width:min(132vw,620px);height:min(132vw,620px);margin:calc(min(132vw,620px) / -2) 0 0 calc(min(132vw,620px) / -2);background:radial-gradient(closest-side,transparent 44%,var(--ha-ring) 60%,var(--ha-ring2) 70%,transparent 80%);animation:ha-r 12s ease-in-out infinite alternate}
@@ -1210,6 +1216,7 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .fp-reflets{background:radial-gradient(75% 60% at 16% 4%,var(--glow) 0,transparent 70%),radial-gradient(65% 55% at 90% 12%,var(--glow-2) 0,transparent 72%),linear-gradient(180deg,var(--pv-top),var(--pv))}
 .fp-aurore{background:radial-gradient(85% 28% at 30% 18%,var(--au-a),transparent),radial-gradient(75% 24% at 68% 34%,var(--au-b),transparent),radial-gradient(85% 22% at 44% 52%,var(--au-c),transparent),linear-gradient(180deg,var(--pv-top),var(--pv))}
 .fp-halo{background:radial-gradient(circle at 50% 46%,var(--ha-core) 0,transparent 34%),radial-gradient(circle at 50% 46%,transparent 26%,var(--ha-ring) 38%,var(--ha-ring2) 46%,transparent 54%),linear-gradient(180deg,var(--pv-top),var(--pv))}
+:root[data-accent]:not([data-scheme="dark"][data-noir]) :is(.fp-reflets,.fp-halo){--pv:var(--a-bg);--pv-top:var(--a-top)}
 .fp-lumiere{background:radial-gradient(70% 70% at 0 0,var(--lu-src),transparent 70%),linear-gradient(120deg,transparent 16%,var(--lu-ray) 23%,transparent 30%,transparent 35%,var(--lu-ray) 39%,transparent 43%,transparent 49%,var(--lu-ray) 57%,transparent 65%),linear-gradient(180deg,var(--pv-top),var(--pv))}
 .fp-crepuscule{background:radial-gradient(75% 30% at 50% 64%,var(--cr-sun),transparent 72%),linear-gradient(180deg,var(--cr-1) 0%,var(--cr-2) 30%,var(--cr-3) 52%,var(--cr-4) 72%,var(--pv) 100%)}
 .fond-p canvas{left:0;top:0;width:100%;height:100%}

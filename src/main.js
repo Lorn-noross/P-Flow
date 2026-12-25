@@ -202,6 +202,14 @@ function applyAppearance() {
   attr('data-teinte', verre && APP.fond === 'uni' ? APP.teinte : null);
   lgStyle();
   renderFond();
+  barres();
+  lastChartW = 0;
+  if (S.ready) { renderChart(); requestAnimationFrame(() => positionIndicator(false)); }
+  renderAccents();
+}
+// Couleur du haut et du bas de la page, donnée au navigateur et aux barres d'Android (thème, fond, style ou accentuation changés).
+function barres() {
+  const d = document.documentElement, dark = isDark();
   const cs = getComputedStyle(d);
   const top = cs.getPropertyValue('--bg-top').trim() || (dark ? '#111A2B' : '#E2E9F8');
   const bottom = cs.getPropertyValue('--bg').trim() || (dark ? '#0A0E14' : '#EEF2F8');
@@ -218,9 +226,11 @@ function applyAppearance() {
       }).catch(() => {});
     } catch (e) { /* ancienne appli native */ }
   }
-  lastChartW = 0;
-  if (S.ready) { renderChart(); requestAnimationFrame(() => positionIndicator(false)); }
-  renderAccents();
+}
+// Fondu enchaîné de toute la page (jamais un changement sec) ; navigateur sans fondu ou « Effets réduits » : tout de suite.
+function fondu(go) {
+  if (document.startViewTransition && motionOK()) { try { document.startViewTransition(go); return; } catch (e) { /* tout de suite */ } }
+  go();
 }
 function setAppearance(k, v) {
   APP[k] = v;
@@ -233,11 +243,8 @@ function setAppearance(k, v) {
   else if (k === 'style') { lsSet('pf-style', v); liveBgReset(); }
   else if (k === 'bulle') lsSet('pf-bulle', v);
   const go = () => { applyAppearance(); if (S.ready) renderReglages(); };
-  // Patch 11 : nouveau fond ou nouvelle couleur (patch 14 : nouveau style) : fondu enchaîné de toute la page (jamais un changement sec).
-  if (['fond', 'teinte', 'style', 'bulle'].includes(k) && document.startViewTransition && motionOK()) {
-    try { document.startViewTransition(go); return; } catch (e) { /* navigateur sans fondu : tout de suite */ }
-  }
-  go();
+  // Patch 11 : nouveau fond ou nouvelle couleur ; patch 14 : nouveau style.
+  if (['fond', 'teinte', 'style', 'bulle'].includes(k)) fondu(go); else go();
 }
 onMq(mqDark, () => applyAppearance());
 
@@ -558,7 +565,10 @@ function applyColors() {
 }
 function setAccent(a) {
   const root = document.documentElement;
-  if (isAccent(a) && a !== 'bleu') root.setAttribute('data-accent', a); else root.removeAttribute('data-accent');
+  const v = isAccent(a) && a !== 'bleu' ? a : null;
+  if (root.getAttribute('data-accent') === v) return;
+  if (v) root.setAttribute('data-accent', v); else root.removeAttribute('data-accent');
+  barres(); // Reflets et Halo prennent la teinte choisie, jusqu'aux barres du téléphone
 }
 function rateFor(y) {
   if (!isPro()) return 0;
@@ -5152,7 +5162,7 @@ document.addEventListener('click', e => {
   else if (a === 'accent') {
     const ac = t.dataset.a;
     if (!isAccent(ac) || ac === S.settings.accent || blocked()) return;
-    setAccent(ac); // tout de suite, sans attendre l'enregistrement
+    fondu(() => setAccent(ac)); // tout de suite, sans attendre l'enregistrement
     write(setDoc(uref('meta', 'settings'), { accent: ac }, { merge: true }), 'Couleur d\'accentuation : ' + (ACCENTS.find(([k]) => k === ac) || [])[1]);
   }
   else if (a === 'texte') setAppearance('texte', t.dataset.t);
