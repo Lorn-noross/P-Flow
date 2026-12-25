@@ -29,4 +29,4 @@ for (const [th, noir] of [['clair', 0], ['sombre', 0], ['sombre', 1]]) for (cons
   if (process.env.OUT && nom === 'sombre_noir_reflets_bleu') await p.screenshot({ path: process.env.OUT });
 }
 console.log(tot, 'réglages défilés,', ko, 'hauts anormaux');
-await b.close();
+process.exitCode = r.out.length || ko || !r.n || !tot ? 1 : 0; await b.close();

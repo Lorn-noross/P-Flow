@@ -1,12 +1,12 @@
 // Démo « avant / après » des mouvements (patch 14) : vraie appli (faux Firebase, données inventées) dans une seule page, plus la page de choix.
-// node docs/maquettes/patch14/mouvements/construit.mjs [dossier]
+// node tests/visuel/construit.mjs [dossier]
 import { build, mergeConfig } from 'vite';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import base, { TODAY, QUI } from '../../patch13/donnees.mjs';
-import cfg from '../../../../tests/vite.config.js';
-import { latestNotes } from '../../../../vite.config.js';
+import base, { TODAY, QUI } from '../../docs/maquettes/patch13/donnees.mjs';
+import cfg from '../vite.config.js';
+import { latestNotes } from '../../vite.config.js';
 const ICI = fileURLToPath(new URL('.', import.meta.url)), OUT = process.argv[2] || '/tmp/demo', TMP = '/tmp/demo-build', lire = f => readFileSync(f, 'utf8');
 await build(mergeConfig(cfg, { configFile: false, build: { minify: process.env.LISIBLE ? false : undefined, outDir: TMP, emptyOutDir: true, assetsInlineLimit: 1e6, cssCodeSplit: false, modulePreload: false, rollupOptions: { output: { inlineDynamicImports: true } } } }));
 const U = 'users/uid-test/', T0 = Date.parse('2026-01-01T08:00:00Z'), docs = Object.assign({ 'allowlist/test@example.invalid': { addedAt: 1 } }, base);
@@ -25,7 +25,7 @@ h = h.replace(/<script>/, () => '<script>' + S(lire(join(ICI, 'avant.js')).repla
 h = h.replace(/<\/body>/, () => '<script type="module">' + S(js) + '</script>\n<script>' + S(lire(join(ICI, 'apres.js'))) + '</script>\n</body>');
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'appli.html'), h);
-const pol = readFileSync(join(fileURLToPath(new URL('../../../../node_modules/@fontsource-variable/figtree/files/', import.meta.url)), 'figtree-latin-wght-normal.woff2')).toString('base64');
+const pol = readFileSync(join(fileURLToPath(new URL('../../node_modules/@fontsource-variable/figtree/files/', import.meta.url)), 'figtree-latin-wght-normal.woff2')).toString('base64');
 writeFileSync(join(OUT, 'index.html'), lire(join(ICI, 'page.html')).replace('__FIGTREE__', pol));
 rmSync(TMP, { recursive: true, force: true });
 console.log('appli.html', (h.length / 1024).toFixed(0), 'Ko');

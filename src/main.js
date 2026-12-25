@@ -21,7 +21,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
-import { MV, mvOn, mvSync, initMouvement, barrePlace, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, arrive, chiffres, listesAvant, listesApres, listesRepli, hautInit } from './mouvement.js';
+import { MV, mvOn, mvSync, initMouvement, barrePlace, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
 // Module natif de Pofly (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
@@ -190,7 +190,7 @@ const isDark = () => APP.theme === 'sombre' || (APP.theme !== 'clair' && mqDark.
 const enVerre = () => APP.style === 'verre';
 const fondOn = () => (enVerre() ? APP.fond : 'uni');
 const motionOK = () => !mqReduce.matches && APP.effets !== 'reduits';
-initPickers({ motionOK, today: () => new Date(), mv: () => mvOn('ouvre') });
+initPickers({ motionOK, today: () => new Date(), mv: () => mvOn('ouvre'), suis: p => suisPop(p) });
 let lastBars = '';
 function applyAppearance() {
   const d = document.documentElement, dark = isDark();
@@ -233,7 +233,7 @@ function barres() {
 }
 // Fondu enchaîné de toute la page (jamais un changement sec) ; navigateur sans fondu ou « Effets réduits » : tout de suite.
 function fondu(go) {
-  if (document.startViewTransition && motionOK()) { try { document.startViewTransition(go); return; } catch (e) { /* tout de suite */ } }
+  if (document.startViewTransition && motionOK()) { try { document.startViewTransition(() => { sauteVif(); go(); }); return; } catch (e) { /* tout de suite */ } }
   go();
 }
 function setAppearance(k, v) {
@@ -248,7 +248,7 @@ function setAppearance(k, v) {
   else if (k === 'bulle') lsSet('pf-bulle', v);
   const go = () => { applyAppearance(); if (S.ready) renderReglages(); };
   // Patch 11 : nouveau fond ou nouvelle couleur ; patch 14 : nouveau style.
-  if (['fond', 'teinte', 'style', 'bulle'].includes(k)) fondu(go); else go();
+  fondu(go); // tout réglage d'apparence, thème compris
 }
 onMq(mqDark, () => applyAppearance());
 
@@ -327,11 +327,17 @@ function foldIn(head, els, block) {
 // o.out : sélecteur d'un autre menu que celui-ci referme (couleurs : un seul ouvert à la fois).
 function foldToggle(o) {
   if (FOLDING.has(o.sel)) return;
+  if (mvOn('listes')) { // patch 14 : le contenu apparaît, part et pousse le reste tout seul (mouvement.js) ; ici, seulement la flèche
+    if (o.out) { const c = $(o.out); if (c) requestAnimationFrame(() => { const d = $(o.out), v = d && d.querySelector('.chev'); if (v) anim(v, [{ transform: chevTurn(d) }, { transform: 'none' }], { duration: 260, easing: EASE }); }); }
+    o.apply(); const h = $(o.sel), v = h && h.querySelector('.chev');
+    if (v) anim(v, o.open ? [{ transform: 'none' }, { transform: chevTurn(h) }] : [{ transform: chevTurn(h) }, { transform: 'none' }], { duration: 300, easing: EASE });
+    return;
+  }
   const outHead = o.out ? $(o.out) : o.open ? null : $(o.sel);
   const anims = outHead && motionOK() ? foldOut(outHead, o.items(outHead)) : [];
   const run = () => {
     FOLDING.delete(o.sel);
-    listesRepli(true); o.apply(); listesRepli(false);
+    o.apply();
     anims.forEach(a => a.cancel()); // éléments gardés d'un rendu à l'autre (bloc URSSAF) : retirer le fondu figé
     const h = o.open && $(o.sel);
     if (h && motionOK()) foldIn(h, o.items(h), o.block);
@@ -408,6 +414,7 @@ function springPts(k, c, x0, v0) {
   return out;
 }
 const SPR = {
+  douce: springPts(210, 25, 1, 0), // patch 14 : agrandissements et réductions, sans rebond visible
   glisse: springPts(250, 23, 1, 0), // surlignages, pilules : ~0,5 s, dépasse à peine (~3 %)
   rebond: springPts(320, 16, 0, 1), // petit rebond d'un choix (bouton, tuile) : s'enfonce en ~70 ms puis revient
   fond: springPts(110, 19, 1, 0),   // le fond suit la navigation, plus lentement que le contenu (profondeur)
@@ -437,6 +444,7 @@ function goutte(a, b, L) {
 }
 initMouvement({ enVerre, anim, springPts, springAnim, SPR, motionOK, setView: v => setView(v) });
 hautInit();
+queueMicrotask(() => listesInit(() => [S.ready, S.view, S.month, S.year, S.sub].join('|')));
 const pressBounce = el => springAnim(el, SPR.rebond, p => 'scale(' + (1 - 0.08 * p).toFixed(4) + ')');
 function segSlide(seg, ind, f, b) {
   if (!f.w || (Math.abs(f.x - b.x) < 1 && Math.abs(f.y - b.y) < 1)) return;
@@ -1481,8 +1489,7 @@ function render() {
   if (renderRaf) { cancelAnimationFrame(renderRaf); renderRaf = 0; }
   calcReset();
   if (!S.ready) return;
-  const on = epOn(), mvk = [S.view, S.month, S.year, S.sub].join('|');
-  listesAvant(S.mvk === mvk ? mvk : null); S.mvk = mvk;
+  const on = epOn();
   document.body.classList.toggle('ep-on', on);
   if (S.view === 'reglages' && S.sub && (!SUBS[S.sub] || (S.sub === 'pro' && !isPro()) || (S.sub === 'admin' && !S.isAdmin))) S.sub = null;
   $$('.view').forEach(el => { el.hidden = el.id !== 'v-' + S.view; });
@@ -1493,7 +1500,6 @@ function render() {
   else if (S.view === 'fixes') renderFixes();
   else if (S.view === 'annee') renderAnnee();
   else renderReglages();
-  listesApres(mvk);
   maybeAutoBackup();
 }
 function updateSync() {
@@ -2440,7 +2446,7 @@ function detteClose(id, paid) {
 const GR = (() => { try { const o = JSON.parse(lsGet('pf-graphes') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } })();
 function setGraph(zone, v) { GR[zone] = v; lsSet('pf-graphes', JSON.stringify(GR)); }
 const segPress = (sel, v) => $$(sel + ' button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
-const fadeIn = el => anim(el, [{ opacity: 0.25 }, { opacity: 1 }], { duration: 320, easing: EASE });
+const fadeIn = el => (mvOn('listes') ? null : anim(el, [{ opacity: 0.25 }, { opacity: 1 }], { duration: 320, easing: EASE }));
 // Le bouton touché réagit tout de suite, l'écran est redessiné juste après cette image (comme « Sur mon compte / Reste »).
 const afterPaint = fn => requestAnimationFrame(() => setTimeout(fn, 0));
 
@@ -3907,7 +3913,7 @@ function openLayer(back, sheet) {
   sheet.getAnimations && sheet.getAnimations().forEach(a => a.cancel());
   delete back.dataset.closing; back.style.pointerEvents = '';
   back.hidden = false;
-  const mv = ouvre(back, sheet); if (mv) { anim(back, [{ backgroundColor: 'transparent' }, {}], { duration: 260, easing: EASE }); return mv; }
+  const mv = ouvre(back, sheet); if (mv) return mv;
   anim(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
   return anim(sheet, isWide()
     ? [{ transform: 'translateY(18px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }]
@@ -3919,7 +3925,7 @@ function closeLayer(back, sheet, fromY) {
     ? [{ transform: 'none', opacity: 1 }, { transform: 'translateY(12px) scale(.98)', opacity: 0 }]
     : [{ transform: fromY ? 'translateY(' + fromY + 'px)' : 'none' }, { transform: 'translateY(100%)' }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
   if (!a) { back.hidden = true; return; }
-  const b = anim(back, mv ? [{}, { backgroundColor: 'transparent' }] : [{ opacity: 1 }, { opacity: 0 }], { duration: mv ? 280 : 220, easing: EASE_IN, fill: 'forwards' });
+  const b = mv ? null : anim(back, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
   back.dataset.closing = '1'; back.style.pointerEvents = 'none';
   a.finished.then(() => {
     if (!back.dataset.closing) return; // rouverte entre-temps
@@ -3933,6 +3939,9 @@ const layerOpen = back => !back.hidden && !back.dataset.closing;
 const pbg = $('#panel-bg'), panel = $('#panel');
 let panelFocus = null;
 function openPanel(title, html) {
+  if (mvOn('listes') && layerOpen(pbg)) { // déjà ouverte : elle change de contenu et de taille en douceur, sans se rouvrir
+    $('#panel-title').textContent = title; $('#panel-body').innerHTML = html; panel.scrollTop = 0; return;
+  }
   panelFocus = document.activeElement;
   $('#panel-title').textContent = title;
   $('#panel-body').innerHTML = html;
@@ -4089,7 +4098,7 @@ function openSheet(o) {
   }
   $('#f-start').value = start;
   guessQui(); F.qui0 = F.qui; // patch 13
-  if (mvOn('ouvre')) { bg.hidden = false; delete bg.dataset.closing; syncSheet(); catUi(); } // taille finale connue avant de partir du bouton
+  if (mvOn('ouvre')) { bg._vol = {}; bg.hidden = false; delete bg.dataset.closing; syncSheet(); catUi(); } // taille finale connue avant de partir du bouton
   const opening = openLayer(bg, form);
   document.body.style.overflow = 'hidden';
   syncSheet(); catUi(); draftUi();
@@ -4180,7 +4189,7 @@ function saveCat(label) {
 // arrive comme une carte (riseIn) au lieu de surgir. Pas à l'ouverture : toute la fenêtre monte déjà.
 const SHEET_FX = ['#op-seg', '#f-accounts', '#f-epstart-field', '#f-qui-field', '#f-cat-field', '#f-know-field', '#f-mens-field', '#f-freq-field', '#f-urssaf-row', '#f-preview', '#f-hint', '#f-stop'];
 function syncSheet(fx) {
-  const shown0 = fx && motionOK() ? SHEET_FX.map(id => !$(id).hidden) : null;
+  const shown0 = fx && motionOK() && !mvOn('listes') ? SHEET_FX.map(id => !$(id).hidden) : null;
   const t = F.type, isNew = F.mode === 'new', ep = t === 'epargne', rev = t === 'revenu', fixe = isFixe(), dt = t === 'dette';
   // Type : les trois en ajout (épargne si elle est suivie) ; en modification, on reste dans la même famille.
   const showEp = isNew && epOn();

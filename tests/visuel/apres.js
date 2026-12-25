@@ -27,6 +27,7 @@
     doigt: async function () { await depart(); var q = document.querySelectorAll('.quick .qi'), a = mil(q[0]), b = mil(q[1]); await pose(a[0], a[1]); await dors(550); leve(); await dors(450); await pose(b[0], b[1]); await dors(250); await tire(b[0] + 70, b[1] + 46, 600); await dors(300); leve(); await dors(700); var u = $('#urssaf-line').getBoundingClientRect(); await pose(u.left + 90, u.top + u.height / 2); await dors(600); leve(); await dors(500); var f = mil($('.fab')); await pose(f[0], f[1]); await dors(300); await tire(f[0] - 46, f[1] - 40, 500); await dors(250); leve(); },
     listes: async function () {
       await depart(); await touche('#urssaf-line'); await dors(1200); await touche('#urssaf-line'); await dors(1000);
+      await touche('.fab'); await dors(1100); for (var ty of ['epargne', 'dette', 'revenu', 'depense']) { await touche('#type-seg [data-type="' + ty + '"]'); await dors(950); } await touche('#sheet-close'); await dors(800);
       await defile(haut($('#lists'), 90), 800); await dors(200); await touche('.fab'); await dors(700);
       var m = $('#f-amount'), l = $('#f-label'); for (var t of ['1', '12', '12,', '12,5']) { m.value = t; m.dispatchEvent(new Event('input', { bubbles: true })); await dors(110); } l.value = 'Boulangerie'; l.dispatchEvent(new Event('input', { bubbles: true })); l.blur(); m.blur(); await dors(500);
       await touche('#sheet .sheet-actions .primary'); await dors(1900);

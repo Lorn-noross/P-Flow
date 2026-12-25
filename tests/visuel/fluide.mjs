@@ -1,6 +1,6 @@
 // Images réellement affichées pendant un changement d'onglet (compositeur), processeur principal ralenti ×6
 import { chromium } from 'playwright';
-const mode = process.argv[2] || 'apres', b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const mode = process.argv[2] || 'apres', b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: 'dark' }), p = await ctx.newPage(); p.on('pageerror', e => console.log('ERREUR', e.message));
 await p.addInitScript(() => { window.__m = []; addEventListener('message', e => window.__m.push(e.data)); }); await p.goto('file://' + (process.env.APPLI || '/tmp/demo/appli.html') + ''); await p.waitForFunction(() => window.__m.some(x => x.pret));
 await p.evaluate(m => window.__MV__(m === 'avant' ? { barre: 0, ouvre: 0, glisse: 0, chiffres: 0, doigt: 0, listes: 0, haut: 0, look: '' } : { look: '2' }), mode); await p.waitForTimeout(3500);
@@ -19,5 +19,6 @@ const mesure = async (nom, act) => {
 };
 const X = { mois: 54, fixes: 127, annee: 263, regl: 335 };
 for (let i = 0; i < 3; i++) { await mesure('Mois→Fixes', () => tap(X.fixes, 800)); await p.waitForTimeout(500); await mesure('Fixes→Année', () => tap(X.annee, 800)); await p.waitForTimeout(700); await mesure('Année→Mois', () => tap(X.mois, 800)); await p.waitForTimeout(500); await mesure('Mois→Réglages', () => tap(X.regl, 800)); await p.waitForTimeout(500); await mesure('Réglages→Mois', () => tap(86, 800)); await p.waitForTimeout(500); }
-console.log(mode); for (const [k, v] of Object.entries(res)) console.log(' ', k.padEnd(16), '[images affichées en 720 ms, plus long arrêt en ms, arrêts > 34 ms]', JSON.stringify(v));
+const MAX = 60; let ko = 0; for (const [k, v] of Object.entries(res)) { const m = v.map(x => x[1]).sort((a, b) => a - b), med = m[m.length >> 1]; if (med > MAX) ko++; console.log((med > MAX ? '✗ ' : '✓ ') + k.padEnd(18) + 'plus long arrêt ' + med + ' ms (essais : ' + m.join(', ') + '), ' + Math.round(v.reduce((a, x) => a + x[0], 0) / v.length) + ' images sur 43'); }
+console.log(ko + ' geste(s) au-dessus de ' + MAX + ' ms, processeur ralenti ×6'); process.exitCode = ko || !Object.keys(res).length ? 1 : 0;
 await b.close();

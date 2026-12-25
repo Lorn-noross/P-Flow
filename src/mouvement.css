@@ -11,11 +11,19 @@
 :root.mv-barre .tabbar{touch-action:none;-webkit-user-select:none;user-select:none}
 :root.mv-barre .tabbar button[data-view]:active svg.i{transform:none}
 .tabbar.tire button[data-view]{color:var(--muted)} .tabbar.tire button.vise{color:var(--accent)}
-/* 2. fenêtres : l'élément touché, peint par-dessus, s'efface pendant que la fenêtre prend sa place */
+/* 2. fenêtres : grossissent depuis le bouton touché ; fond plein (sans flou) pendant le mouvement */
 .mv-t{position:absolute;inset:0;z-index:9;pointer-events:none;border-radius:inherit}
+.mv-voile{position:absolute;inset:0;background:var(--scrim);pointer-events:none}
+.backdrop.mv-sansfond{background:none}
+.mv-b{position:fixed!important;z-index:40;margin:0!important;pointer-events:none;will-change:transform,opacity;visibility:visible!important}
 .mv-f{position:absolute;z-index:-1;top:0;left:0;right:0;pointer-events:none;background:var(--mv-fond)}
 :root{--mv-fond:#F1F3F8} :root[data-scheme="dark"]{--mv-fond:#161D27} :root[data-scheme="dark"][data-noir]{--mv-fond:#0D0F13}
-.sheet:has(>.mv-t){overflow:hidden}
+.sheet.mv-plein{will-change:transform,opacity;overflow:hidden}
+:root:not([data-style]) .sheet.mv-plein{background:var(--mv-fond);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* 6. rien ne coupe net : fond qui change de taille sur un calque à part, copies de ce qui part */
+.mv-dos{position:absolute;z-index:-1;pointer-events:none;transform-origin:50% 0;will-change:transform}
+.mv-sansdos{isolation:isolate;position:relative;background:none!important;box-shadow:none!important;border-color:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.sheet.mv-sansdos{overflow:visible} .pop.mv-sansdos{position:fixed;overflow:visible}
 /* 4. chiffres qui roulent : le texte garde sa place (invisible), des copies bougent par-dessus */
 .mv-roule{position:relative;-webkit-text-fill-color:transparent}
 .mv-ch{position:absolute;inset:0;pointer-events:none;-webkit-text-fill-color:currentColor;font-style:normal;text-align:left}
@@ -27,8 +35,7 @@
 :root{--mv-lu:color-mix(in srgb,var(--accent) 26%,transparent)} :root[data-scheme="dark"]{--mv-lu:rgba(255,255,255,.20)}
 .fab,.btn.primary{--mv-lu:rgba(255,255,255,.55)}
 :root.mv-doigt .quick button:active .qi,:root.mv-doigt .fab:active,:root.mv-doigt .pill .icon-btn:active{transform:none}
-/* 6. ligne supprimée */
-.mv-g{position:fixed;z-index:5;pointer-events:none}
+.mv-g{position:absolute!important;margin:0!important;grid-area:auto!important;z-index:1;pointer-events:none}
 /* 7. montant rangé dans la pilule du haut */
 .mt2{position:absolute;inset:-6px 0;display:grid;align-content:center;justify-items:center;line-height:1.12;font-style:normal;pointer-events:none;opacity:0;transform:translateY(15px)}
 :root:not(.mv-haut) .mt2{display:none}

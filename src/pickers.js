@@ -84,7 +84,7 @@ function openPop(anchor, html, o) {
   document.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', onResize);
   if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
-  place(P);
+  place(P); if (cfg.suis) cfg.suis(box);
   // Patch 4 : la fenêtre se déplie depuis l'élément touché, en ressort (origine calée par place()).
   if (cfg.mv && cfg.mv() && P.orig) { // patch 14 : elle sort du bouton lui-même, ses lignes suivent
     box.style.transformOrigin = P.orig;
