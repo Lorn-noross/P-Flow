@@ -98,11 +98,26 @@ L'appli garde les données financières de vraies personnes. La sécurité et le
 
 11. **Nouveau modèle de Claude = revue proposée (demande du propriétaire, 25/12/2026)** : chaque modèle voit des choses que le précédent a ratées. En début de session, comparer le modèle utilisé à la dernière revue notée ci-dessous ; s'il est plus récent, proposer au propriétaire, une seule fois et en deux phrases, une revue de l'appli :
    - ce qu'elle regarde : le look de chaque thème, les animations et leur fluidité, les défauts laissés par les modèles d'avant (visuels, textes, code) ;
-   - comment : des propositions en images et une démo tactile « avant / après » (`docs/maquettes/patch14/mouvements/`), idée par idée ; rien n'est codé dans l'appli ni compilé sans son accord ; règles n°1 et n°2 d'abord ;
+   - comment : des propositions en images et une démo tactile « avant / après » (`tests/visuel/construit.mjs`), idée par idée ; rien n'est codé dans l'appli ni compilé sans son accord ; règles n°1 et n°2 d'abord ;
    - ne pas changer pour changer : dire aussi ce qui est déjà bien et doit rester. Ses choix validés (styles, couleurs, textes) restent, sauf s'il les remet en question ;
    - après la revue, mettre à jour la ligne suivante.
    - **Dernière revue : Claude Opus 5.6, 25/12/2026** (thème Verre : look et animations, proposés avec le patch 14, en attente de sa validation).
 
+
+## Erreurs déjà reprises par le propriétaire : à ne jamais refaire (demande du 25/12/2026)
+À relire avant de toucher à un style, un thème, un fond, une animation ou un écran. **Avant de lui montrer quoi que ce soit** : `node tests/visuel/tout.mjs` (~10 min ; dossier sur la branche `patch-14-mouvements`, sur main à la publication du patch 14). Un seul ❌ : on corrige d'abord. Entre parenthèses, le contrôle qui attrape l'erreur.
+- **Deux styles ne se mélangent jamais** (`fusion`) : un nouveau look est réservé à son style ; son attribut est retiré dès qu'on en choisit un autre, et les effets de verre (goutte, lumière, réfraction) n'existent que dans Verre. Les trois autres styles restent identiques à avant, écran par écran.
+- **Une couleur claire ne passe jamais en sombre, ni l'inverse** (`clarte`) : une valeur claire s'écrit sous `[data-scheme="light"]`, jamais « par défaut ». Le noir absolu est un thème à part entière, à vérifier comme les deux autres, **en défilant** (le haut de l'écran devenait blanc), avec les barres du téléphone.
+- **La couleur d'accentuation** : voir « Fonds et accentuation ». Toujours essayer Graphite, qui montre tout reste de couleur.
+- **Aucun arrêt, même bref** (`fluide`, `gestes`) : ce qui bouge pendant que l'appli calcule est animé par le processeur graphique (Web Animations, `transform` et `opacity`), jamais image par image en JavaScript, sauf ce que le doigt tire. Au toucher, l'ancien écran part d'abord ; le nouveau est calculé ensuite (`passage()`). On mesure les images réellement affichées, processeur ralenti ×6 : aucun arrêt médian au-dessus de 60 ms.
+- **Une fenêtre qui s'ouvre ou se ferme grossit ou rétrécit** depuis le bouton touché : jamais `clip-path`, `height`, `filter` ni flou animés (elle saccadait).
+- **Rien ne coupe net, nulle part** (`coupures`) : tout ce qui apparaît, part, change de taille ou de texte le fait progressivement (types du « + », cartes dépliées, graphiques, calendriers, réglages, thèmes). `mouvement.js` s'en charge tout seul (`compare()`) ; une nouvelle sorte de carte ou de ligne est à ajouter à `BLOC` ou `PIECE`, et chaque nouveau geste à la liste de `coupures.mjs`.
+- **Toucher vite et n'importe où ne casse rien** (`chaos`) : un mouvement interrompu repart de là où il en est à l'écran.
+- **Le clavier ne s'ouvre pas tout seul au doigt** : dans la fenêtre d'ajout, on voit d'abord tous les réglages ; il vient quand on touche un champ. Avec une souris, le curseur va sur le montant.
+- **Essayer comme lui** : téléphone, noir absolu, fond Halo, Graphite, en défilant, en changeant de style en cours de route ; pas seulement les réglages par défaut.
+- **Un contrôle qui n'a rien vérifié est un échec** : lire le nombre de cas avant d'écrire ✅.
+- **Montrer l'avancement** : pendant un travail long, une liste d'étapes en mots simples (fait, en cours, à venir), ce que ça change pour lui et le temps restant, à chaque étape finie ; dire franchement quand une erreur vient de nous.
+- **Nouvelle erreur signalée** : la corriger, chercher les cas voisins, ajouter le contrôle qui l'aurait attrapée et une ligne ici, dans le même travail.
 
 ## Versions publiées (détail : `docs/historique-patchs.md`, à lire seulement si besoin)
 - 0.1.2 bêta (patch 2, 23/10/2026) : refonte façon Revolut, épargne, fixes trimestriels / annuels, Réglages en sous-pages, couleur d'accentuation, apparence par appareil, premier démarrage guidé, demandes d'accès (bloc `demandes` de `firestore.rules` à recopier dans la console).
