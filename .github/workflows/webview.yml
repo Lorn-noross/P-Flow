@@ -1,0 +1,43 @@
+name: Essai WebView
+# Contrôle de fluidité dans une vraie WebView Android (émulateur). Page de démonstration, données inventées. Rien n'est compilé en APK ni publié.
+on:
+  push:
+    branches: [essai-webview]
+permissions:
+  contents: read
+concurrency:
+  group: webview
+  cancel-in-progress: true
+jobs:
+  webview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci && npm i --no-save playwright ws
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - name: Construire les pages de démonstration
+        run: |
+          mkdir -p /tmp/pages
+          for r in $(cat tests/webview/versions.txt); do git checkout -q $r -- src index.html tests/visuel && node tests/visuel/construit.mjs /tmp/pages/$r; done; ls -la /tmp/pages/*
+      - name: Activer KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 6144M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: false
+          script: node tests/webview/essai.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: webview, path: /tmp/sortie, retention-days: 3, if-no-files-found: ignore }
