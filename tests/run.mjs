@@ -3296,7 +3296,7 @@ async function scenarioPatch14(cfg, fx, tag) {
   check(await page.evaluate(() => document.activeElement.id) === (doigt ? 'sheet' : 'f-amount'), 'fenêtre d\'ajout : ' + (doigt ? 'pas de clavier tout seul' : 'curseur sur le montant'));
   for (const t of ['revenu', 'dette', 'depense']) await page.click('#type-seg [data-type="' + t + '"]');
   await page.click('#sheet-close'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre refermée'); await page.waitForTimeout(700);
-  check(await page.evaluate(() => !document.querySelector('.mv-g,.mv-t,.mv-voile,.mv-b,.mv-dos,.mv-f,.mv-plein') && [...document.querySelectorAll('[data-act]')].every(e => e.style.visibility !== 'hidden')), 'mouvements : aucun reste, aucun bouton caché');
+  check(await page.evaluate(() => !document.querySelector('.mv-g,.mv-c,.mv-b,.mv-dos,.mv-passe') && [...document.querySelectorAll('[data-act]')].every(e => e.style.visibility !== 'hidden')), 'mouvements : aucun reste, aucun bouton caché');
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'verre refait : rien n\'est écrit dans le compte');
   noErr(errors, 'verre refait'); await ctx.close();
 }

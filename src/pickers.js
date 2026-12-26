@@ -21,6 +21,7 @@ const SPRING = 'cubic-bezier(.2,1.18,.32,1)';
 const EASE_IN = 'cubic-bezier(.4,0,1,1)'; // patch 6 : sorties, même courbe que main.js
 function anim(el, frames, opts) {
   if (!el || !el.animate || !cfg.motionOK()) return null;
+  if (frames[0].opacity === 0 && frames.some(f => f.opacity > 0)) frames = [Object.assign({}, frames[0], { opacity: 0.01 }), ...frames.slice(1)]; // comme anim() de main.js
   try { return el.animate(frames, opts); } catch (e) { return null; }
 }
 

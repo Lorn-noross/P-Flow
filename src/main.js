@@ -21,7 +21,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
-import { MV, mvOn, mvSync, initMouvement, barrePlace, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
+import { MV, mvOn, mvSync, initMouvement, barrePlace, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, verre, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
 // Module natif de Pofly (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
@@ -263,6 +263,9 @@ const SPRING = 'cubic-bezier(.2,1.18,.32,1)'; // léger dépassement, effet « l
 const EASE_IN = 'cubic-bezier(.4,0,1,1)';
 function anim(el, frames, opts) {
   if (!el || !el.animate || !motionOK()) return null;
+  // Patch 14 (vidéo du 26/12/2026, clignotements) : ce qui apparaît part de 1 %, jamais de 0. À 0, le téléphone ne le dessine pas d'avance et il
+  // manque sur les premières images.
+  if (frames[0].opacity === 0 && frames.some(f => f.opacity > 0)) frames = [Object.assign({}, frames[0], { opacity: 0.01 }), ...frames.slice(1)];
   try { return el.animate(frames, opts); } catch (e) { return null; }
 }
 const slideIn = (el, dir, dist) => anim(el, [{ transform: 'translateX(' + (dir * (dist || 28)) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: SPRING });
@@ -302,7 +305,7 @@ function rollNumber(el, key, v, fmt) {
 // Barres qui poussent depuis la ligne du zéro (graphique de l'année, barres du calcul du mois).
 function growBars(els, axis) {
   if (!motionOK()) return;
-  const s = axis === 'x' ? 'scaleX(0)' : 'scaleY(0)';
+  const s = axis === 'x' ? 'scaleX(.01)' : 'scaleY(.01)'; // jamais 0 : le téléphone ne dessinerait pas la barre d'avance
   Array.from(els).slice(0, 24).forEach((el, i) => anim(el, [{ transform: s }, { transform: 'none' }], { duration: 560, delay: i * 22, easing: SPRING, fill: 'backwards' }));
 }
 // Patch 6 (retour sur l'APK 87) : menus dépliants (petite flèche : URSSAF, charges et revenus fixes, groupes,
@@ -1898,7 +1901,14 @@ function renderCtx() {
     h = '<div class="pill solo"><h1>' + (S.view === 'fixes' ? 'Charges et revenus fixes' : 'Réglages') + '</h1></div>';
   }
   // Retour sur l'APK 152 : pilule inchangée = gardée (recréée, son verre passait une image sans réfraction).
-  if (h !== ctxHtml) { c.innerHTML = h; ctxHtml = h; }
+  if (h !== ctxHtml) {
+    // Patch 14 : la pilule de verre reste la même, seul ce qu'elle contient change (recréée, elle disparaissait un instant entre deux écrans).
+    const p = c.lastElementChild; ctxHtml = h;
+    if (p && p.matches('.pill:not(.back)')) {
+      const t = document.createElement('template'); t.innerHTML = h; const n = t.content.lastElementChild, r = t.content.querySelector('.back'), r0 = c.querySelector('.back');
+      p.classList.toggle('solo', n.classList.contains('solo')); p.replaceChildren(...n.childNodes); if (r0) r0.remove(); if (r) p.before(r);
+    } else c.innerHTML = h;
+  }
   // Patch 8 : menu « ⋯ » ouvert pendant un nouveau rendu : il reste calé sur le nouveau bouton.
   const mb = popOpen() && popBox();
   if (mb && mb.querySelector('.pop-list[aria-label="Plus d\'actions"]')) setPopAnchor($('#ctx [data-act="er-menu"]'));
@@ -3909,6 +3919,8 @@ function exportCsv() {
 
 /* ---------- fenêtres : ouverture et fermeture animées ---------- */
 const isWide = () => window.innerWidth >= 700;
+// Patch 14 : la fenêtre et son verre (un calque à part) bougent ensemble.
+function animFen(sheet, k, o) { const g = verre(sheet); if (g) anim(g, k, o); return anim(sheet, k, o); }
 function openLayer(back, sheet) {
   back.getAnimations && back.getAnimations().forEach(a => a.cancel());
   sheet.getAnimations && sheet.getAnimations().forEach(a => a.cancel());
@@ -3916,13 +3928,13 @@ function openLayer(back, sheet) {
   back.hidden = false;
   const mv = ouvre(back, sheet); if (mv) return mv;
   anim(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
-  return anim(sheet, isWide()
+  return animFen(sheet, isWide()
     ? [{ transform: 'translateY(18px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }]
     : [{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: isWide() ? 300 : 380, easing: SPRING });
 }
 function closeLayer(back, sheet, fromY) {
   if (back.hidden || back.dataset.closing) return;
-  const mv = ferme(back, sheet, fromY), a = mv || anim(sheet, isWide()
+  const mv = ferme(back, sheet, fromY), a = mv || animFen(sheet, isWide()
     ? [{ transform: 'none', opacity: 1 }, { transform: 'translateY(12px) scale(.98)', opacity: 0 }]
     : [{ transform: fromY ? 'translateY(' + fromY + 'px)' : 'none' }, { transform: 'translateY(100%)' }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
   if (!a) { back.hidden = true; return; }
@@ -3931,7 +3943,7 @@ function closeLayer(back, sheet, fromY) {
   a.finished.then(() => {
     if (!back.dataset.closing) return; // rouverte entre-temps
     back.hidden = true; delete back.dataset.closing; back.style.pointerEvents = '';
-    a.cancel(); if (b) b.cancel();
+    a.cancel(); if (b) b.cancel(); const g = verre(sheet); if (g) g.getAnimations().forEach(x => x.cancel());
   }, () => {});
 }
 const layerOpen = back => !back.hidden && !back.dataset.closing;
@@ -4163,15 +4175,15 @@ function draftDrop() {
   form.addEventListener('pointermove', e => {
     if (!on || e.pointerId !== pid) return;
     dy = Math.max(0, e.clientY - y0);
-    form.style.transform = dy ? 'translateY(' + dy + 'px)' : '';
+    form.style.transform = dy ? 'translateY(' + dy + 'px)' : ''; const g = verre(form); if (g) g.style.transform = form.style.transform;
   });
   const end = e => {
     if (!on || e.pointerId !== pid) return;
     on = false;
     const v = dy / Math.max(1, performance.now() - t0), from = dy;
-    form.style.transform = ''; dy = 0;
+    form.style.transform = ''; dy = 0; const g = verre(form); if (g) g.style.transform = '';
     if (from > 110 || (from > 40 && v > 0.6)) closeSheet(true, from);
-    else if (from) anim(form, [{ transform: 'translateY(' + from + 'px)' }, { transform: 'none' }], { duration: 380, easing: SPRING });
+    else if (from) animFen(form, [{ transform: 'translateY(' + from + 'px)' }, { transform: 'none' }], { duration: 380, easing: SPRING });
   };
   form.addEventListener('pointerup', end);
   form.addEventListener('pointercancel', end);
@@ -4909,7 +4921,7 @@ if (isNative) {
 // Tests uniquement (tests/vite.config.js) : simule le clavier d'Android 15, qui recouvre sans redimensionner.
 /* global __PFLOW_TEST__ */
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__MV__ = o => { Object.assign(MV, o); if ('look' in o) { APP.look = o.look; delete MV.look; } applyAppearance(); mvSync(); ctxHtml = ''; if (S.ready) { render(); positionIndicator(false); } }; // tests et démo : avant / après
-if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage() && !$('.mv-g'); // l'écran demandé est là, plus rien de l'ancien
+if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage() && !$('.mv-g,.mv-passe'); // l'écran demandé est là, plus rien de l'ancien
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__pfSetKeyboard = h => { KB.native = h; kbUpdate(); };
 
 /* ---------- navigation ---------- */
@@ -4989,7 +5001,7 @@ function setView(v) {
     if (mv) { arrive($('#v-' + v), dv); barres2(v); return; }
     slideIn($('#v-' + v), dv);
     viewIn(v);
-  });
+  }, false, true);
 }
 // Patch 4 : à l'arrivée sur un écran, ses blocs arrivent en cascade et les barres poussent.
 function viewIn(v) {

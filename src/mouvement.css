@@ -15,17 +15,20 @@
 .mv-c{position:absolute;inset:0;pointer-events:none;will-change:opacity} /* la bulle : quatre disques et deux bandes de la même couleur */
 .mv-c i{position:absolute;left:0;top:0;width:100px;height:100px;background:currentColor;transform-origin:0 0;will-change:transform}
 .mv-c i:nth-child(-n+4){left:-64px;top:-64px;width:128px;height:128px;border-radius:50%;transform-origin:50% 50%}
-.mv-o{position:absolute;pointer-events:none;will-change:opacity}
-.mv-voile{position:absolute;inset:0;background:var(--scrim);pointer-events:none}
-.backdrop.mv-sansfond{background:none}
+/* Calques fixes : le voile et le verre d'une fenêtre sont des éléments à part, présents tout le temps ; rien ne change de calque à l'écran. */
+.mv-voile,.sheet.mv-verre{display:none}
+:root.mv-ouvre .mv-voile{display:block;position:absolute;inset:0;background:var(--scrim);pointer-events:none;will-change:opacity}
+:root.mv-ouvre .backdrop{background:none}
+:root.mv-ouvre .sheet.mv-verre{display:block;position:absolute;max-width:none;max-height:none;padding:0;overflow:visible;pointer-events:none;transform-origin:50% 0;will-change:transform,opacity}
+:root.mv-ouvre :is(#sheet,#panel){background:none!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:transform,opacity}
+:root.mv-glisse :is(.view,.month-grid),:root.mv-listes .view :is(.card,.hero,.page-intro,.set-list,.set-foot){will-change:transform}
+.mv-passe{position:absolute;pointer-events:none;z-index:1}
 .mv-b{position:fixed!important;z-index:40;margin:0!important;pointer-events:none;will-change:transform,opacity;visibility:visible!important}
-.mv-f{position:absolute;z-index:-1;top:0;left:0;right:0;pointer-events:none;background:var(--mv-fond)}
 :root{--mv-fond:#F1F3F8} :root[data-scheme="dark"]{--mv-fond:#161D27} :root[data-scheme="dark"][data-noir]{--mv-fond:#0D0F13}
-.sheet.mv-plein{will-change:transform,opacity;background:none!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 /* 6. rien ne coupe net : fond qui change de taille sur un calque à part, copies de ce qui part */
 .mv-dos{position:absolute;z-index:-1;pointer-events:none;transform-origin:50% 0;will-change:transform}
 .mv-sansdos{isolation:isolate;position:relative;background:none!important;box-shadow:none!important;border-color:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-.sheet.mv-sansdos{overflow:visible} .pop.mv-sansdos{position:fixed;overflow:visible}
+.pop.mv-sansdos{position:fixed;overflow:visible}
 /* 4. chiffres qui roulent : le texte garde sa place (invisible), des copies bougent par-dessus */
 .mv-roule{position:relative;-webkit-text-fill-color:transparent}
 .mv-ch{position:absolute;inset:0;pointer-events:none;-webkit-text-fill-color:currentColor;font-style:normal;text-align:left}

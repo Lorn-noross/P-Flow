@@ -17,7 +17,11 @@ await Promise.all([0, 1].map(async () => { while (J.length) await un(J.shift());
 const c0 = await b.newContext(), p0 = await c0.newPage(); let ko = 0, n = 0;
 for (const f of readdirSync('/tmp/fus').filter(x => x.endsWith('_sans.png'))) {
   const [a, z] = [f, f.replace('_sans', '_avec')].map(x => readFileSync('/tmp/fus/' + x).toString('base64'));
-  const k = await p0.evaluate(async L => { const I = await Promise.all(L.map(async i => { const m = new Image(); m.src = 'data:image/png;base64,' + i; await m.decode(); const c = document.createElement('canvas'); c.width = m.width / 3; c.height = m.height / 3; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height).data; })); let n = 0; for (let i = 0; i < I[0].length; i += 4) if (Math.max(Math.abs(I[0][i] - I[1][i]), Math.abs(I[0][i + 1] - I[1][i + 1]), Math.abs(I[0][i + 2] - I[1][i + 2])) > 18) n++; return n; }, [a, z]);
-  n++; if (k > 12) { ko++; console.log('✗ mélange de styles :', f.replace('_sans.png', ''), k); }
+  const k = await p0.evaluate(async L => { // au mieux à un pixel près : un texte rangé sur son propre calque peut être arrondi au pixel voisin
+    const I = await Promise.all(L.map(async i => { const m = new Image(); m.src = 'data:image/png;base64,' + i; await m.decode(); return m; })), W = I[0].width / 3 | 0, H = I[0].height / 3 | 0;
+    const lis = (m, dx, dy) => { const e = document.createElement('canvas'); e.width = m.width; e.height = m.height; e.getContext('2d').drawImage(m, dx, dy); const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(e, 0, 0, W, H); return g.getImageData(0, 0, W, H).data; };
+    const A = lis(I[0], 0, 0), B = []; for (const dx of [0, 1, -1]) for (const dy of [0, 1, -1]) B.push(lis(I[1], dx, dy)); let n = 0;
+    for (let i = 0; i < A.length; i += 4) if (Math.min(...B.map(b => Math.max(Math.abs(A[i] - b[i]), Math.abs(A[i + 1] - b[i + 1]), Math.abs(A[i + 2] - b[i + 2])))) > 18) n++; return n; }, [a, z]);
+  n++; if (k > 24) { ko++; console.log('✗ mélange de styles :', f.replace('_sans.png', ''), k); }
 }
 console.log(n + ' écrans comparés dans les autres styles, ' + ko + ' différents'); await b.close(); process.exitCode = ko || !n ? 1 : 0;

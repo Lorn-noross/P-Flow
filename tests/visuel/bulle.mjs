@@ -30,6 +30,6 @@ for (const [nom, opt] of [['téléphone', { viewport: { width: 390, height: 844 
   const d = bf[bf.length - 1], u = bo[bo.length - 1];
   dit(proche(d, btn), q + 'la bulle finit sur le bouton (' + d.w.toFixed(0) + ' × ' + d.h.toFixed(0) + ')'); dit(Math.abs(u.w - fen.w) < 6 && Math.abs(u.x - fen.x) < 4, q + 'elle s\'étire jusqu\'à la fenêtre');
   if (btn.rond) { const pt = L => L.filter(b => b.w < fen.w * 0.4).map(b => b.h / b.w), a = [...pt(bo), ...pt(bf)]; dit(a.length > 2 && a.every(k => k > 0.72 && k < 1.45), q + 'ronde tant qu\'elle est petite (' + a.length + ' images, de ' + Math.min(...a).toFixed(2) + ' à ' + Math.max(...a).toFixed(2) + ')'); }
-  dit(!err.length && await p.evaluate(() => !document.querySelector('.mv-c,.mv-o,.mv-b,.mv-voile,.mv-plein')), q + 'aucun reste' + (err.length ? ' : ' + err[0] : '')); await x.close();
+  dit(!err.length && await p.evaluate(() => !document.querySelector('.mv-c,.mv-b,.mv-g,.mv-passe')), q + 'aucun reste' + (err.length ? ' : ' + err[0] : '')); await x.close();
 }
 console.log(faux ? faux + ' défaut(s) sur ' + n : n + ' vérifications, 0 défaut'); await nav.close(); process.exitCode = faux || n < 40 ? 1 : 0;
