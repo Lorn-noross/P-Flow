@@ -1,5 +1,5 @@
-// Patch 14 : mouvements « goutte d'eau » du thème de base (proposés au propriétaire le 25/12/2026, à valider idée par idée).
-// Chaque idée se coupe à part (MV) : la démo compare avant et après. Tout est coupé par « Effets réduits » (motionOK).
+// Patch 14 : mouvements « goutte d'eau » du thème de base (tous validés par le propriétaire le 26/12/2026).
+// Chaque mouvement se coupe à part (MV) : les tests comparent avant et après. Tout est coupé par « Effets réduits » (motionOK).
 export const MV = { barre: 1, ouvre: 1, glisse: 1, chiffres: 1, doigt: 1, listes: 1, haut: 1 };
 let H = null; // outils de main.js : anim, springPts, springAnim, SPR, motionOK
 // La goutte de la barre et la lumière sous le doigt sont du verre : seulement dans ce style. Les autres mouvements valent partout.
@@ -18,7 +18,7 @@ export function initMouvement(h) {
 }
 
 /* ---------- 1. barre du bas : la goutte se soulève, suit le doigt et grossit ce qu'elle survole ---------- */
-const B = { x: null, v: 0, to: 0, w: 0, l: 0, lv: 0, raf: 0, t: 0, drag: null, clic: 0, el: null, key: '', vol: null, dec: false };
+const B = { x: null, v: 0, to: 0, w: 0, l: 0, lv: 0, raf: 0, t: 0, drag: null, clic: -1e6, el: null, key: '', vol: null, dec: false };
 const barre = () => q('.tabbar'), onglets = () => qa('.tabbar button[data-view]'), actif = () => q('.tabbar button[aria-current="page"]');
 function goutteEl() {
   const bar = barre(); if (!bar) return null;
@@ -131,48 +131,91 @@ function barreInit() {
 }
 
 /* ---------- 2. tout s'ouvre depuis ce qu'on touche, et y retourne ---------- */
-// La fenêtre grossit depuis le bouton touché, puis rétrécit pour y rentrer. Seulement de l'agrandissement et de la transparence, confiés au
-// processeur graphique (retour du 25/12/2026 : « elle saccade » ; avant, sa forme était redessinée à chaque image). Le flou du verre est
-// remplacé par un fond plein pendant le mouvement, puis revient en fondu.
+// Une bulle (retour du propriétaire, 26/12/2026) : ronde, à la taille du bouton touché, elle s'étire petit à petit jusqu'à devenir la fenêtre ;
+// à la fermeture, la fenêtre se resserre, redevient ronde et rentre dans le bouton. Sa forme n'est jamais redessinée (retour du 25/12/2026 :
+// « elle saccade ») : quatre disques pour les coins et deux bandes, seulement déplacés et agrandis par le processeur graphique. Le contenu
+// apparaît quand la bulle est assez grande pour lui. Le flou du verre est remplacé par un fond plein, puis revient en fondu.
 let tap = null;
 document.addEventListener('click', e => { const el = e.target.closest('button,.row,[data-act]'); if (el) tap = { el: q('.qi', el) || el, t: performance.now() }; }, true);
 const retrouve = o => (o.el.isConnected ? o.el : o.id ? q('.view:not([hidden]) [data-act="' + o.act + '"][data-id="' + CSS.escape(o.id) + '"]') : null);
-const petit = 0.26;
-function matiere(el) { // couleur du bouton touché, posée sur la fenêtre et qui s'efface
-  const t = document.createElement('i'), cs = getComputedStyle(el), bgc = cs.backgroundColor;
-  t.className = 'mv-t'; t.style.backgroundColor = /rgba\(.*, ?0(\.\d+)?\)|transparent/.test(bgc) ? 'var(--surface)' : bgc; t.style.backgroundImage = cs.backgroundImage;
-  return t;
+const elt = (cls, n) => { const i = document.createElement('i'); i.className = cls; i.setAttribute('aria-hidden', 'true'); for (let k = 0; k < (n || 0); k++) i.appendChild(document.createElement('i')); return i; };
+const opaque = c => !/transparent|rgba\([^)]*, ?0?(\.\d+)?\)|\/ ?0?(\.\d+)?\)/.test(c);
+const rayon = (el, w, h) => { const v = getComputedStyle(el).borderTopLeftRadius, n = parseFloat(v) || 0; return Math.min(v.includes('%') ? Math.min(w, h) * n / 100 : n, w / 2, h / 2); };
+// Couleur pleine du bouton touché (null : il n'a pas de fond, la bulle apparaît alors en fondu sous lui).
+function teinte(el) {
+  if (el.matches('.fab,.btn.primary')) return 'var(--accent)';
+  const cs = getComputedStyle(el), c = cs.getPropertyValue('--q').trim();
+  if (c && el.matches('.qi') && document.documentElement.hasAttribute('data-look')) return document.documentElement.dataset.scheme === 'dark' ? 'color-mix(in srgb,' + c + ' 62%,var(--mv-fond))' : c;
+  return opaque(cs.backgroundColor) ? cs.backgroundColor : null;
 }
-const voile = back => { const v = document.createElement('i'); v.className = 'mv-voile'; back.prepend(v); back.classList.add('mv-sansfond'); return v; };
-function range(back, sheet) { qa('.mv-t', sheet).forEach(x => x.remove()); qa('.mv-voile', back).forEach(x => x.remove()); back.classList.remove('mv-sansfond'); sheet.classList.remove('mv-plein'); sheet.style.transformOrigin = ''; }
+const R0 = 64; // rayon des disques, avant agrandissement (mouvement.css)
+const six = f => { // les six morceaux d'un rectangle arrondi { x, y, w, h, r }
+  const { x, y, w, h, r } = f, d = (a, b) => 'translate(' + a.toFixed(2) + 'px,' + b.toFixed(2) + 'px) scale(' + (r / R0).toFixed(4) + ')', b = (a, c, l, t) => 'translate(' + a.toFixed(2) + 'px,' + c.toFixed(2) + 'px) scale(' + Math.max(0, l / 100).toFixed(4) + ',' + Math.max(0, t / 100).toFixed(4) + ')';
+  return [d(x + r, y + r), d(x + w - r, y + r), d(x + r, y + h - r), d(x + w - r, y + h - r), b(x + r, y - 0.5, w - 2 * r, h + 1), b(x - 0.5, y + r, w + 1, h - 2 * r)]; // un demi-pixel de plus : bandes et disques se rejoignent sans cran
+};
+// Forme entre le bouton o et la fenêtre f ; a et b : ce qu'il reste à parcourir en largeur et en hauteur (1 = bouton, 0 = fenêtre).
+function forme(o, f, a, b) {
+  const m = (u, v, k) => v + (u - v) * k, w = Math.max(2, m(o.w, f.w, a)), h = Math.max(2, m(o.h, f.h, b)), k = born(Math.max(a, b), 0, 1), l = Math.min(w, h) / 2;
+  return { x: m(o.x, f.x, a), y: m(o.y, f.y, b), w, h, r: born(f.r + (l * o.rond - f.r) * k * k * (3 - 2 * k), 0, l) };
+}
+function range(back, sheet) { qa('.mv-voile,.mv-c,.mv-o', back).forEach(x => x.remove()); back.classList.remove('mv-sansfond'); sheet.classList.remove('mv-plein'); sheet.style.transformOrigin = ''; }
 export const enMouvement = back => !!(back && back._vol);
+const boite = (O, B) => ({ x: O.left - B.left, y: O.top - B.top, w: O.width, h: O.height });
+// Joue le trajet P = [{ t, a, b }…] : bulle, contenu, voile, ombre. sens : 1 ouvre, -1 ferme. de : état de départ (fermée en pleine ouverture).
+function vole(back, sheet, el, O, P, sens, de, dy) {
+  const B = back.getBoundingClientRect(), R = sheet.getBoundingClientRect(), cs = getComputedStyle(sheet), plein = opaque(cs.backgroundColor) && !H.enVerre() ? cs.backgroundColor : 'var(--mv-fond)', col = teinte(el);
+  const o = boite(O, B), n = boite(R, B), f = Object.assign({}, n); o.rond = rayon(el, o.w, o.h) / (Math.min(o.w, o.h) / 2);
+  f.r = rayon(sheet, f.w, f.h); if (!parseFloat(cs.borderBottomLeftRadius)) f.h += f.r; // fenêtre posée en bas de l'écran : ses coins du bas restent dessous
+  f.y += dy || 0; const dep = de ? de.f : f, T = P[P.length - 1].t, D = Math.round(T * 1000), F = P.map(p => forme(o, dep, p.a, p.b));
+  const ombre = elt('mv-o'); Object.assign(ombre.style, { left: n.x + 'px', top: n.y + (dy || 0) + 'px', width: n.w + 'px', height: n.h + 'px', borderRadius: cs.borderRadius, boxShadow: cs.boxShadow });
+  const c1 = elt('mv-c', 6), c2 = col && elt('mv-c', 6), v = elt('mv-voile'); c1.style.color = plein; if (c2) c2.style.color = col;
+  sheet.classList.add('mv-plein'); sheet.style.transformOrigin = '0 0'; back.prepend(...[v, ombre, c1, c2].filter(Boolean)); back.classList.add('mv-sansfond');
+  // contenu : toujours entier dans la bulle, donc à l'échelle du plus petit côté
+  const taille = g => Math.min(g.w / n.w, g.h / f.h, 1.02), vis = F.map((g, i) => (sens > 0 ? born((taille(g) - 0.5) / 0.36, 0, 1) : Math.min(de ? de.vis : 1, born(1 - P[i].t / 0.13, 0, 1))));
+  const a = H.anim(sheet, F.map((g, i) => { const s = taille(g); return { transform: 'translate(' + (g.x + (g.w - n.w * s) / 2 - n.x).toFixed(2) + 'px,' + (g.y - n.y).toFixed(2) + 'px) scale(' + s.toFixed(4) + ')', opacity: +vis[i].toFixed(3), offset: P[i].t / T }; }), { duration: D, easing: 'linear', fill: sens > 0 ? 'none' : 'forwards' });
+  if (!a) { range(back, sheet); return null; }
+  const M = F.map(six), opt = { duration: D, easing: 'linear', fill: 'both' };
+  for (const c of [c1, c2]) if (c) for (let i = 0; i < 6; i++) H.anim(c.children[i], M.map((m, j) => ({ transform: m[i], offset: P[j].t / T })), opt);
+  const fondu = (e, a0, a1, d, dl) => H.anim(e, [{ opacity: a0 }, { opacity: a1 }], { duration: d, delay: dl || 0, easing: 'ease-in-out', fill: 'both' });
+  const V = back._vol = { a, etat: () => { const i = born(Math.round((a.currentTime || 0) / D * (F.length - 1)), 0, F.length - 1); return { f: F[i], vis: vis[i], t: a.currentTime || 0 }; } };
+  if (sens > 0) {
+    if (c2) fondu(c2, 1, 0, 190); else fondu(c1, 0, 1, 140);
+    fondu(v, 0, 1, 280); fondu(ombre, 0, 1, D * 0.4, D * 0.6); V.b = bulle(el, O, 1, 0);
+  } else {
+    const pose = P.find(p => Math.min(p.a, p.b) > 0.93) || P[P.length - 1], fin = Math.min(pose.t * 1000, D - 150); // la bulle touche le bouton : il réapparaît par-dessus
+    if (c2) fondu(c2, de ? born(1 - de.t / 190, 0, 1) : 0, 1, 190, 70);
+    fondu(v, de ? born(de.t / 280, 0, 1) : 1, 0, D * 0.75); fondu(ombre, de ? 0 : 1, 0, 110); V.b = bulle(el, O, -1, fin);
+    [c1, c2].forEach(c => { if (c) H.anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 90, delay: Math.max(fin + 60, 270), easing: 'linear', fill: 'forwards' }); });
+  }
+  return a;
+}
+// Trajet d'un ressort. La hauteur attend la largeur : la bulle reste ronde au début, puis devient la fenêtre (et l'inverse à la fermeture).
+const trajet = (k, c, sens) => H.springPts(k, c, 1, 0).map(p => { const a = sens > 0 ? p.x : 1 - p.x; return { t: p.t, a, b: 1 - Math.pow(Math.max(0, 1 - a), 1.5) }; });
 export function ouvre(back, sheet) {
-  if (back._vol) { back._vol = null; range(back, sheet); }
+  if (back._vol) { if (back._vol.b) back._vol.b(); back._vol = null; range(back, sheet); }
   if (back._mv) { const e = retrouve(back._mv); if (e) e.style.visibility = ''; back._mv = null; }
   if (!mvOn('ouvre') || !tap || performance.now() - tap.t > 700 || !tap.el.isConnected || sheet.contains(tap.el)) return null;
-  const el = tap.el, O = el.getBoundingClientRect(), R = sheet.getBoundingClientRect();
+  const el = tap.el, O = el.getBoundingClientRect();
   if (!O.width || O.bottom < 0 || O.top > innerHeight) return null;
-  const ox = born(O.left + O.width / 2 - R.left, 0, R.width), oy = O.top + O.height / 2 - R.top;
-  sheet.classList.add('mv-plein'); sheet.style.transformOrigin = ox.toFixed(1) + 'px ' + oy.toFixed(1) + 'px';
-  const t = matiere(el); sheet.appendChild(t); const v = voile(back);
-  const P = H.springPts(230, 25, 1, 0), T = P[P.length - 1].t, D = Math.round(T * 1000);
-  const a = H.anim(sheet, P.map(p => ({ transform: 'scale(' + (1 - (1 - petit) * p.x).toFixed(4) + ')', opacity: +born(p.t / 0.09, 0, 1).toFixed(3), offset: p.t / T })), { duration: D, easing: 'linear' });
-  if (!a) { range(back, sheet); return null; }
-  H.anim(t, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'cubic-bezier(.35,0,.5,1)', fill: 'forwards' });
-  H.anim(v, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
-  bulle(el, O, 1);
-  const V = back._vol = {}; back._mv = { el, act: el.dataset.act, id: el.dataset.id };
+  const a = vole(back, sheet, el, O, trajet(175, 24.5, 1), 1); if (!a) return null;
+  const V = back._vol; back._mv = { el, act: el.dataset.act, id: el.dataset.id };
   a.finished.then(() => { if (back._vol !== V) return; back._vol = null; range(back, sheet); verreRevient(sheet); }, () => {});
   return a;
 }
-// Le bouton lui-même gonfle et s'efface dans la fenêtre (ou en ressort) : une copie, posée par-dessus.
-function bulle(el, O, sens) {
-  const c = el.cloneNode(true); qa('[id]', c).forEach(x => x.removeAttribute('id')); c.removeAttribute('id'); qa('.mv-l', c).forEach(x => x.remove());
-  c.className += ' mv-b'; c.setAttribute('aria-hidden', 'true'); c.inert = true; c.style.cssText = 'left:' + O.left + 'px;top:' + O.top + 'px;width:' + O.width + 'px;height:' + O.height + 'px';
-  document.body.appendChild(c); el.style.visibility = 'hidden';
-  const g = O.width > 120 ? 1.04 : 1.7, K = [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(' + g + ')', opacity: 0 }], fin = () => { c.remove(); if (sens < 0) el.style.visibility = ''; };
-  const a = H.anim(c, sens > 0 ? K : K.reverse(), { duration: sens > 0 ? 170 : 190, delay: sens > 0 ? 0 : 130, easing: sens > 0 ? 'ease-out' : 'cubic-bezier(.2,1.3,.4,1)', fill: 'both' });
-  if (a) a.finished.then(fin, fin); else fin();
+// Une copie n'est jamais prise pour l'original : ni nom, ni action.
+const anonyme = c => { [c, ...qa('[id],[data-act],[data-id]', c)].forEach(x => ['id', 'data-act', 'data-id'].forEach(n => x.removeAttribute(n))); return c; };
+// Le bouton lui-même : une copie, à sa place exacte, qui s'efface dans la bulle (ou en ressort). Rangée dans des enveloppes sans boîte aux
+// mêmes classes que ses parents, elle garde son style. Renvoie de quoi tout remettre en place.
+function bulle(el, O, sens, dl) {
+  const c = anonyme(el.cloneNode(true)); qa('.mv-l', c).forEach(x => x.remove());
+  const k = el.offsetWidth ? O.width / el.offsetWidth : 1; // bouton encore gonflé par le doigt : la copie part de la même taille
+  c.classList.add('mv-b'); c.setAttribute('aria-hidden', 'true'); c.inert = true; c.style.cssText = 'left:' + (O.left + O.width / 2 - O.width / k / 2) + 'px;top:' + (O.top + O.height / 2 - O.height / k / 2) + 'px;width:' + O.width / k + 'px;height:' + O.height / k + 'px';
+  let E = c; for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const w = anonyme(p.cloneNode(false)); w.style.cssText = 'display:contents'; w.appendChild(E); E = w; }
+  E.classList.add('mv-env'); document.body.appendChild(E); el.style.visibility = 'hidden';
+  const s = 'scale(' + k.toFixed(4) + ')', large = O.width > 120;
+  const a = H.anim(c, sens > 0 ? [{ transform: s, opacity: 1 }, { transform: 'scale(' + (k * (large ? 1 : 1.12)).toFixed(4) + ')', opacity: 0 }] : [{ transform: large ? 'none' : 'scale(.86)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: sens > 0 ? (large ? 200 : 140) : 130, delay: dl, easing: 'ease-out', fill: 'both' });
+  const ote = () => { E.remove(); if (sens < 0) el.style.visibility = ''; }; if (sens > 0 && a) a.finished.then(ote, ote); else if (sens > 0) ote();
+  return ote;
 }
 function verreRevient(sheet) { // du fond plein au verre, sans que ça se voie
   if (!H.enVerre()) return; qa('.mv-f', sheet).forEach(x => x.remove());
@@ -180,18 +223,15 @@ function verreRevient(sheet) { // du fond plein au verre, sans que ça se voie
   const x = H.anim(f, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' }), ote = () => f.remove(); if (x) x.finished.then(ote, ote); else ote();
 }
 export function ferme(back, sheet, fromY) {
-  const o = back._mv; back._mv = null; if (back._vol) { back._vol = null; range(back, sheet); } if (!o) return null;
+  const o = back._mv, W = back._vol; let de = null; back._mv = null;
+  if (W) { de = W.etat(); if (W.b) W.b(); W.a.cancel(); back._vol = null; range(back, sheet); } // fermée en pleine ouverture : elle repart de la forme affichée
+  if (!o) return null;
   const el = retrouve(o); if (el) el.style.visibility = ''; if (o.el !== el) o.el.style.visibility = '';
   const O = el && el.getBoundingClientRect();
   if (!mvOn('ouvre') || !O || !O.width || O.bottom < 40 || O.top > innerHeight - 10 || o.perdu) return null;
-  const R = sheet.getBoundingClientRect(), ox = born(O.left + O.width / 2 - R.left, 0, R.width), oy = O.top + O.height / 2 - R.top, dy = fromY || 0;
-  qa('.mv-f', sheet).forEach(x => x.remove()); sheet.classList.add('mv-plein'); sheet.style.transformOrigin = ox.toFixed(1) + 'px ' + oy.toFixed(1) + 'px';
-  const t = matiere(el); sheet.appendChild(t); const v = voile(back), D = 300, opt = { duration: D, fill: 'forwards' };
-  const a = H.anim(sheet, [{ transform: 'translateY(' + dy + 'px) scale(1)', opacity: 1, easing: 'cubic-bezier(.45,.05,.3,1)' }, { opacity: 1, offset: 0.55, easing: 'ease-in' }, { transform: 'translateY(0px) scale(' + petit + ')', opacity: 0 }], opt);
-  if (!a) { range(back, sheet); return null; }
-  H.anim(t, [{ opacity: 0 }, { opacity: 0.9 }], { duration: D * 0.8, easing: 'ease-in', fill: 'forwards' }); H.anim(v, [{ opacity: 1 }, { opacity: 0 }], { duration: D, easing: 'ease-in-out', fill: 'forwards' });
-  bulle(el, O, -1);
-  const V = back._vol = {}, fin = () => { if (back._vol !== V) return; back._vol = null; range(back, sheet); };
+  qa('.mv-f', sheet).forEach(x => x.remove());
+  const a = vole(back, sheet, el, O, trajet(200, 27, -1), -1, de, fromY); if (!a) return null;
+  const V = back._vol, fin = () => { V.b(); if (back._vol !== V) return; back._vol = null; range(back, sheet); };
   a.finished.then(() => setTimeout(fin, 0), fin);
   return a;
 }
@@ -209,7 +249,7 @@ export function passage(el, dir, fait, vite) {
   if (!mvOn('glisse') || !el || !el.offsetWidth) { fait(false); return; }
   const cs = getComputedStyle(el), de = { transform: cs.transform === 'none' ? 'translateX(0px)' : cs.transform, opacity: cs.opacity };
   const a = H.anim(el, [de, { transform: 'translateX(' + -dir * (vite ? innerWidth * 0.55 : 34) + 'px)', opacity: 0 }], { duration: vite ? 150 : 110, easing: 'cubic-bezier(.25,.6,.5,1)', fill: 'forwards' });
-  let t = 0; const va = PASSE = () => { if (PASSE !== va) return; PASSE = null; clearTimeout(t); fait(true); if (a) a.cancel(); };
+  let t = 0; const va = PASSE = () => { if (PASSE !== va) return; PASSE = null; clearTimeout(t); try { fait(true); } finally { if (a) a.cancel(); } }; // jamais d'écran laissé invisible, même après une erreur
   t = setTimeout(va, vite ? 100 : 70);
 }
 export function arrive(racine, dir, loin, sel) {
@@ -275,7 +315,8 @@ function doigtInit() {
   }, { passive: true });
   document.addEventListener('pointermove', e => { // comme du gel : le bouton s'étire vers le doigt
     if (!cur || e.pointerId !== cur.id || !cur.gel) return;
-    const m = v => 15 * (1 - Math.exp(-Math.abs(v) / 90)) * Math.sign(v), x = m(e.clientX - cur.x0), y = m(e.clientY - cur.y0);
+    const m = v => 15 * (1 - Math.exp(-Math.max(0, Math.abs(v) - 7) / 90)) * Math.sign(v), // 7 px de marge : un pouce qui roule ne décale pas le bouton
+      x = m(e.clientX - cur.x0), y = m(e.clientY - cur.y0);
     cur.f = { x, y, s: cur.s }; cur.gel.style.transition = 'none'; cur.gel.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + (1 + cur.s) + ')';
   }, { passive: true });
   addEventListener('pointerup', lache); addEventListener('pointercancel', lache);
@@ -287,7 +328,7 @@ function doigtInit() {
 // progressivement, ce qui apparaît grossit en douceur, ce qui part rétrécit, le reste glisse à sa nouvelle place. Transform et opacité seulement.
 const BLOC = '.hero,.card,.page-intro,.set-list,.set-foot,.mini';
 const PIECE = '.row,.group-head,.card-head,.seg,.field,.check,.btn-row,.sheet-head,.sheet-actions,.bg-row,.top-row,.ring-row,.color-head,.uc-line,.uc-ask,.hint,.error,.preview,.stack-s,.chart-wrap,.ring-wrap,.tbl-wrap,.hero-top,.hero-sub,.big,.quick,.minis,.fonds,.accents,.cal-head,.cal-grid,.cal-months,.days-grid,.mini-legend,.chart-legend,.chart-head,.pc-row,.rp-line,.rp-bar,.fix-main,.an-leg,.btn,h3,p,label,dl>div,.set-list>button';
-const VIF = { memo: new Map(), mo: null, cle: '', saisie: 0, saute: false, t: 0 };
+const VIF = { memo: new Map(), mo: null, cle: '', saisie: -1e6, saute: false, t: -1e6 };
 const montre = e => e.offsetHeight > 0 && e.offsetWidth > 0;
 function pieces(box) {
   const out = [], va = e => { for (const k of e.children) { if (/(^| )mv-/.test(k.className && k.className.baseVal === undefined ? k.className : '') || k.classList.contains('seg-ind') || !montre(k) || k.matches(BLOC)) continue; if (k.matches(PIECE) || !k.querySelector(PIECE)) out.push(k); else va(k); } };
@@ -313,7 +354,7 @@ function photo(copies) {
   return m;
 }
 // Copie d'un élément, dans des enveloppes sans boîte aux mêmes classes que ses parents : elle garde son style une fois rangée à part.
-function copie(e, box) { const c = e.cloneNode(true); c._env = []; for (let p = e.parentElement; p && p !== box; p = p.parentElement) { const w = p.cloneNode(false); w.removeAttribute('id'); w.style.cssText = 'display:contents'; c._env.push(w); } c.removeAttribute('id'); qa('[id]', c).forEach(x => x.removeAttribute('id')); qa('.mv-l,.mv-ch', c).forEach(x => x.remove()); c.classList.remove('mv-roule'); return c; }
+function copie(e, box) { const c = e.cloneNode(true); c._env = []; for (let p = e.parentElement; p && p !== box; p = p.parentElement) { const w = p.cloneNode(false); w.removeAttribute('id'); w.style.cssText = 'display:contents'; c._env.push(w); } anonyme(c); qa('.mv-l,.mv-ch', c).forEach(x => x.remove()); c.classList.remove('mv-roule'); return c; }
 const memorise = copies => { if (mvOn('listes')) VIF.memo = photo(copies); };
 const cale = e => { const t = getComputedStyle(e).transform; if (t === 'none') return 0; const m = t.match(/-?[\d.]+(e-?\d+)?/g); return m ? +m[m.length === 16 ? 13 : 5] || 0 : 0; };
 function compare() {

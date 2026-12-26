@@ -1,6 +1,6 @@
 // Contrôles visuels, à lancer avant de montrer quoi que ce soit au propriétaire dès qu'un style, un fond, une animation ou un écran change.
 // Chacun attrape une erreur qu'il a déjà dû signaler (voir « Erreurs déjà reprises » dans CLAUDE.md).
-// node tests/visuel/tout.mjs [clarte fusion coupures fluide gestes chaos]   (~10 min pour tout)
+// node tests/visuel/tout.mjs [clarte fusion coupures bulle fluide gestes chaos]   (~10 min pour tout)
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ const ICI = fileURLToPath(new URL('.', import.meta.url)), C = [
   ['clarte', 'Couleurs claires en sombre ou l\'inverse, haut de l\'écran au défilement'],
   ['fusion', 'Un style qui déborde sur un autre'],
   ['coupures', 'Changements brusques, sans animation'],
+  ['bulle', 'La fenêtre part ronde du bouton et y rentre ronde ; ni le bouton ni la page ne se décalent'],
   ['fluide', 'Arrêts en changeant d\'onglet'],
   ['gestes', 'Arrêts dans les autres gestes (+, mois, menus, cartes)'],
   ['chaos', 'Touchers rapides au hasard : tout finit à sa place'],

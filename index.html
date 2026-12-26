@@ -34,6 +34,7 @@
       d.setAttribute('data-style', st);
       if (st === 'bulle' && /^(menthe|lavande|perle)$/.test(bu || '')) d.setAttribute('data-pal', bu);
     } else {
+      d.setAttribute('data-look', '2'); // verre refait (src/look.css)
       if (g('pf-noir') === '1') d.setAttribute('data-noir', '');
       // patch 11 : fond (et sa couleur s'il est uni), réglés pour cet appareil
       var fo = g('pf-fond'); if (/^(aurore|halo|lumiere|crepuscule|soie|uni)$/.test(fo || '')) d.setAttribute('data-fond', fo);

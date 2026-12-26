@@ -179,6 +179,7 @@ const APP = {
   teinte: TEINTE_KEYS.includes(lsGet('pf-teinte')) ? lsGet('pf-teinte') : 'neutre',
   style: STYLE_KEYS.includes(lsGet('pf-style')) ? lsGet('pf-style') : 'verre', // patch 14
   bulle: BULLE_KEYS.includes(lsGet('pf-bulle')) ? lsGet('pf-bulle') : 'ciel',
+  look: '2', // patch 14 : verre refait (validé par le propriétaire le 26/12/2026), seulement avec le style Verre ; null = verre d'avant, pour les tests
   // Sans choix de la personne : effets réduits d'office sur les téléphones à 2 Go de mémoire ou moins.
   effets: lsGet('pf-effets') === 'reduits' || (!lsGet('pf-effets') && navigator.deviceMemory && navigator.deviceMemory <= 2) ? 'reduits' : 'normal',
 };
@@ -197,7 +198,7 @@ function applyAppearance() {
   d.setAttribute('data-scheme', dark ? 'dark' : 'light');
   const verre = enVerre(), attr = (n, v) => { if (v == null) d.removeAttribute(n); else d.setAttribute(n, v); };
   attr('data-style', verre ? null : APP.style);
-  attr('data-look', verre && APP.look ? APP.look : null); // le nouveau look n'existe que dans le Verre : jamais mélangé à un autre style (retour du 25/12/2026)
+  attr('data-look', verre ? APP.look : null); // verre refait : jamais mélangé à un autre style (retour du 25/12/2026)
   attr('data-pal', APP.style === 'bulle' && APP.bulle !== 'ciel' ? APP.bulle : null);
   attr('data-noir', APP.noir && verre ? '' : null);
   if (APP.texte === 'grand') d.setAttribute('data-texte', 'grand'); else d.removeAttribute('data-texte');
@@ -233,7 +234,7 @@ function barres() {
 }
 // Fondu enchaîné de toute la page (jamais un changement sec) ; navigateur sans fondu ou « Effets réduits » : tout de suite.
 function fondu(go) {
-  if (document.startViewTransition && motionOK()) { try { document.startViewTransition(() => { sauteVif(); go(); }); return; } catch (e) { /* tout de suite */ } }
+  if (document.startViewTransition && motionOK()) { try { const t = document.startViewTransition(() => { sauteVif(); go(); }), rien = () => {}; t.ready.catch(rien); t.finished.catch(rien); return; } catch (e) { /* tout de suite */ } } // fondu interrompu (écran tourné, deux réglages de suite) : le réglage est appliqué quand même
   go();
 }
 function setAppearance(k, v) {
@@ -2014,7 +2015,7 @@ function poseMontant(el, t) {
   const s = document.createElement('small'); s.textContent = t.slice(i); el.replaceChildren(t.slice(0, i), s);
 }
 function setHero(v) {
-  const el = $('#hero-amount'), t2 = $('#ctx .mt2 b'); if (t2) { t2.dataset.c = eur(v); t2.className = el.className.replace('big', ''); }
+  const el = $('#hero-amount'), t2 = $('#ctx .mt2 b'); if (t2) { fitBig(t2, v); t2.dataset.c = eur(v); t2.className = el.className.replace('big', ''); }
   fitBig(el, v, heroVal || 0);
   cancelAnimationFrame(heroRaf);
   if (heroVal == null || !motionOK() || heroVal === v || $('#v-mois').hidden) { poseMontant(el, eur(v)); heroVal = v; return; }
@@ -3934,6 +3935,14 @@ function closeLayer(back, sheet, fromY) {
   }, () => {});
 }
 const layerOpen = back => !back.hidden && !back.dataset.closing;
+// Page immobile derrière une fenêtre. PC (retour du 26/12/2026, « le + se décale à droite ») : retirer la barre de défilement élargissait la page
+// de quelques pixels ; elle reste donc en place, et la molette ne fait défiler que la fenêtre.
+const fige = on => { document.body.style.overflow = on && innerWidth <= document.documentElement.clientWidth ? 'hidden' : ''; };
+$$('.backdrop').forEach(b => b.addEventListener('wheel', e => {
+  if (e.ctrlKey) return;
+  for (let n = e.target; n && n !== b; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return;
+  e.preventDefault();
+}, { passive: false }));
 
 /* ---------- panneau d'information (nouveautés, détails) ---------- */
 const pbg = $('#panel-bg'), panel = $('#panel');
@@ -3947,7 +3956,7 @@ function openPanel(title, html) {
   $('#panel-body').innerHTML = html;
   panel.scrollTop = 0;
   openLayer(pbg, panel);
-  document.body.style.overflow = 'hidden';
+  fige(true);
   panel.focus({ preventScroll: true }); // pour le clavier et les lecteurs d'écran, sans cadre de focus sur le bouton
 }
 function closePanel() {
@@ -3955,7 +3964,7 @@ function closePanel() {
   soldeAsk = false;
   closeLayer(pbg, panel);
   setTimeout(renderTutoBanner, 260);
-  if (!layerOpen(bg)) document.body.style.overflow = '';
+  if (!layerOpen(bg)) fige(false);
   if (panelFocus && panelFocus.focus && document.contains(panelFocus)) { try { panelFocus.focus(); } catch (e) { /* ignoré */ } }
 }
 $('#panel-close').addEventListener('click', closePanel);
@@ -4062,7 +4071,7 @@ function openSheet(o) {
     $('#f-urssaf').checked = d.v.urssaf; $('#f-epstart').value = d.v.epstart; $('#f-mens').value = d.v.mens;
     $('#f-error').textContent = '';
     const op = openLayer(bg, form);
-    document.body.style.overflow = 'hidden';
+    fige(true);
     syncSheet(); catUi(); draftUi();
     const fa = () => curseurMontant(false);
     if (op) op.finished.then(fa, () => {}); else setTimeout(fa, 60);
@@ -4100,7 +4109,7 @@ function openSheet(o) {
   guessQui(); F.qui0 = F.qui; // patch 13
   if (mvOn('ouvre')) { bg._vol = {}; bg.hidden = false; delete bg.dataset.closing; syncSheet(); catUi(); } // taille finale connue avant de partir du bouton
   const opening = openLayer(bg, form);
-  document.body.style.overflow = 'hidden';
+  fige(true);
   syncSheet(); catUi(); draftUi();
   F.sig0 = sheetSig();
   // Le clavier s'ouvre une fois la fenêtre en place : les deux mouvements ne se gênent pas.
@@ -4117,7 +4126,7 @@ function closeSheet(soft, fromY) {
     DRAFT = { F: Object.assign({}, F, { orig: F.orig ? { id: F.orig.id } : null }), v: sheetVals() };
   }
   closeLayer(bg, form, fromY);
-  if (!layerOpen(pbg)) document.body.style.overflow = '';
+  if (!layerOpen(pbg)) fige(false);
   if (lastFocus && lastFocus.focus && document.contains(lastFocus)) { try { lastFocus.focus(); } catch (e) { /* ignoré */ } }
   setTimeout(() => draftUi(true), 240); // la pilule arrive une fois la fenêtre descendue
 }
@@ -4899,7 +4908,8 @@ if (isNative) {
 }
 // Tests uniquement (tests/vite.config.js) : simule le clavier d'Android 15, qui recouvre sans redimensionner.
 /* global __PFLOW_TEST__ */
-if (typeof __PFLOW_TEST__ !== 'undefined') window.__MV__ = o => { Object.assign(MV, o); if ('look' in o) { APP.look = o.look; delete MV.look; } applyAppearance(); mvSync(); ctxHtml = ''; if (S.ready) { render(); positionIndicator(false); } }; // démo : avant / après
+if (typeof __PFLOW_TEST__ !== 'undefined') window.__MV__ = o => { Object.assign(MV, o); if ('look' in o) { APP.look = o.look; delete MV.look; } applyAppearance(); mvSync(); ctxHtml = ''; if (S.ready) { render(); positionIndicator(false); } }; // tests et démo : avant / après
+if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage() && !$('.mv-g'); // l'écran demandé est là, plus rien de l'ancien
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__pfSetKeyboard = h => { KB.native = h; kbUpdate(); };
 
 /* ---------- navigation ---------- */
@@ -5036,7 +5046,7 @@ function setYear(y, dir) {
   const grid = () => $('#v-mois .month-grid');
   host.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || !S.ready || e.target.closest('input,select,textarea,label,#sim')) return;
-    on = true; lock = null; dx = 0; t0 = performance.now(); x0 = e.clientX; y0 = e.clientY; pid = e.pointerId;
+    on = true; lock = null; dx = 0; t0 = e.timeStamp; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId;
   });
   host.addEventListener('pointermove', e => {
     if (!on || e.pointerId !== pid) return;
@@ -5053,7 +5063,7 @@ function setYear(y, dir) {
     if (lock !== 'x') return;
     { const g0 = grid(); setTimeout(() => { if (!on) g0.style.willChange = ''; }, 420); }
     until = Date.now() + 400; // le « clic » qui suit le glissement ne doit rien ouvrir
-    const gl = mvOn('glisse'), g = grid(), off = dx * (gl ? 1 : 0.35), vif = gl && Math.abs(dx) > 24 && Math.abs(dx) / (performance.now() - t0) > 0.45;
+    const gl = mvOn('glisse'), g = grid(), off = dx * (gl ? 1 : 0.35), vif = gl && Math.abs(dx) > 24 && Math.abs(dx) / (e.timeStamp - t0) > 0.45;
     if (gl && !cancel && (Math.abs(dx) > 90 || vif)) { const s = dx < 0 ? 1 : -1; g.dataset.mv = '1'; setMonth(addM(S.month, s), s, true); return; }
     g.style.transform = ''; g.style.opacity = '';
     if (gl) { springAnim(g, SPR.glisse, p => 'translateX(' + (off * p).toFixed(2) + 'px)'); return; }
@@ -6264,6 +6274,7 @@ function tutoSteps(depuis) {
     { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année\u00a0: ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
     { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages\u00a0: couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte\u00a0: verrouille Pofly avec ton empreinte.' },
     { el: regl, d: '0.2.4', t: 'Change le style de Pofly dans Réglages → Apparence\u00a0: Verre, Relief, Bulle ou Calculette.' },
+    mvOn('barre') ? { el: ['.tabbar .tab-bg', '.tabbar'], d: '0.2.4', t: 'Glisse le doigt sur la barre du bas\u00a0: la goutte te suit jusqu\'à l\'écran voulu.' } : null,
     foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer\u00a0: invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
       : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne\u00a0: la part de chacun, et chacun sur son téléphone.' },
     { el: regl, d: '0.2.2', t: 'Une idée\u00a0? Réglages → Tes idées\u00a0: propose-la et vote pour les prochaines nouveautés.' },

@@ -165,9 +165,15 @@ async function open(cfg, docs, opts = {}) {
       { name: 'PFlowNative', methods: m(['authorizeDrive', 'saveFile', 'openUpdatePage', 'setSystemBars', 'authenticate', 'setPrivacy']) },
       ...['App', 'Keyboard'].map(name => ({ name, methods: [...m(['addListener'], 'callback'), ...m(['removeListener', 'exitApp', 'getInfo'])] })) ] };
   }, opts.refuse || []);
+  // Patch 14 : au toucher, l'ancien écran part d'abord, le nouveau arrive ~70 ms après, et ce qui part s'efface en ~180 ms. Après chaque
+  // clic, on attend que ce soit fini (page.click et locator.click passent tous les deux par le cadre de la page).
+  const cadre = page.mainFrame(), clic = cadre.click.bind(cadre);
+  cadre.click = async (...a) => { const r = await clic(...a); await page.waitForFunction(() => !window.__REPOS__ || window.__REPOS__(), null, { timeout: 1500 }).catch(() => {}); return r; };
   await page.goto(URL_APP);
   return { ctx, page, errors };
 }
+// Patch 14 : attend que ce qui part ait fini de s'effacer (copie posée 180 ms par mouvement.js).
+const calme = page => page.waitForFunction(() => window.__REPOS__(), null, { timeout: 2000 }).catch(() => {});
 async function waitApp(page) {
   // L'appli s'ouvre sur la dernière vue utilisée (#mois, #reglages…) : montant du mois chargé, ou données synchronisées.
   await until(page, () => { const a = document.getElementById('app'); const h = document.getElementById('hero-amount'); return a && !a.hidden && ((h && h.textContent !== '…') || (location.hash.length > 1 && location.hash !== '#mois' && document.querySelector('.top .sync').dataset.s === 'ok')); }, null, 'l\'appli s\'affiche');
@@ -976,18 +982,18 @@ async function scenarioApparence(cfg, fx, tag) {
   const bgc = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await reglages(page, 'apparence');
   await page.click('[data-act="theme"][data-t="sombre"]');
-  check(await attr('data-scheme') === 'dark', 'thème sombre appliqué');
+  await until(page, () => document.documentElement.getAttribute('data-scheme') === 'dark', null, 'thème sombre appliqué'); // patch 14 : en fondu
   await page.click('#noir-toggle');
-  check(await attr('data-noir') === '' && await bgc() === 'rgb(0, 0, 0)', 'noir absolu : fond noir pur');
+  await until(page, () => document.documentElement.getAttribute('data-noir') === '' && getComputedStyle(document.body).backgroundColor === 'rgb(0, 0, 0)', null, 'noir absolu : fond noir pur');
   await page.screenshot({ path: join(OUT, tag + '-noir.png'), fullPage: true });
   await page.click('[data-act="theme"][data-t="clair"]');
-  check(await attr('data-scheme') === 'light' && await bgc() !== 'rgb(0, 0, 0)', 'thème clair : le noir absolu ne s\'applique pas');
+  await until(page, () => document.documentElement.getAttribute('data-scheme') === 'light', null, 'thème clair appliqué'); check(await bgc() !== 'rgb(0, 0, 0)', 'thème clair : le noir absolu ne s\'applique pas');
   const fs0 = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
-  await page.click('[data-act="texte"][data-t="grand"]');
+  await page.click('[data-act="texte"][data-t="grand"]'); await until(page, () => document.documentElement.getAttribute('data-texte') === 'grand', null, 'grand texte appliqué');
   const fs1 = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
   check(fs1 > fs0, 'grand texte (' + fs0 + ' → ' + fs1 + ' px)');
   await page.click('#effets-toggle');
-  check(await attr('data-effets') === 'reduits', 'effets réduits');
+  await until(page, () => document.documentElement.getAttribute('data-effets') === 'reduits', null, 'effets réduits');
   const ls = await page.evaluate(() => [localStorage.getItem('pf-theme'), localStorage.getItem('pf-noir'), localStorage.getItem('pf-texte'), localStorage.getItem('pf-effets')].join());
   check(ls === 'clair,1,grand,reduits', 'apparence gardée sur cet appareil (' + ls + ')');
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'apparence : rien n\'est écrit dans le compte');
@@ -1017,18 +1023,21 @@ async function scenarioNavigation(cfg, fx, tag) {
   await waitApp(page);
   if (cfg.isMobile && cfg.viewport.width < 900) {
     // Glisser vers la gauche → mois suivant ; vers la droite → mois précédent
-    const swipe = async dx => page.evaluate(dx => {
+    const swipe = async (dx, lent) => page.evaluate(async ([dx, lent]) => {
       const h = document.getElementById('v-mois'), r = h.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 200;
       const ev = (t, cx) => h.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: cx, clientY: y, bubbles: true }));
-      ev('pointerdown', x); for (let i = 1; i <= 6; i++) ev('pointermove', x + dx * i / 6); ev('pointerup', x + dx);
-    }, dx);
+      ev('pointerdown', x); for (let i = 1; i <= 6; i++) { if (lent) await new Promise(r => setTimeout(r, 40)); ev('pointermove', x + dx * i / 6); } ev('pointerup', x + dx);
+    }, [dx, !!lent]);
     await swipe(-160);
     await until(page, () => document.querySelector('#ctx h1').textContent === 'Avril 2026', null, 'glisser à gauche : mois suivant');
     await swipe(160); await swipe(160);
     await until(page, () => document.querySelector('#ctx h1').textContent === 'Février 2026', null, 'glisser à droite : mois précédent');
-    await swipe(30);
+    await swipe(30, true);
     await page.waitForTimeout(200);
     check(await page.locator('#ctx h1').innerText() === 'Février 2026', 'petit glissement : rien ne change');
+    check(await page.evaluate(() => { const g = document.querySelector('#v-mois .month-grid'); return !g.style.transform && !g.style.opacity; }), 'petit glissement : le mois revient à sa place');
+    await swipe(-60); await until(page, () => document.querySelector('#ctx h1').textContent === 'Mars 2026' && !document.querySelector('#v-mois .month-grid').style.transform, null, 'geste vif et court : mois suivant'); await swipe(60);
+    await until(page, () => document.querySelector('#ctx h1').textContent === 'Février 2026', null, 'geste vif et court : retour');
     check(await page.locator('.tabbar .fab').isVisible(), 'bouton + au centre de la barre');
     await reglages(page);
     await until(page, () => getComputedStyle(document.querySelector('.tabbar .fab')).opacity === '0', null, 'bouton + masqué dans Réglages');
@@ -1832,7 +1841,7 @@ async function scenarioPatch10(cfg, fx, tag) {
   check(/chargesfixes·5/i.test(await fixed()) && /Créditvoiture.*Banqueetcrédits·le5/.test(await fixed()), 'Mois : mensualité dans les charges fixes, rangée dans Banque et crédits, le 5 (' + (await fixed()).slice(-420) + ')');
   check((await fixed()).includes('12mars·payéenplus'), 'Mois : remboursement en plus dans les dépenses ponctuelles, à sa date');
   await page.locator('[data-act="view"][data-view="fixes"]:visible').click();
-  check((await page.locator('#fix-list').innerText().then(clean)).includes('jusqu\'àjuil.2027'), 'Fixes : dette dans les charges, avec sa fin');
+  await until(page, () => /jusqu'à\s*juil\.\s*2027/.test(document.getElementById('fix-list').innerText), null, 'Fixes : dette dans les charges, avec sa fin');
   await page.click('[data-act="toggle-ended"]');
   await until(page, () => document.getElementById('fix-list').innerText.includes('Ancien prêt'), null, 'Fixes → Terminés : dette soldée gardée');
   await mois(page);
@@ -2504,7 +2513,7 @@ async function scenarioGoutte(cfg, fx) {
   await page.evaluate(() => { document.documentElement.style.removeProperty('--u'); const [a, b] = document.querySelectorAll('#hero-mode button'), v = a.getAttribute('aria-pressed'); a.setAttribute('aria-pressed', b.getAttribute('aria-pressed')); b.setAttribute('aria-pressed', v); });
   await page.waitForTimeout(150);
   check(await cale() < 0.1, 'choix changé sans toucher : le fond suit');
-  check(await page.evaluate(() => { const r = document.documentElement, s = document.getElementById('hero-mode'); return !r.classList.contains('lg') || (getComputedStyle(s).backdropFilter === 'none' && getComputedStyle(s, '::before').backdropFilter.includes('url(')); }), 'sélecteur : verre sur une couche à part, derrière les boutons');
+  check(await page.evaluate(() => { const r = document.documentElement, s = document.getElementById('hero-mode'); return !r.classList.contains('lg') || (getComputedStyle(s).backdropFilter === 'none' && getComputedStyle(s, '::before').backdropFilter === 'none'); }), 'sélecteur : aucun verre à recalculer pendant qu\'il glisse (patch 14)');
   noErr(errors);
   await ctx.close();
 }
@@ -2706,7 +2715,7 @@ async function scenarioPatch12(cfg, fx, tag) {
   await until(page, () => !!document.querySelector('.pop-mcal .dots'), null, 'calendrier : opérations par défaut');
   await page.evaluate(() => { window.__mc = document.getElementById('mc-mode'); });
   await page.click('#mc-mode [data-v="dep"]');
-  await until(page, () => !!document.querySelector('.mcal.heat .hq4') && window.__mc === document.getElementById('mc-mode'), null, 'calendrier : dépenses, même interrupteur');
+  await until(page, () => !!document.querySelector('.mcal.heat .hq4') && window.__mc === document.getElementById('mc-mode'), null, 'calendrier : dépenses, même interrupteur'); await calme(page);
   check((await txt12('.heat-leg')).includes(eur(E.mars.dep) + 'enmars'), 'calendrier : total = dépenses du mois (' + await txt12('.heat-leg') + ')');
   check(clean(await page.locator('.mcal [data-d="5"]').innerText()) === '5530', 'calendrier : le 5, loyer et crédit = 530 € (' + clean(await page.locator('.mcal [data-d="5"]').innerText()) + ')');
   await page.locator('.pop-mcal [data-mc="prev"]').click();
@@ -2736,6 +2745,7 @@ async function scenarioPatch12(cfg, fx, tag) {
   check(clean(v3) === '973€' && pts === 10, 'courbe : mars à 973 €, prévisions en pointillés jusqu\'en décembre (' + v3 + ', ' + pts + ')');
   check((await txt12('#y-period')).includes('pointillés') && (await txt12('#chart-legend')).includes('Prévu'), 'courbe : légende');
   check(await page.evaluate(() => /-\d/.test(document.querySelector('#chart').textContent.replace(/−/g, '-')) === !!document.querySelector('#chart .courbe .neg')), 'courbe : rouge seulement sous 0');
+  await page.locator('#chart .bar-g[data-i="2"] .b-hit').scrollIntoViewIfNeeded(); await page.waitForTimeout(500); // un défilement encore en cours refermerait la bulle
   await page.locator('#chart .bar-g[data-i="2"] .b-hit').click();
   await until(page, () => !document.getElementById('bubble').hidden && /Mars 2026/.test(document.getElementById('bubble').textContent), null, 'courbe : la bulle du mois marche');
   await page.evaluate(() => { const r = document.querySelector('#y-mode [data-v="reste"]'); r.scrollIntoView({ block: 'center' }); }); await page.click('#y-mode [data-v="reste"]');
@@ -2921,7 +2931,7 @@ async function scenarioPatch13(cfg, fx, tag) {
   check(await page.isHidden('#f-qui-field'), 'sans foyer : pas de « Qui ? »'); await page.click('#sheet-close'); await sheetShut(page);
   await reglages(page, 'foyer');
   const membre = async (nom, o = {}) => {
-    await page.locator('[data-act="mb-add"]:visible').click(); await until(page, () => !document.getElementById('panel-bg').hidden, null, 'nouvelle personne');
+    await calme(page); await page.locator('[data-act="mb-add"]:visible').click(); await until(page, () => !document.getElementById('panel-bg').hidden, null, 'nouvelle personne');
     await page.fill('#mb-nom', nom); if (o.pro != null) await page.click('#mb-pro [data-v="' + o.pro + '"]'); if (o.taux != null) await page.fill('#mb-taux', o.taux);
     await page.click('[data-act="mb-save"]');
   };
@@ -2951,7 +2961,8 @@ async function scenarioPatch13(cfg, fx, tag) {
   await ajoute(page, 'revenu', '1000', 'Atelier', { q: m0 });
   check(Math.abs(num((await legend(page)).find(([k]) => k.startsWith('URSSAF'))[1]) - (E.mars.urssaf + 123)) < 0.005 && (await T(page, '#lists .row:has-text("Atelier")')).includes('URSSAF−123,00€'.replace('−', (await T(page, '#lists .row:has-text("Atelier")')).includes('−123') ? '−' : '-')), 'URSSAF : chacun à son taux (' + JSON.stringify(await legend(page)) + ')');
   // Relecture d'avant la 0.2.2 : cumul de l'année identique après un retrait (les mois à une seule personne manquaient).
-  const sommeAn = async () => { await vue(page, 'annee'); await page.waitForTimeout(700); return page.$$eval('#y-pc .pc-row .row-amt', as => Math.round(as.reduce((t, a) => { const x = a.firstChild.textContent; return t + (a.classList.contains('neg') ? -1 : 1) * Number(x.replace(/[^\d,]/g, '').replace(',', '.')); }, 0) * 100) / 100); };
+  const sommeAn = async () => { await vue(page, 'annee'); await page.waitForTimeout(1300); // le bas de l'Année se dessine après l'arrivée de l'écran
+    return page.$$eval('#y-pc .pc-row .row-amt', as => Math.round(as.reduce((t, a) => { const x = a.firstChild.textContent; return t + (a.classList.contains('neg') ? -1 : 1) * Number(x.replace(/[^\d,]/g, '').replace(',', '.')); }, 0) * 100) / 100); };
   const an0 = await sommeAn();
   // Retirer : confirmation, le passé garde son nom, « Annuler », et la personne qui revient retrouve ses opérations
   await reglages(page, 'foyer'); await page.click('[data-act="mb-open"][data-id="' + m0 + '"]'); await page.click('[data-act="mb-del"]');
@@ -3150,7 +3161,7 @@ async function scenarioIdees(cfg, fx, tag) {
   // Suivi : une ligne, rien de personnel ; coupé = effacé
   db = await dump(page); const st = Object.entries(db).filter(([k]) => k.startsWith('stats/'));
   check(st.length === 1 && /^stats\/uid-test_(pc|mobile)$/.test(st[0][0]) && Object.keys(st[0][1]).sort().join() === 'cree,jour,plateforme,version' && st[0][1].jour === D.date, 'suivi : une ligne, quatre champs (' + JSON.stringify(st) + ')');
-  await reglages(page, 'apropos'); await page.click('#suivi-toggle', { force: true }); await until(page, () => !Object.keys(window.__PFLOW_DB__.dump()).some(k => k.startsWith('stats/')), null, 'suivi coupé : ligne effacée');
+  await reglages(page, 'apropos'); await page.waitForTimeout(700); await page.click('#suivi-toggle', { force: true }); await until(page, () => !Object.keys(window.__PFLOW_DB__.dump()).some(k => k.startsWith('stats/')), null, 'suivi coupé : ligne effacée');
   await page.reload(); await waitApp(page); await page.waitForTimeout(300); check(!Object.keys(await dump(page)).some(k => k.startsWith('stats/')), 'suivi coupé : reste coupé à la réouverture');
   noErr(errors, 'idées'); await ctx.close();
 
@@ -3202,6 +3213,7 @@ async function scenarioPatch14(cfg, fx, tag) {
   const pick = async (k, label) => { await page.click('#styles [data-t="' + k + '"]'); await until(page, k => (document.documentElement.getAttribute('data-style') || 'verre') === k && document.querySelector('#styles [data-t="' + k + '"]').getAttribute('aria-pressed') === 'true', k, label); await page.waitForTimeout(500); };
   check(await attr('data-style') === null && await attr('data-fond') === 'aurore' && await attr('data-noir') === '', 'style inconnu : verre, avec le fond et le noir choisis');
   const verre0 = await lg();
+  check(await attr('data-look') === '2', 'verre refait : appliqué au style Verre');
   await reglages(page, 'apparence');
   check(await page.locator('#styles .fond-t').count() === 4 && await page.getAttribute('#styles [data-t="verre"]', 'aria-pressed') === 'true', 'styles : 4 tuiles, « Verre » par défaut');
   check(await page.isVisible('#fond-card') && await page.isVisible('#noir-row') && await page.isHidden('#bulles'), 'verre : fond et noir absolu réglables, pas de couleurs de Bulle');
@@ -3209,6 +3221,7 @@ async function scenarioPatch14(cfg, fx, tag) {
   for (const [k, nom] of [['relief', 'Relief'], ['bulle', 'Bulle'], ['calculette', 'Calculette']]) {
     await pick(k, nom + ' choisi');
     check(await css('body', 'backgroundColor') === FOND[k][dark ? 1 : 0], nom + ' : son fond (' + await css('body', 'backgroundColor') + ')');
+    check(await attr('data-look') === null && !(await page.evaluate(() => document.documentElement.matches('.mv-barre,.mv-doigt'))), nom + ' : rien du verre (ni son look, ni sa goutte)');
     check(await attr('data-fond') === null && await attr('data-noir') === null && await attr('data-teinte') === null && await page.locator('.glow .fx > *').count() === 0, nom + ' : ni fond animé ni noir absolu');
     check(!(await lg()) && await css('.pill', 'backdropFilter') === 'none' && await css('.tab-bg', 'backdropFilter') === 'none', nom + ' : ni flou ni réfraction');
     check(await page.isHidden('#fond-card') && await page.isHidden('#noir-row') && await page.isHidden('#bulles') === (k !== 'bulle'), nom + ' : réglages du verre cachés' + (k === 'bulle' ? ', couleurs de Bulle affichées' : ''));
@@ -3246,6 +3259,7 @@ async function scenarioPatch14(cfg, fx, tag) {
   await page.reload(); await waitApp(page);
   check(await page.evaluate(() => window.__TOT__) === 'bulle,menthe,,false' && await attr('data-pal') === 'menthe' && !(await lg()), 'style retrouvé dès l\'ouverture');
   await reglages(page, 'apparence'); await pick('verre', 'retour au verre');
+  check(await attr('data-look') === '2', 'verre : le look refait revient');
   check(await attr('data-fond') === 'aurore' && await attr('data-noir') === '' && await attr('data-pal') === null && await page.locator('.glow .fx .au').count() === 3 && await page.isVisible('#fond-card'), 'verre : le fond et le noir absolu choisis reviennent');
   check(await lg() === verre0 && (!verre0 || await page.evaluate(() => /url\(/.test(document.querySelector('.tab-bg').style.getPropertyValue('--lg') + document.querySelector('.pill').style.getPropertyValue('--lg')))), 'verre : la réfraction revient');
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'styles : rien n\'est écrit dans le compte');
@@ -3257,7 +3271,34 @@ async function scenarioPatch14(cfg, fx, tag) {
   await page.click('[data-act="tuto-news"]');
   await until(page, () => /Apparence/.test(document.querySelector('#tuto .tuto-bub').innerText), null, 'mini-visite : le choix du style');
   check(/Verre,Relief,BulleouCalculette/.test(await txt(page, '#tuto .tuto-bub')), 'mini-visite : les quatre styles sont nommés');
+  check(await page.evaluate(() => !document.documentElement.className.includes('mv-')), 'effets réduits : aucun mouvement');
   noErr(errors, 'styles, grand texte'); await ctx.close();
+  // Verre refait : posé avant même le chargement de l'appli, goutte de la barre, montant rangé en haut, fenêtre sans clavier au doigt.
+  ({ ctx, page, errors } = await open(cfg, fx.docs, { date: fx.expect._date, news: true, ls: { 'pf-nouveautes': '0.2.3-beta' } }));
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__TOT__ = document.documentElement.dataset.look; }, { once: true, capture: true }));
+  await page.reload(); await waitApp(page); check(await page.evaluate(() => window.__TOT__) === '2', 'verre refait dès l\'ouverture');
+  check(await page.evaluate(() => { const a = document.querySelector('#hero-amount'), s = a.querySelector('small'); return s && /^,\d\d/.test(s.textContent) && parseFloat(getComputedStyle(s).fontSize) < parseFloat(getComputedStyle(a).fontSize) * 0.7; }), 'gros montant : centimes en petit');
+  const barre = await page.locator('.tabbar').isVisible();
+  await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, 'nouveautés : mini-visite'); await page.waitForTimeout(500); await page.click('[data-act="tuto-news"]');
+  const vues = []; for (let k = 1; k < 9; k++) { await until(page, k => document.getElementById('tuto').hidden || document.getElementById('tuto-n').textContent.startsWith(k + ' sur '), k, 'visite : étape ' + k); await page.waitForTimeout(300); if (await page.evaluate(() => document.getElementById('tuto').hidden)) break; vues.push(await txt(page, '#tuto-t')); if (/goutte/.test(vues[vues.length - 1])) await page.screenshot({ path: join(OUT, tag + '-p14-tuto-goutte.png') }); await page.click('[data-tuto="next"]'); await page.waitForTimeout(200); }
+  check(vues.some(t => t.includes('lagouttetesuit')) === barre, 'didacticiel : la goutte, seulement avec la barre du bas (' + vues.length + ' étapes)');
+  await until(page, () => document.getElementById('tuto').hidden, null, 'visite finie'); await page.waitForTimeout(400);
+  if (barre) {
+    const mil = v => page.evaluate(v => { const r = document.querySelector('.tabbar [data-view="' + v + '"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, v), [a, b] = [await mil('mois'), await mil('annee')];
+    await page.mouse.move(a[0], a[1]); await page.mouse.down(); for (let i = 1; i <= 8; i++) { await page.mouse.move(a[0] + (b[0] - a[0]) * i / 8, a[1]); await page.waitForTimeout(20); }
+    check(await page.evaluate(() => document.querySelector('.tabbar .vise').dataset.view) === 'annee' && await page.isVisible('#v-mois'), 'goutte : elle suit le doigt, l\'écran ne change pas encore');
+    await page.mouse.up(); await until(page, () => !document.getElementById('v-annee').hidden && document.querySelector('.tabbar [aria-current="page"]').dataset.view === 'annee', null, 'goutte lâchée : l\'écran s\'ouvre');
+    await page.waitForTimeout(900); check(await page.evaluate(() => { const i = document.querySelector('.tab-ind').getBoundingClientRect(), b = document.querySelector('.tabbar [data-view="annee"]').getBoundingClientRect(); return Math.abs(i.left - b.left) < 2 && !document.querySelector('.tabbar .vise'); }), 'goutte : posée sur le bon onglet');
+    await page.click('.tabbar [data-view="mois"]'); await until(page, () => !document.getElementById('v-mois').hidden, null, 'simple toucher : change toujours d\'écran'); await page.waitForTimeout(600);
+  }
+  const doigt = await page.evaluate(() => !matchMedia('(hover:hover) and (pointer:fine)').matches);
+  await page.locator('[data-act="add"]:visible').first().click(); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre ouverte'); await page.waitForTimeout(900);
+  check(await page.evaluate(() => document.activeElement.id) === (doigt ? 'sheet' : 'f-amount'), 'fenêtre d\'ajout : ' + (doigt ? 'pas de clavier tout seul' : 'curseur sur le montant'));
+  for (const t of ['revenu', 'dette', 'depense']) await page.click('#type-seg [data-type="' + t + '"]');
+  await page.click('#sheet-close'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre refermée'); await page.waitForTimeout(700);
+  check(await page.evaluate(() => !document.querySelector('.mv-g,.mv-t,.mv-voile,.mv-b,.mv-dos,.mv-f,.mv-plein') && [...document.querySelectorAll('[data-act]')].every(e => e.style.visibility !== 'hidden')), 'mouvements : aucun reste, aucun bouton caché');
+  check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'verre refait : rien n\'est écrit dans le compte');
+  noErr(errors, 'verre refait'); await ctx.close();
 }
 
 // Patch 15 : nouveau nom, « Un problème ? », « Supprimer mon compte », accueil animé.
@@ -3469,7 +3510,7 @@ async function scenarioCheckup(cfg, fx) {
   const gros = Object.assign({}, d, { [U + 'soldes/ck']: { montant: 1234567.89, date: E._date, createdAt: 9e12 }, [U + 'entries/ck']: { type: 'revenu', label: 'Vente', amount: 987654.32, urssaf: true, date: m + '-02', month: m, createdAt: 1 } });
   for (const [w, h] of cfg.isMobile ? [[320, 640], [360, 740], [800, 1200], [1024, 768]] : [[700, 800], [1024, 700], [1180, 820], [1920, 1080]]) for (const [nom, docs] of [['', d], [', gros montants', gros]]) {
     ({ ctx, page, errors } = await open(Object.assign({}, cfg, { viewport: { width: w, height: h } }), docs, { date: E._date }));
-    await waitApp(page); if (w === 360) { await page.click('[data-act="next-month"]'); await page.click('[data-act="prev-month"]'); } await page.waitForTimeout(500);
+    await waitApp(page); if (w === 360) { await page.click('[data-act="next-month"]'); await page.click('[data-act="prev-month"]'); } await page.waitForTimeout(1100); // cartes arrivées à leur place
     const de = await page.evaluate(() => {
       const out = [], R = e => e.getBoundingClientRect(), vus = [...document.querySelectorAll('#v-mois .card, #v-mois .hero')].filter(e => e.checkVisibility() && !e.parentElement.closest('.card'));
       for (let i = 0; i < vus.length; i++) for (let j = i + 1; j < vus.length; j++) { const a = R(vus[i]), b = R(vus[j]); if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push((vus[i].id || vus[i].className) + ' × ' + (vus[j].id || vus[j].className)); }

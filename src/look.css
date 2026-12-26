@@ -1,4 +1,4 @@
-/* Patch 14, proposition : refonte du thème Verre (à valider par le propriétaire). Un vrai verre partout : cartes translucides à
+/* Patch 14 : thème Verre refait (validé par le propriétaire le 26/12/2026). Un vrai verre partout : cartes translucides à
    l'arête lumineuse, fond plus lumineux derrière, couleurs dans les boutons, titres lisibles, centimes plus petits.
    Aucun flou en plus : le fond est déjà doux, les cartes le laissent passer (transparence simple). */
 :root[data-look]{
