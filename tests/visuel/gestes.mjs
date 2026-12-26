@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 const mode = process.argv[2] || 'apres', b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: 'dark' }), p = await ctx.newPage(); p.on('pageerror', e => console.log('ERREUR', e.message));
 await p.addInitScript(() => { window.__m = []; addEventListener('message', e => window.__m.push(e.data)); }); await p.goto('file://' + (process.env.APPLI || '/tmp/demo/appli.html') + ''); await p.waitForFunction(() => window.__m.some(x => x.pret));
-await p.evaluate(m => window.__MV__(m === 'avant' ? { ouvre: 0, listes: 0, haut: 0, look: '' } : { look: '2' }), mode); await p.waitForTimeout(3500);
+await p.evaluate(m => window.__MV__(m === 'avant' ? { barre: 0, ouvre: 0, glisse: 0, chiffres: 0, doigt: 0, listes: 0, haut: 0, look: '' } : { look: '2' }), mode); await p.waitForTimeout(3500);
 const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: +(process.env.RATE || 6) });
 const tap = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(70); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
 const res = {};
@@ -24,6 +24,7 @@ for (let i = 0; i < 3; i++) {
   await mesure('ouvrir le +', () => tap(195, 800)); await at(700); await mesure('fermer', async () => { const r = await js(() => { const r = document.querySelector('#sheet-close').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await tap(...r); }); await at(700);
   await mesure('menu ⋯', () => tap(242, 32)); await at(500); await js(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))); await at(500);
   await mesure('reste du mois', () => tap(259, 106)); await at(400); await js(() => document.querySelector('#hero-mode [data-v="compte"]').click()); await at(900);
+  await mesure('goutte tirée', () => drag(54, 800, 263, 800, 24)); await at(800); await js(() => { if (location.hash !== '#mois') document.querySelector('.tabbar [data-view="mois"]').click(); }); await at(1200);
   await js(() => { const e = document.querySelector('#urssaf-line'); scrollTo({ top: scrollY + e.getBoundingClientRect().top - 300, behavior: 'instant' }); }); await at(500); await mesure('déplier URSSAF', () => tap(180, 330)); await at(700); await tap(180, 330); await at(800);
   await js(() => scrollTo({ top: 0, behavior: 'instant' })); await at(400);
 }

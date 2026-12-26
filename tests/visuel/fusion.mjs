@@ -1,7 +1,7 @@
 // Chaque style choisi dans les Réglages : avec le nouveau look et les nouveaux mouvements, il doit être identique, au pixel près, à ce qu'il était sans eux.
 import { chromium } from 'playwright'; import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'; rmSync('/tmp/fus', { recursive: true, force: true }); mkdirSync('/tmp/fus', { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
-const off = { ouvre: 0, listes: 0, haut: 0, look: '' };
+const off = { barre: 0, ouvre: 0, glisse: 0, chiffres: 0, doigt: 0, listes: 0, haut: 0, look: '' };
 const un = async ([st, th, mode]) => {
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: th === 'clair' ? 'light' : 'dark' }), p = await c.newPage(); p.on('pageerror', e => console.log('ERREUR', st, e.message));
   await p.addInitScript(t => { window.name = t; window.__m = []; addEventListener('message', e => window.__m.push(e.data)); }, th); await p.goto('file://' + (process.env.APPLI || '/tmp/demo/appli.html')); await p.waitForFunction(() => window.__m.some(x => x.pret));
