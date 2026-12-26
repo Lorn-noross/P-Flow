@@ -298,7 +298,7 @@ function lot(tenu) {
     A.forEach(a => { a.pause(); a.currentTime = 0; a.play(); }); // `play` : le navigateur attend encore la fin de l'image en cours
     F.forEach(f => f());
     const L = A.map(a => [a, a.effect.getComputedTiming().endTime]).filter(x => x[1] < 1000).sort((x, y) => y[1] - x[1])[0]; if (L) enCours(L[0].finished); // le plus long du geste (le fond, plus lent, ne compte pas)
-    quandPose(segsPrets); clos();
+    clos();
   };
   const sur = setTimeout(part, 1000); // jamais de mouvement oublié (page masquée, téléphone très lent)
   // Quand est-ce dessiné ? Un témoin invisible (1 px) démarre avec la page changée : le navigateur le lance quand elle est prête. Deux de suite, car
@@ -449,9 +449,7 @@ function segInit(seg) {
   return ind;
 }
 document.addEventListener('pointerdown', e => { const s = e.target.closest('.seg'); if (s) segInit(s); }, { capture: true, passive: true });
-// Patch 14 : fonds créés d'avance, quand rien ne bouge. Créés au toucher, ils faisaient redessiner tout l'écran juste avant le mouvement.
-const segsPrets = () => (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => { if (!enPassage()) $$('.view:not([hidden]) .seg, #sheet .seg, #panel .seg').forEach(segInit); }, { timeout: 1500 });
-setTimeout(segsPrets, 2500);
+// Patch 14 : le fond de chaque choix est créé à l'arrivée de l'écran, encore invisible (`pret`, mouvement.js), jamais plus tard sous les yeux.
 document.addEventListener('click', e => { const s = e.target.closest('.seg'); if (s) { segInit(s); segTap = { seg: s, t: performance.now() }; } }, true);
 /* ----- patch 11 : ressorts ----- */
 // Les glissements suivent un vrai ressort (masse 1, raideur k, amortissement c), calculé une seule fois : x va de 1
@@ -1548,8 +1546,8 @@ function render() {
   document.body.classList.toggle('ep-on', on);
   if (S.view === 'reglages' && S.sub && (!SUBS[S.sub] || (S.sub === 'pro' && !isPro()) || (S.sub === 'admin' && !S.isAdmin))) S.sub = null;
   $$('.view').forEach(el => { el.hidden = el.id !== 'v-' + S.view; });
-  $$('[data-act="view"]').forEach(b => { if (b.dataset.view === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  $('.tabbar').dataset.view = S.view;
+  $$('.side [data-act="view"]').forEach(b => { if (b.dataset.view === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  versOnglet(S.view); // une seule fonction change la barre du bas
   auDepart(renderCtx); updateSync(); renderReqBanner(); renderTutoBanner(); renderBkRemind(); draftUi();
   if (S.view === 'mois') renderMois();
   else if (S.view === 'fixes') renderFixes();
@@ -4994,7 +4992,7 @@ function positionIndicator(animate, cible) {
   if (!cible) positionNavIndicator(animate); // tablette et PC (patch 4)
   const bar = $('.tabbar'), ind = $('.tab-ind');
   if (!bar || !ind || !bar.offsetWidth) return;
-  const b = cible || $('.tabbar [data-view="' + S.view + '"]'); if (!b) return;
+  const b = cible || $('[aria-current="page"]', bar) || $('[data-view="' + S.view + '"]', bar); if (!b) return; // l'onglet que montre la barre : il change dès l'appui, avant l'écran
   const { x, w } = placeOnglet(b), vol = animate && indX != null && ind.getAnimations().some(a => a.playState === 'running') ? ind.getBoundingClientRect() : null, ici = vol ? (vol.left + vol.right) / 2 - bar.getBoundingClientRect().left - bar.clientLeft - w / 2 + indDx : indX; indDx = 0;
   ind.style.width = w + 'px';
   if (barrePlace(x, w, animate)) { indX = x; return; }

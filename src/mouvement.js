@@ -27,9 +27,10 @@ function anticipe(b, e, annule) {
   requestAnimationFrame(() => setTimeout(() => { if (o.fini || !b.isConnected || b.disabled) return; o.fait = true; H.lot(o.tenu); b.click(); }, 0));
   return o;
 }
-function lacheAppui(ok) { // vrai si l'écran suivant est déjà en route
-  const o = ANT.o; if (!o) return false; ANT.o = null; o.fini = true; o.lache(); if (!o.fait) return false;
-  if (ok) { ANT.b = o.b; ANT.t = performance.now(); } else quandPose(o.annule); return true;
+function lacheAppui(ok) { // doigt levé (ok) ou geste annulé ; un toucher plus court qu'une image est joué ici, sans attendre le vrai clic
+  const o = ANT.o; if (!o) return; ANT.o = null; o.fini = true; o.lache();
+  if (!ok) { if (o.fait) quandPose(() => o.annule(true)); else o.annule(false); return; }
+  ANT.b = o.b; ANT.t = performance.now(); if (!o.fait && o.b.isConnected && !o.b.disabled) { o.fait = true; H.lot(); o.b.click(); }
 }
 addEventListener('click', e => { if (e.isTrusted && ANT.b && performance.now() - ANT.t < 600 && ANT.b.contains(e.target)) { ANT.b = null; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 addEventListener('pointerup', e => { const o = ANT.o; if (o && e.pointerId === o.id) { const b = document.elementFromPoint(e.clientX, e.clientY), r = o.b.getBoundingClientRect(); lacheAppui(!b || o.b.contains(b) || Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width * 0.9); } });
@@ -169,7 +170,7 @@ function barreInit() {
     const b = e.target.closest('button[data-view]'); if (!b || e.button > 0 || !H.motionOK()) return;
     const v = mvOn('barre'), change = b !== actif();
     if (change) { // la goutte part tout de suite vers l'onglet touché ; l'écran se prépare pendant ce temps
-      const de = bar.dataset.view; H.vite(() => H.versOnglet(b.dataset.view)); anticipe(b, e, () => H.setView(de));
+      const de = bar.dataset.view; H.vite(() => H.versOnglet(b.dataset.view)); anticipe(b, e, fait => (fait ? H.setView(de) : H.vite(() => H.versOnglet(de))));
     }
     if (!v) return;
     const d = B.drag = { id: e.pointerId, x0: e.clientX, x: e.clientX, bouge: false }; d.long = setTimeout(() => { d.long = setTimeout(() => { if (B.drag === d) leve(d); }, 40); }, 350); // en deux temps : un lâcher resté en attente pendant que l'écran se dessinait passe d'abord
@@ -188,7 +189,7 @@ function barreInit() {
     B.to = placeOnglet(b).x; barreVol();
   };
   addEventListener('pointerup', fin(true)); addEventListener('pointercancel', fin(false));
-  bar.addEventListener('click', e => { if (performance.now() - B.clic < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+  bar.addEventListener('click', e => { if (e.isTrusted && performance.now() - B.clic < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 
 /* ---------- 2. tout s'ouvre depuis ce qu'on touche, et y retourne ---------- */
@@ -242,7 +243,7 @@ const couches = b => { H.segs(b); pieces(b).forEach(H.calque); };
 // ne change de calque tant qu'on le voit : changer un morceau ne fait jamais redessiner les autres.
 const TROP = 60; // longue liste : au-delà, les lignes restent ensemble (autant de calques à gérer pour rien)
 function pret(v) { if (!v) return; H.segs(v); if (mvOn('listes')) qa(BLOC, v).forEach(b => { if (montre(b)) pieces(b).slice(0, TROP).forEach(H.calque); }); }
-function oublie(v) { qa(BLOCS, v).forEach(e => { if (e.style.visibility) e.style.visibility = ''; }); qa('.mv-dos,.mv-g,.mv-env', v).forEach(e => e.remove()); qa('.mv-sansdos', v).concat(v).forEach(e => { e.classList.remove('mv-sansdos'); e._dos = null; }); } // écran quitté : rien ne traîne
+function oublie(v) { qa('.mv-ch', v).forEach(e => { if (!e.parentElement._roule) e.remove(); }); qa(BLOCS, v).forEach(e => { if (e.style.visibility) e.style.visibility = ''; }); qa('.mv-dos,.mv-g,.mv-env', v).forEach(e => e.remove()); qa('.mv-sansdos', v).concat(v).forEach(e => { e.classList.remove('mv-sansdos'); e._dos = null; }); } // écran quitté : rien ne traîne
 function range(back, sheet) { qa('.mv-c', back).forEach(x => x.remove()); sheet.style.transformOrigin = ''; }
 export const enMouvement = back => !!(back && back._vol);
 const boite = (O, B) => ({ x: O.left - B.left, y: O.top - B.top, w: O.width, h: O.height });
@@ -427,7 +428,7 @@ export function chiffres(el, a, b, sens, poser) {
   });
   p0.forEach((o, i) => { if (!pris.has(i)) { const v = pose(o.c, o.x, o.pt); bouge(v, p => 'translateY(' + (-sens * 78 * (1 - p)).toFixed(1) + '%)', 0); fond(v, 1, 0, 150, 0); } });
   qa('.mv-ch', el).forEach(x => x.remove()); el.appendChild(lay); el.classList.add('mv-roule');
-  const fin = () => { if (el._roule !== fin) return; el._roule = null; anims.forEach(x => x && x.cancel()); lay.replaceChildren(); if (el.classList.contains('mv-roule')) el.classList.remove('mv-roule'); }; // la boîte vide reste : la retirer redessinerait le montant
+  const fin = () => { if (el._roule !== fin) return; el._roule = null; anims.forEach(x => x && x.cancel()); lay.style.opacity = 0; if (el.classList.contains('mv-roule')) el.classList.remove('mv-roule'); }; // cachés seulement : les retirer redessinerait le montant (ils partent au prochain roulement)
   el._roule = fin;
   // Le vrai texte est redessiné sous les chiffres arrivés, qui ne s'en vont qu'une fois qu'il est là : le montant n'est jamais vide un instant.
   const fi = Math.max(0, ...anims.filter(Boolean).map(x => x.effect.getComputedTiming().endTime)), z = H.anim(lay, [{ opacity: 1 }, { opacity: 1 }], { duration: fi + 140 }); anims.push(z);
@@ -462,7 +463,7 @@ function doigtInit() {
     H.anim(i, [{ opacity: 0, transform: 'scale(.5)' }, { opacity: 1, transform: 'scale(.75)' }], { duration: 90, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
     const plus = t.matches('.fab'), gel = t.matches('.qi,.fab,.pill .icon-btn') ? t : null;
     cur = { i, box, gel, x0: e.clientX, y0: e.clientY, id: e.pointerId, d };
-    if (plus) { gonflePlus(t); cur.s = GONFLE; if (e.pointerType !== 'mouse') anticipe(t, e, H.fermer); }
+    if (plus) { gonflePlus(t); cur.s = GONFLE; if (e.pointerType !== 'mouse') anticipe(t, e, fait => { if (fait) H.fermer(); }); }
     else if (gel) { const s = gel.matches('.icon-btn') ? 0.14 : 0.16; gel.style.transition = 'transform .09s cubic-bezier(.2,.8,.2,1)'; gel.style.transform = 'scale(' + (1 + s) + ')'; cur.s = s; }
   }, { passive: true });
   document.addEventListener('pointermove', e => { // comme du gel : le bouton s'étire vers le doigt
@@ -565,7 +566,7 @@ function compare() {
     });
     if (!saisie || reste.size < 4) reste.forEach(u => part(b, u.c, u, base));
   });
-  VIF.memo = N; VIF.t = performance.now(); quandPose(ranger); repos();
+  pret(q('.view:not([hidden])')); VIF.memo = N; VIF.t = performance.now(); quandPose(ranger); repos();
 }
 // La fenêtre : son verre est déjà un calque à part (`verre`), il s'étire de l'ancienne taille à la nouvelle.
 function etire(b, o, n, S, T, D) {
@@ -598,19 +599,22 @@ export function listesInit(cle) {
     if (!mvOn('listes')) return;
     if (R.every(nous)) return;
     qa('.view:not([hidden]) .mv-sansdos').forEach(b => { if (!b._dos || !b._dos.isConnected) b.classList.remove('mv-sansdos'); }); // carte réécrite d'un bloc : elle reprend son fond
-    const c = VIF.lis(); if (c !== VIF.cle || VIF.saute || PAS) { VIF.cle = c; VIF.saute = false; if (!PAS) memorise(false); FEN.forEach((F, s0) => { if (!F.b.hidden && mvOn('ouvre')) couches(s0); }); repos(); return; }
+    const c = VIF.lis(); if (c !== VIF.cle || VIF.saute || PAS) { VIF.cle = c; VIF.saute = false; if (!PAS) { pret(q('.view:not([hidden])')); memorise(false); } FEN.forEach((F, s0) => { if (!F.b.hidden && mvOn('ouvre')) couches(s0); }); repos(); return; }
     compare();
   });
   [q('.main'), q('#sheet'), q('#panel')].forEach(e => e && VIF.mo.observe(e, opt));
   VIF.suis = p => VIF.mo.observe(p, opt);
   // La photo « avant », avec une copie de ce qui est à l'écran, est prise au toucher, avant que quoi que ce soit ne change.
   addEventListener('click', e => { if (e.target.closest && e.target.closest('.tabbar,[data-act="prev-month"],[data-act="next-month"],[data-act="prev-year"],[data-act="next-year"]')) return; if (performance.now() - VIF.t > 60 && !(VIF.pre.length && performance.now() - VIF.t0 < 900)) memorise(true); if (VIF.pre.length) VIF.rp = setTimeout(() => quandPose(ranger), 700); }, true);
-  addEventListener('pointerdown', e => { const b = e.button > 0 ? null : e.target.closest && e.target.closest('.view button,.view [data-act],.view label'); if (b && !b.closest('.bar-g')) prepare(); }, { capture: true, passive: true });
-  addEventListener('pointercancel', () => { VIF.rp = setTimeout(() => quandPose(ranger), 60); });
+  // Seulement les boutons qui changent l'écran sur place (choix, dépliants), et si le doigt ne fait pas défiler : une ligne touchée en défilant ne coûte rien.
+  let av = 0; const stop = () => { clearTimeout(av); av = 0; };
+  addEventListener('pointerdown', e => { stop(); const b = e.button > 0 ? null : e.target.closest && e.target.closest('.view .seg button,.view [aria-expanded],.view [aria-pressed]'), x = e.clientX, y = e.clientY; if (!b || b.closest('.row:not([aria-expanded])')) return; VIF.x = x; VIF.y = y; av = setTimeout(prepare, 24); }, { capture: true, passive: true });
+  addEventListener('pointermove', e => { if (av && Math.hypot(e.clientX - VIF.x, e.clientY - VIF.y) > 8) stop(); }, { capture: true, passive: true }); addEventListener('click', stop, true);
+  addEventListener('pointercancel', () => { stop(); VIF.rp = setTimeout(() => quandPose(ranger), 60); });
   addEventListener('pointerup', () => { clearTimeout(VIF.rp); if (VIF.pre.length) VIF.rp = setTimeout(() => quandPose(ranger), 900); }, true);
   addEventListener('input', () => { VIF.saisie = performance.now(); }, true);
   addEventListener('resize', () => { clearTimeout(VIF.r); VIF.r = setTimeout(() => memorise(false), 200); });
-  memorise(false);
+  pret(q('.view:not([hidden])')); memorise(false);
 }
 export const suisPop = p => { if (VIF.suis && mvOn('listes')) { couches(p); VIF.suis(p); setTimeout(() => memorise(false), 520); } };
 export const sauteVif = () => { VIF.saute = true; };
