@@ -67,26 +67,11 @@ Inspirées des applis du marché (YNAB, Monarch, Actual Budget, Finary, Bankin',
 - **Gros chantiers** : opérations proposées à partir des notifications de l'appli de la banque (service natif Android ; APK hors Play Store : la personne doit « Autoriser les paramètres restreints » dans les infos de l'appli, Android 13+ ; format différent par banque) ; mois qui commence le jour de la paie (touche tous les calculs) ; lecture automatique d'un ticket en photo (ML Kit, compatibilité Capacitor 7 non vérifiée) ; IA sur le téléphone : pas mûre (Prompt API de Chrome sur ordinateur seulement, ML Kit GenAI en alpha).
 - **Pas sans serveur** : notifications sur iPhone (Web Push : appli ajoutée à l'écran d'accueil + serveur d'envoi).
 
-### Offre payante pour les auto-entrepreneurs (idée du propriétaire)
-**L'idée** : un abonnement mensuel très petit. Le profil auto-entrepreneur reste utilisable gratuitement pour l'essentiel ; l'abonnement débloque des fonctions en plus.
-
-**Principes (règle n°1 et confiance)**
-- Tout ce qui est gratuit aujourd'hui reste gratuit (la famille l'utilise déjà).
-- Jamais de données prises en otage : si l'abonnement s'arrête, tout reste lisible, exportable et sauvegardable ; seules les fonctions en plus se bloquent.
-- Pas de limite sur le nombre d'opérations notées : une appli de budget qui bloque la saisie perd la confiance. Faire payer des outils en plus, pas la saisie.
-
-**Fonctions payantes possibles** : export du livre des recettes et récapitulatif annuel pour la déclaration ; rappels des déclarations et paiements URSSAF ; plusieurs activités à des taux différents (vente + services) ; versement libératoire et ACRE ; suivi des clients et des factures impayées ; objectif de chiffre d'affaires et prévision de trésorerie sur 12 mois ; simulateurs (seuils, passage en société).
-
-**À éviter** : faire les factures dans P-Flow. Avec la facturation électronique, les micro-entreprises émettent leurs factures par une plateforme agréée à partir du 1er septembre 2027 (réception obligatoire depuis le 1er septembre 2026) : trop lourd.
-
-**Prix** : à décider. Étude détaillée du 31/10/2026 (marché, besoins, fonctions, prix, revenus) : doc privé « P-Flow : étude des fonctions payantes », https://claude.ai/artifact/K8Xei1xYc46GKuwVEphtSH. Conseil de l'étude : 2,49 €/mois ou 19,99 €/an, 30 jours d'essai ; Pro = mise de côté automatique (URSSAF, impôt, CFE) et rappel de déclaration d'abord ; livre des recettes simple et estimation URSSAF restent gratuits.
-
-**Technique** : il faut un serveur (Cloud Functions, offre Blaze) qui reçoit la confirmation de paiement et note l'abonnement dans un document que l'appli lit sans pouvoir l'écrire (nouvelle collection, écriture interdite aux appareils).
-- Play Store (depuis le 30/06/2026 en Europe) : 10 % de frais de service sur les abonnements, + 5 % avec le paiement de Google Play ; les 5 % disparaissent avec un paiement externe, les frais de service restent.
-- APK et web : Stripe (carte européenne 1,5 % + 0,25 €) ou une plateforme qui gère aussi la TVA pour toi (Paddle, Lemon Squeezy : frais plus élevés, à vérifier).
-
-**Légal (à vérifier avec un comptable ou un juriste)** : conditions générales de vente ; résiliation en ligne « en 3 clics » obligatoire si on s'abonne en ligne (amende jusqu'à 75 000 €) ; droit de rétractation ; TVA (franchise, ventes à des particuliers d'autres pays de l'UE) ; ces revenus sont une nouvelle activité à déclarer.
-
-**Ordre conseillé** : d'abord le lancement public gratuit, puis demander aux utilisateurs ce qu'ils paieraient, et seulement ensuite l'abonnement.
-
-Chiffres relevés le 31/10/2026 : à revérifier au moment de s'y mettre.
+### Offre payante (revue le 27/12/2026)
+**Rien à coder maintenant.** Prix, contenu, seuils et démarches : document privé du propriétaire, jamais ici. Ce qui compte pour le code :
+- Sortie gratuite d'abord, sans rien annoncer dans l'appli.
+- Tout ce qui est gratuit aujourd'hui reste gratuit. Jamais de données prises en otage, pas de limite de saisie, pas de publicité. Le rappel de déclaration URSSAF sera gratuit.
+- **Achat sur le site, licence reliée au compte** (idée du propriétaire, 27/12/2026) : rien ne s'achète dans l'appli. Google Play l'autorise (« consumption-only », support.google.com/googleplay/android-developer/answer/10281818) : une phrase peut dire d'aller sur le site, sans lien ni bouton de paiement.
+- Technique : un petit serveur reçoit la confirmation du paiement et note la licence dans une nouvelle collection que l'appli lit sans pouvoir l'écrire (règle Firestore écrite d'abord, testée avec une tentative d'intrusion ; à ajouter à `finir()`). Cloud Functions demande une carte bancaire (offre Blaze) : choisir au moment de vendre.
+- La version web quitte GitHub Pages avant toute vente (usage commercial interdit).
+- À éviter : faire les factures ou déclarer à l'URSSAF dans Pofly.
