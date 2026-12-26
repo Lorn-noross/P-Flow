@@ -169,7 +169,9 @@ async function open(cfg, docs, opts = {}) {
   // clic, on attend que ce soit fini (page.click et locator.click passent tous les deux par le cadre de la page).
   const cadre = page.mainFrame(), clic = cadre.click.bind(cadre);
   page.enRoute = clic; // sans attendre que tout soit posé : pour regarder un mouvement pendant qu'il se fait
-  cadre.click = async (...a) => { const r = await clic(...a); await page.waitForFunction(() => !window.__REPOS__ || window.__REPOS__(), null, { timeout: 1500 }).catch(() => {}); return r; };
+  // Avant aussi : une fenêtre qui s'ouvre ne répond pas encore (SOURD, main.js), et personne ne la touche 1 ms après.
+  const attend = () => page.waitForFunction(() => !window.__REPOS__ || window.__REPOS__(), null, { timeout: 1500 }).catch(() => {});
+  cadre.click = async (...a) => { await attend(); const r = await clic(...a); await attend(); return r; };
   await page.goto(URL_APP);
   return { ctx, page, errors };
 }

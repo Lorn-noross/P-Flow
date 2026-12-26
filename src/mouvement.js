@@ -19,22 +19,26 @@ export function initMouvement(h) {
 /* ---------- 0. l'écran se prépare pendant l'appui ---------- */
 // Vidéo du propriétaire (26/12/2026) : 260 à 330 ms entre l'appui et le premier mouvement. Un doigt reste posé 70 à 100 ms : ce temps sert à
 // dessiner la suite. Dès l'appui, ce qui est sous le doigt bouge (`vite`) ; juste après cette image, le « clic » est joué d'avance et tout est
-// dessiné, invisible ; au lâcher, tout part. Le vrai clic, qui arrive ensuite, est ignoré. Doigt annulé (geste du téléphone) : retour en arrière.
+// dessiné, invisible ; au lâcher, tout part. Doigt annulé (geste du téléphone) : retour en arrière.
 // Seulement la barre du bas : elle ne défile pas, un appui y est toujours voulu.
-const ANT = { o: null, b: null, t: -1e6 };
+// Un appui = un seul clic (vidéo du propriétaire, 26/12/2026, APK de test 4 : « ça fait un double clic »). Le vrai clic arrive au lâcher et tombe sur
+// ce qui se trouve alors sous le doigt : une fois la fenêtre ouverte, un de ses champs. `pris` : cet appui a déjà été joué, son vrai clic ne compte
+// pas, où qu'il tombe. Au doigt, il est refusé à la source (`touchend`) : ni clic, ni curseur, ni clavier.
+const ANT = { o: null, pris: false };
 function anticipe(b, e, annule) {
   const o = ANT.o = { b, id: e.pointerId, annule, fait: false, fini: false }; o.tenu = new Promise(ok => { o.lache = ok; });
   requestAnimationFrame(() => setTimeout(() => { if (o.fini || !b.isConnected || b.disabled) return; o.fait = true; H.lot(o.tenu); b.click(); }, 0));
   return o;
 }
 function lacheAppui(ok) { // doigt levé (ok) ou geste annulé ; un toucher plus court qu'une image est joué ici, sans attendre le vrai clic
-  const o = ANT.o; if (!o) return; ANT.o = null; o.fini = true; o.lache();
+  const o = ANT.o; if (!o) return; ANT.o = null; o.fini = true; o.lache(); ANT.pris = true;
   if (!ok) { if (o.fait) quandPose(() => o.annule(true)); else o.annule(false); return; }
-  ANT.b = o.b; ANT.t = performance.now(); if (!o.fait && o.b.isConnected && !o.b.disabled) { o.fait = true; H.lot(); o.b.click(); }
+  if (!o.fait && o.b.isConnected && !o.b.disabled) { o.fait = true; H.lot(); o.b.click(); }
 }
 addEventListener('click', e => {
   if (ANT.o && !ANT.o.fait && ANT.o.b.contains(e.target)) { ANT.o.fini = true; ANT.o.lache(); ANT.o = null; } // le vrai clic est déjà là : rien à jouer d'avance
-  if (e.isTrusted && ANT.b && performance.now() - ANT.t < 600 && ANT.b.contains(e.target)) { ANT.b = null; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  if (ANT.pris && e.isTrusted && e.detail) { ANT.pris = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true); // souris (detail 0 : clavier, toujours accepté)
+addEventListener('pointerdown', () => { ANT.pris = false; }, true); // nouvel appui
 addEventListener('pointerup', e => { const o = ANT.o; if (o && e.pointerId === o.id) { const b = document.elementFromPoint(e.clientX, e.clientY), r = o.b.getBoundingClientRect(); lacheAppui(!b || o.b.contains(b) || Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width * 0.9); } });
 addEventListener('pointercancel', e => { if (ANT.o && e.pointerId === ANT.o.id) lacheAppui(false); });
 
@@ -44,7 +48,7 @@ addEventListener('pointercancel', e => { if (ANT.o && e.pointerId === ANT.o.id) 
 // figée, puis retour en arrière). Maintenant : aucun filtre, seulement des calques fixes déplacés et agrandis (goutte, icônes), et un seul départ,
 // au même instant que les écrans. La goutte est dans trois enveloppes : un toucher en plein vol ajoute un trajet dans la suivante sans couper
 // celui d'avant, donc jamais de saut, quel que soit le temps que met le téléphone à démarrer.
-const B = { x: null, v: 0, to: 0, w: 0, L: 0, l: 0, lv: 0, raf: 0, t: 0, drag: null, clic: -1e6, W: [], i: 0, vols: [], dx: 0, tabs: null, pr: null };
+const B = { x: null, v: 0, to: 0, w: 0, L: 0, l: 0, lv: 0, raf: 0, t: 0, drag: null, W: [], i: 0, vols: [], dx: 0, tabs: null, pr: null };
 const barre = () => q('.tabbar'), onglets = () => qa('.tabbar button[data-view]'), actif = () => q('.tabbar button[aria-current="page"]');
 function pas(o, dt, tenu) { // un pas de ressort ; tenue par le doigt : plus ferme et soulevée
   const k = tenu ? 520 : 250, c = tenu ? 40 : 24, up = tenu || Math.abs(o.x - B.to) > B.w * 0.4 ? 1 : 0;
@@ -156,6 +160,7 @@ export function barrePlace(x, w, anime) {
 export const barreDecale = (dx, T) => { if (B.x == null || !dx) return; B.x += dx; B.to = null; B.tabs = T || null; };
 function barreInit() {
   const bar = barre(); if (!bar) return;
+  bar.addEventListener('touchend', e => { if (ANT.pris && e.cancelable) { ANT.pris = false; e.preventDefault(); } }, { passive: false }); // voir ANT
   const pres = x => onglets().reduce((a, b) => (Math.abs(milieu(b) - x) < Math.abs(milieu(a) - x) ? b : a));
   const vise = b => { onglets().forEach(o => o.classList.toggle('vise', o === b)); bar.classList.toggle('tire', !!b); };
   const suit = d => {
@@ -187,11 +192,10 @@ function barreInit() {
   const fin = ok => e => {
     const d = B.drag; if (!d || e.pointerId !== d.id) return;
     B.drag = null; clearTimeout(d.long); if (!d.bouge) { if (B.pr && ok) setTimeout(relache, 90); else relache(); return; } // simple toucher : le « clic » qui suit fait tout partir ensemble
-    const b = ok ? pres(B.to + B.w / 2) : actif(); vise(null); B.clic = performance.now(); H.lot(); if (b !== actif()) { H.setView(b.dataset.view); return; } // pas de « clic » ici : le départ groupé s'ouvre à la main
+    const b = ok ? pres(B.to + B.w / 2) : actif(); vise(null); ANT.pris = true; H.lot(); if (b !== actif()) { H.setView(b.dataset.view); return; } // pas de « clic » ici : le départ groupé s'ouvre à la main
     B.to = placeOnglet(b).x; barreVol();
   };
   addEventListener('pointerup', fin(true)); addEventListener('pointercancel', fin(false));
-  bar.addEventListener('click', e => { if (e.isTrusted && performance.now() - B.clic < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 
 /* ---------- 2. tout s'ouvre depuis ce qu'on touche, et y retourne ---------- */

@@ -9,6 +9,7 @@ max('animation lancée sans anim()', /\.animate\(/g, { 'main.js': 3, 'pickers.js
 max('calque posé à la main', /\.willChange\s*=/g, { 'main.js': 1 }, 'Passer par calque().');
 max('surveillance de la page', /new MutationObserver/g, { 'main.js': 2, 'mouvement.js': 1 }, 'Voir la liste dans docs/carte-du-code.md.');
 max('surveillance de taille', /new ResizeObserver/g, { 'main.js': 5, 'mouvement.js': 1 }, 'Voir la liste dans docs/carte-du-code.md.');
+max('clic joué à la place du doigt', /\.click\(\)/g, { 'main.js': 2, 'mouvement.js': 2, 'accueil.js': 1 }, 'Pendant un appui, seulement anticipe() : sinon le vrai clic tombe sur ce qui vient d\'arriver dessous.');
 max('minuterie sans fin', /setInterval\(/g, { 'main.js': 1 }, 'Aucune minuterie qui tourne au repos.');
 // Écrans : jamais réécrits d'un bloc
 const M = nu(F['main.js']); for (const f of ['renderMois', 'renderCascade', 'renderUrssaf', 'renderFinCard', 'renderEpCard', 'renderDetteCard', 'renderBudgetCard', 'renderNote', 'renderRepere', 'renderRepAnnee', 'renderParts', 'renderFixes', 'renderAnnee', 'renderAnneeBottom', 'renderChart']) {

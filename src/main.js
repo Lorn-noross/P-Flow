@@ -3981,12 +3981,23 @@ function exportCsv() {
 const isWide = () => window.innerWidth >= 700;
 // Patch 14 : la fenêtre et son verre (un calque à part) bougent ensemble.
 function animFen(sheet, k, o) { const g = verre(sheet); if (g) anim(g, k, o); return anim(sheet, k, o); }
+// Une fenêtre qui s'ouvre ne répond pas encore : un deuxième toucher sur le « + » tombait sur « Enregistrer », qui arrive à la même place (message
+// d'erreur et clavier ; vidéo du propriétaire, 26/12/2026). La croix, elle, répond toujours. Un toucher commencé trop tôt est ignoré en entier.
+const SOURD = 320; // temps qu'elle met à arriver
+$$('.backdrop').forEach(b => {
+  let tot = false; const croix = e => e.target.closest('.sheet-head .icon-btn');
+  for (const t of ['pointerdown', 'mousedown', 'click']) b.addEventListener(t, e => {
+    if (t === 'pointerdown') tot = !croix(e) && performance.now() < b._pret;
+    else if (t === 'click' && !e.detail) return; // clavier
+    if (tot) { e.stopPropagation(); if (t !== 'pointerdown') e.preventDefault(); if (t === 'click') tot = false; }
+  }, true);
+});
 function openLayer(back, sheet) {
   back.getAnimations && back.getAnimations().forEach(a => a.cancel());
   sheet.getAnimations && sheet.getAnimations().forEach(a => a.cancel());
   delete back.dataset.closing; back.style.pointerEvents = '';
   back.hidden = false;
-  const mv = ouvre(back, sheet); if (mv) return mv;
+  const mv = ouvre(back, sheet); back._pret = Infinity; auDepart(() => { back._pret = performance.now() + SOURD; }); if (mv) return mv;
   anim(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
   return animFen(sheet, isWide()
     ? [{ transform: 'translateY(18px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }]
@@ -4981,7 +4992,7 @@ if (isNative) {
 // Tests uniquement (tests/vite.config.js) : simule le clavier d'Android 15, qui recouvre sans redimensionner.
 /* global __PFLOW_TEST__ */
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__MV__ = o => { Object.assign(MV, o); if ('look' in o) { APP.look = o.look; delete MV.look; } applyAppearance(); mvSync(); ctxHtml = ''; if (S.ready) { render(); positionIndicator(false); } }; // tests et démo : avant / après
-if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage() && !$('.mv-g,.mv-passe') && !blocsCaches(); // l'écran demandé est là, plus rien de l'ancien
+if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage() && !$$('.backdrop').some(b => !b.hidden && performance.now() < b._pret) && !$('.mv-g,.mv-passe') && !blocsCaches(); // l'écran demandé est là, plus rien de l'ancien
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__pfSetKeyboard = h => { KB.native = h; kbUpdate(); };
 
 /* ---------- navigation ---------- */

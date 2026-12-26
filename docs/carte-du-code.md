@@ -14,6 +14,8 @@
 | Attendre quelque chose avant le départ | `retient()` ; bouton puis écran : `ensuite(fn)` | `main.js` | `setTimeout` |
 | Faire quelque chose à l'instant du départ | `auDepart(fn)` | `main.js` | |
 | Faire quelque chose une fois posé | `quandPose(fn)` | `mouvement.js` | `setTimeout` calé sur la durée |
+| Jouer un clic pendant l'appui | `anticipe()` : seulement la barre du bas ; le vrai clic du même appui est refusé (`ANT.pris`) | `mouvement.js` | un autre `click()` pendant que le doigt est posé, un délai pour ignorer un clic |
+| Ouvrir une fenêtre | `openLayer()` : elle ne répond à rien pendant `SOURD`, sauf sa croix | `main.js` | |
 | Changer l'onglet de la barre du bas | `versOnglet(v)` | `main.js` | écrire `aria-current` ou `data-view` de la barre ailleurs |
 | Changer d'écran, de mois, de sous-page | `passage()` puis `arrive()` | `mouvement.js` | cacher ou montrer une `.view` à la main |
 
@@ -21,7 +23,7 @@
 
 1. **Appui** : `versOnglet()` sous `vite()` : la goutte part, l'onglet se colore.
 2. **Image suivante** : le clic est joué d'avance (`anticipe()`), `lot()` s'ouvre et attend le doigt ; `setView()` écrit l'écran avec `pose()`, `pret()` donne les calques, `parBloc()` montre un bloc par image, à 1 % d'opacité.
-3. **Lâcher**, et tout est dessiné : l'ancien écran s'en va, le nouveau arrive, le titre change.
+3. **Lâcher** (le vrai clic du doigt est refusé : il tomberait sur ce qui vient d'arriver dessous), et tout est dessiné : l'ancien écran s'en va, le nouveau arrive, le titre change.
 4. **Posé** : rien n'est retiré ni redessiné. L'ancien écran est rangé (`oublie()`), le bas du nouveau se dessine.
 
 Dans une carte (choix, dépliant) : `prepare()` pose pendant l'appui une copie invisible de ce qu'on voit ; après le changement, `compare()` anime les différences, la copie s'efface.

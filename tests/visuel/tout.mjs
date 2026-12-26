@@ -1,6 +1,6 @@
 // Contrôles visuels, à lancer avant de montrer quoi que ce soit au propriétaire dès qu'un style, un fond, une animation ou un écran change.
 // Chacun attrape une erreur qu'il a déjà dû signaler (voir « Erreurs déjà reprises » dans CLAUDE.md).
-// node tests/visuel/tout.mjs [clarte fusion coupures bulle centre arrets redessins vides fluide gestes chaos]   (~10 min pour tout)
+// node tests/visuel/tout.mjs [clarte fusion coupures bulle unique centre arrets redessins vides fluide gestes chaos]   (~10 min pour tout)
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ const ICI = fileURLToPath(new URL('.', import.meta.url)), C = [
   ['fusion', 'Un style qui déborde sur un autre'],
   ['coupures', 'Changements brusques, sans animation'],
   ['bulle', 'La fenêtre part ronde du bouton et y rentre ronde ; ni le bouton ni la page ne se décalent'],
+  ['unique', 'Un appui = un seul geste : le « + » ouvre la fenêtre et rien d\'autre (ni liste, ni clavier, ni message)'],
   ['centre', 'Bulle de la barre du bas décalée de son onglet (téléphone, PC, quatre styles)'],
   ['arrets', 'Un geste qui part en plusieurs fois ou se fige au milieu, comme sur son téléphone'],
   ['redessins', 'Ce qui est redessiné alors qu\'on le voit : les « actualisations » de son téléphone, que Chrome cache'],
