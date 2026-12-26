@@ -34,10 +34,16 @@ function pas(o, dt, tenu) { // un pas de ressort ; tenue par le doigt : plus fer
 }
 const forme1 = (x, v, l) => { // étirée par la vitesse, gonflée quand elle se soulève, sans jamais sortir de la barre
   const s = 1 + Math.min(0.24, Math.abs(v) / 3600), z = 1 + 0.07 * Math.max(0, l), place = 1 + 2 * Math.max(0, Math.min(x, B.L - x - B.w) - 2) / B.w;
-  return ' scale(' + Math.min(z * s, place).toFixed(4) + ',' + (z / Math.sqrt(s)).toFixed(4) + ')';
+  return 'scale(' + Math.min(z * s, place).toFixed(4) + ',' + (z / Math.sqrt(s)).toFixed(4) + ')';
 };
 const sous = (x, l, c) => { const k = born(1.15 - Math.abs(x + B.w / 2 - c) / B.w, 0, 1); return 1 + 0.2 * born(l, 0, 1) * k * k * (3 - 2 * k); }; // l'icône sous la goutte grossit
 const enVol = a => a.playState === 'running' || a.playState === 'paused';
+// Place exacte d'un onglet, au dixième de pixel (offsetLeft arrondit) et sans tenir compte de ce qui bouge.
+export function placeOnglet(b) {
+  const g = b.parentElement, c = getComputedStyle(g), K = c.gridTemplateColumns.split(' ').map(parseFloat), i = Array.from(g.children).filter(e => e.tagName === 'BUTTON').indexOf(b), e = parseFloat(c.columnGap) || 0;
+  const x = K.slice(0, i).reduce((s, w) => s + w + e, parseFloat(c.paddingLeft) || 0), w = K[i];
+  return Math.abs(x - b.offsetLeft) <= 1 && Math.abs(w - b.offsetWidth) <= 1 ? { x, w } : { x: b.offsetLeft, w: b.offsetWidth };
+}
 const milieu = b => b.offsetLeft + b.offsetWidth / 2;
 // Ce qu'il reste des trajets d'avant, à l'instant t (secondes) : ils finissent leur course dans leurs enveloppes.
 const reste = t => B.vols.reduce((s, V) => { const f = (Math.max(0, V.a.currentTime || 0) / 1000 + t) * 60, i = Math.floor(f); return s + (i >= 0 && i < V.D.length - 1 ? V.D[i] + (V.D[i + 1] - V.D[i]) * (f - i) : 0); }, 0);
@@ -49,7 +55,7 @@ function barreEls() {
 function barreRepos() { // posée, sans rien en cours
   const ind = barreEls(); if (!ind) return; if (B.raf) { cancelAnimationFrame(B.raf); B.raf = 0; }
   B.vols = []; [ind, ind.lastElementChild, ...B.W, ...onglets()].forEach(e => e.getAnimations().forEach(a => { if (!(a instanceof CSSTransition)) a.cancel(); }));
-  B.v = B.l = B.lv = 0; ind.style.transform = 'translateX(' + B.x + 'px)'; ind.lastElementChild.style.opacity = ''; onglets().forEach(b => { b.style.transform = ''; });
+  B.v = B.l = B.lv = 0; ind.style.left = B.x + 'px'; ind.style.transform = ''; ind.lastElementChild.style.opacity = ''; onglets().forEach(b => { b.style.transform = ''; });
 }
 function barreVol() { // toute la course, calculée d'avance puis confiée au processeur graphique
   const ind = barreEls(); if (!ind) return; if (B.raf) { cancelAnimationFrame(B.raf); B.raf = 0; } H.lot();
@@ -57,24 +63,27 @@ function barreVol() { // toute la course, calculée d'avance puis confiée au pr
   const x0 = B.x, l0 = B.vols.length ? Math.max(B.l, 0.5) : B.l, o = { x: x0, v: B.v, l: l0, lv: B.lv }, T = [Object.assign({}, o)], tabs = onglets(), C = tabs.map(milieu), M = B.tabs, SM = H.SPR.glisse, pr = B.pr; B.tabs = B.pr = null;
   while (T.length < 110) { pas(o, 1 / 60, false); T.push(Object.assign({}, o)); if (Math.abs(o.x - B.to) < 0.3 && Math.abs(o.v) < 6 && Math.abs(o.l) < 0.01 && Math.abs(o.lv) < 0.1 && (!M || T.length >= SM.length)) break; }
   Object.assign(T[T.length - 1], { x: B.to, v: 0, l: 0, lv: 0 }); const max = B.L - B.w - 3; T.forEach((t, i) => { const r = reste(i / 60); t.x = born(t.x + r, 3, Math.max(3, max)) - r; }); // jamais hors de la barre, même deux trajets à la fois
-  const L = T.length - 1, opt = { duration: L / 60 * 1000, easing: 'linear' }, base = 'translateX(' + B.to + 'px)', w = B.W[B.i = (B.i + 1) % B.W.length];
-  ind.style.transform = base; ind.lastElementChild.style.opacity = ''; const D = T.map(t => t.x - B.to);
+  const L = T.length - 1, opt = { duration: L / 60 * 1000, easing: 'linear' }, w = B.W[B.i = (B.i + 1) % B.W.length];
+  // Sa place est dans `left`, seul le chemin restant est animé : si la barre change de largeur en route, on corrige `left` sans toucher au mouvement.
+  ind.style.left = B.to + 'px'; ind.style.transform = ''; ind.lastElementChild.style.opacity = ''; const D = T.map(t => t.x - B.to);
   w.getAnimations().forEach(a => a.cancel());
-  const a = H.anim(w, D.map(d => ({ transform: 'translateX(' + d.toFixed(2) + 'px)' })), opt); H.anim(ind, T.map(t => ({ transform: base + forme1(t.x, t.v, t.l) })), opt); H.anim(ind.lastElementChild, T.map(t => ({ opacity: +born(t.l, ZERO, 1).toFixed(3) })), opt);
+  const a = H.anim(w, D.map(d => ({ transform: 'translateX(' + d.toFixed(2) + 'px)' })), opt); H.anim(ind, T.map(t => ({ transform: forme1(t.x, t.v, t.l) })), opt); H.anim(ind.lastElementChild, T.map(t => ({ opacity: +born(t.l, ZERO, 1).toFixed(3) })), opt);
   const X = T.map((t, i) => t.x + reste(i / 60));
   tabs.forEach((b, i) => { const p0 = pr && pr.b === b ? pr.s : 1; b.style.transition = ''; b.style.transform = ''; const K = T.map((t, j) => ({ transform: (M && M[i] ? 'translateX(' + (M[i] * (SM[j] ? SM[j].x : 0)).toFixed(2) + 'px) ' : '') + 'scale(' + (sous(X[j], t.l, C[i]) * (1 + (p0 - 1) * Math.exp(-j / 5))).toFixed(4) + ')' })); if (K.some(k => k.transform !== K[0].transform)) H.anim(b, K, opt); });
   if (a) B.vols.push({ a, D }); B.x = B.to; B.v = B.l = B.lv = 0;
 }
 function barreTick(t) { // seul le doigt qui tire passe par ici : l'appli n'a rien d'autre à faire à ce moment-là
   const dt = Math.min(0.034, (t - B.t) / 1000 || 0.016), ind = q('.tab-ind'); B.t = t; pas(B, dt, true);
-  ind.style.transform = 'translateX(' + B.x.toFixed(2) + 'px)' + forme1(B.x, B.v, B.l); ind.lastElementChild.style.opacity = born(B.l, 0, 1).toFixed(3);
+  ind.style.transform = 'translateX(' + (B.x - parseFloat(ind.style.left)).toFixed(2) + 'px) ' + forme1(B.x, B.v, B.l); ind.lastElementChild.style.opacity = born(B.l, 0, 1).toFixed(3);
   if (B.drag) B.drag.T.forEach(([b, c]) => { b.style.transform = 'scale(' + sous(B.x, B.l, c).toFixed(4) + ')'; }); B.raf = B.drag ? requestAnimationFrame(barreTick) : 0;
 }
 // Appelée par positionIndicator : renvoie vrai si la goutte s'en charge.
 export function barrePlace(x, w, anime) {
   if (!mvOn('barre')) { if (B.W.length) { B.x = x; barreRepos(); } B.x = null; return false; }
-  B.w = w; B.L = barre().clientWidth; const vol = B.vols.some(V => enVol(V.a)), change = B.to !== x; B.to = x;
-  if (B.x == null || !anime) { if (B.x == null || change || !(vol || B.raf)) { B.x = x; barreRepos(); } return true; }
+  if (B.drag && B.drag.bouge && !anime) { B.w = w; return true; } // tenue par le doigt : elle se posera au lâcher
+  B.w = w; B.L = barre().clientWidth; const vol = B.vols.some(V => enVol(V.a)), change = B.to == null || Math.abs(B.to - x) > 0.05; B.to = x;
+  if (B.x != null && !anime && vol) { B.x = x; barreEls().style.left = x + 'px'; return true; } // la barre a changé de largeur pendant le mouvement
+  if (B.x == null || !anime) { B.x = x; barreRepos(); return true; }
   if (change || B.x !== x || B.tabs) barreVol();
   return true;
 }
@@ -93,7 +102,7 @@ function barreInit() {
   addEventListener('pointermove', e => {
     const d = B.drag; if (!d || e.pointerId !== d.id) return;
     if (!d.bouge && Math.abs(e.clientX - d.x0) < 9) return;
-    if (!d.bouge) { d.bouge = true; B.pr = null; B.x = actif() ? actif().offsetLeft : B.x; barreRepos(); onglets().forEach(b => { b.style.transition = 'none'; }); d.T = onglets().map(b => [b, milieu(b)]); d.g = bar.getBoundingClientRect().left; B.t = performance.now(); B.raf = requestAnimationFrame(barreTick); }
+    if (!d.bouge) { d.bouge = true; B.pr = null; B.x = actif() ? placeOnglet(actif()).x : B.x; barreRepos(); onglets().forEach(b => { b.style.transition = 'none'; }); d.T = onglets().map(b => [b, milieu(b)]); d.g = bar.getBoundingClientRect().left; B.t = performance.now(); B.raf = requestAnimationFrame(barreTick); }
     const a = d.T[0][0].offsetLeft, z = d.T[d.T.length - 1][0].offsetLeft, x = e.clientX - d.g - B.w / 2;
     B.to = x < a ? a - Math.min(9, (a - x) * 0.2) : x > z ? z + Math.min(9, (x - z) * 0.2) : x;
     vise(pres(B.to + B.w / 2));
@@ -102,7 +111,7 @@ function barreInit() {
     const d = B.drag; if (!d || e.pointerId !== d.id) return;
     B.drag = null; if (!d.bouge) { if (ok) setTimeout(relache, 90); else relache(); return; } // simple toucher : le « clic » qui suit fait tout partir ensemble
     const b = ok ? pres(B.to + B.w / 2) : actif(); vise(null); B.clic = performance.now(); if (b !== actif()) { H.setView(b.dataset.view); return; }
-    B.to = b.offsetLeft; barreVol();
+    B.to = placeOnglet(b).x; barreVol();
   };
   addEventListener('pointerup', fin(true)); addEventListener('pointercancel', fin(false));
   bar.addEventListener('click', e => { if (performance.now() - B.clic < 350) { e.stopPropagation(); e.preventDefault(); } }, true);

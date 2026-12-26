@@ -21,7 +21,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
-import { MV, mvOn, mvSync, initMouvement, barrePlace, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, enCours, quandPose, verre, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
+import { MV, mvOn, mvSync, initMouvement, barrePlace, placeOnglet, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, enCours, quandPose, verre, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
 // Module natif de Pofly (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
@@ -4960,25 +4960,28 @@ if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage()
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__pfSetKeyboard = h => { KB.native = h; kbUpdate(); };
 
 /* ---------- navigation ---------- */
-let indX = null;
+let indX = null, indN = 0;
 // Surlignage de l'onglet actif : il glisse et s'étire légèrement pendant le mouvement (effet « liquide »).
 function positionIndicator(animate) {
   positionNavIndicator(animate); // tablette et PC (patch 4)
   const bar = $('.tabbar'), ind = $('.tab-ind');
   if (!bar || !ind || !bar.offsetWidth) return;
   const b = $('.tabbar [data-view="' + S.view + '"]'); if (!b) return;
-  const x = b.offsetLeft, w = b.offsetWidth;
+  const { x, w } = placeOnglet(b);
   ind.style.width = w + 'px';
   if (barrePlace(x, w, animate)) { indX = x; return; }
-  ind.style.transform = 'translateX(' + x + 'px)';
-  if (animate && indX != null && indX !== x) {
-    const x0 = indX, g = goutte([x0, x0 + w], [x, x + w], bar.clientWidth);
+  ind.style.left = x + 'px'; ind.style.transform = ''; // la place dans `left`, le chemin dans l'animation : la place se corrige en route (barreRO)
+  if (animate && indX != null && Math.abs(indX - x) > 0.05) {
+    const x0 = indX, n = ++indN, g = goutte([x0, x0 + w], [x, x + w], bar.clientWidth);
     ind.style.transformOrigin = (x > x0 ? '100%' : '0%') + ' 50%';
-    const a = springAnim(ind, SPR.glisse, (p, v) => { const [d, l, q] = g(p, v); return 'translateX(' + (x + d).toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
-    if (a) a.finished.then(() => { if (indX === x) ind.style.transformOrigin = ''; }, () => {});
+    const a = springAnim(ind, SPR.glisse, (p, v) => { const [d, l, q] = g(p, v); return 'translateX(' + d.toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
+    if (a) a.finished.then(() => { if (indN === n) ind.style.transformOrigin = ''; }, () => {});
   }
   indX = x;
 }
+// Photo du propriétaire (26/12/2026) : bulle décalée après Réglages. Sur PC, la barre de défilement apparaît ou disparaît selon l'écran, donc la
+// barre du bas change de largeur juste après le calcul. Dès qu'elle change, la place est reprise, même en plein mouvement.
+if (window.ResizeObserver) new ResizeObserver(() => { if (S.ready) positionIndicator(false); }).observe($('.tabbar'));
 // Patch 4 : tablette et PC, menu de gauche en pilule verticale avec le même surlignage « liquide » qui glisse.
 let navY = null;
 function positionNavIndicator(animate) {
