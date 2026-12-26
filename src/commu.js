@@ -179,7 +179,8 @@ export function creer(c) {
     }
     $('#ad-dl').innerHTML = M.dl ? (M.dl.length ? barres(M.dl.slice(0, 8).map(([v, n]) => [verLabel(v), n])) : '<p class="empty">Aucun téléchargement.</p>') : '<p class="empty">' + (M.dl === false ? 'GitHub ne répond pas.' : 'Chargement…') + '</p>';
     $('#ad-admins-card').hidden = !S.isOwner;
-    $('#ad-admins').innerHTML = M.admins.length ? M.admins.map(e => '<div class="allow-row"><span>' + esc(e) + '</span><button type="button" class="btn ghost sm danger" data-act="ad-admin-del" data-email="' + esc(e) + '">Retirer</button></div>').join('') : '<p class="empty">Toi seulement.</p>';
+    const enCours = $('#ad-admins .armed'); // « Confirmer » affiché : une donnée qui arrive ne le remet pas à « Retirer »
+    if (!enCours || !M.admins.includes(enCours.dataset.email)) $('#ad-admins').innerHTML = M.admins.length ? M.admins.map(e => '<div class="allow-row"><span>' + esc(e) + '</span><button type="button" class="btn ghost sm danger" data-act="ad-admin-del" data-email="' + esc(e) + '">Retirer</button></div>').join('') : '<p class="empty">Toi seulement.</p>';
   }
   function chargerSuivi() {
     if (!S.isAdmin || Date.now() - M.lu < 6e4) return;

@@ -168,6 +168,7 @@ async function open(cfg, docs, opts = {}) {
   // Patch 14 : au toucher, l'ancien écran part d'abord, le nouveau arrive ~70 ms après, et ce qui part s'efface en ~180 ms. Après chaque
   // clic, on attend que ce soit fini (page.click et locator.click passent tous les deux par le cadre de la page).
   const cadre = page.mainFrame(), clic = cadre.click.bind(cadre);
+  page.enRoute = clic; // sans attendre que tout soit posé : pour regarder un mouvement pendant qu'il se fait
   cadre.click = async (...a) => { const r = await clic(...a); await page.waitForFunction(() => !window.__REPOS__ || window.__REPOS__(), null, { timeout: 1500 }).catch(() => {}); return r; };
   await page.goto(URL_APP);
   return { ctx, page, errors };
@@ -1562,7 +1563,7 @@ async function scenarioPatch5(cfg, fx, tag) {
     await until(page, () => !!document.querySelector('#legend .cexp'), null, 'retoucher le ⓘ : la bulle revient');
     // Patch 6 (point 0b) : retoucher le ⓘ ouvert ferme la bulle en fondu (elle reste un instant, puis disparaît).
     await page.waitForTimeout(450);
-    await page.click('#legend [data-act="info"][data-k="net"]');
+    await page.enRoute('#legend [data-act="info"][data-k="net"]');
     check(await page.evaluate(() => !!document.querySelector('#legend .cexp[data-k="net"]') && document.querySelector('#legend [data-k="net"].cinfo').getAttribute('aria-expanded') === 'false'), 'retoucher le ⓘ : la bulle part en fondu');
     await until(page, () => !document.querySelector('#legend .cexp'), null, 'retoucher le ⓘ : bulle fermée après le fondu');
   }
@@ -2165,7 +2166,7 @@ async function scenarioPatch6(cfg, fx, tag) {
     const vis = () => page.evaluate(() => ({ top: Math.round(document.getElementById('v-mois').getBoundingClientRect().top), op: getComputedStyle(document.querySelector('.tuto-bub')).opacity }));
     await page.click('[data-tuto="prev"]'); await page.waitForTimeout(1100);
     const ya = (await vis()).top;
-    await page.click('[data-tuto="next"]'); await page.waitForTimeout(140);
+    await page.enRoute('[data-tuto="next"]'); await page.waitForTimeout(200); // le mouvement attend que tout soit dessiné
     const mid = await vis();
     await page.waitForTimeout(1000);
     const yb = (await vis()).top;
