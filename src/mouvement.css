@@ -1,10 +1,21 @@
 /* Patch 14 : mouvements « goutte d'eau » (mouvement.js). Toujours en transform / opacity. */
 .main{position:relative}
 .mv-temoin{position:fixed;left:0;top:0;width:1px;height:1px;background:#888;opacity:.01;pointer-events:none;will-change:opacity} /* départ groupé : lot() de main.js */
-/* 1. barre du bas : la goutte, sous les icônes ; aucun filtre (il redessinait tout à chaque image) */
-.mv-w{position:absolute;inset:0;z-index:0;pointer-events:none;will-change:transform} /* enveloppes de la goutte : un trajet chacune */
-.tab-ind .mv-lu{position:absolute;inset:0;border-radius:inherit;opacity:0;will-change:opacity;background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.08) 46%,rgba(255,255,255,.22));box-shadow:inset 0 1px 1px rgba(255,255,255,.85),0 6px 18px rgba(20,35,70,.18)}
-:root[data-scheme="dark"] .tab-ind .mv-lu{background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.03) 46%,rgba(255,255,255,.11));box-shadow:inset 0 1px 1px rgba(255,255,255,.45),0 8px 20px rgba(0,0,0,.4)}
+/* 1. barre du bas : la goutte de verre, au-dessus des icônes. Aucun filtre qui bouge : deux copies de la barre dessinées une fois (voir lentille()) */
+.mv-w{position:absolute;inset:0;z-index:0;pointer-events:none;will-change:transform} .mv-haut{z-index:3} /* enveloppes : un trajet chacune */
+.tab-lens{position:absolute;border-radius:999px;opacity:0;will-change:transform,opacity;--tl:#FBFCFF;box-shadow:0 8px 22px rgba(20,35,70,.22)}
+:root[data-scheme="dark"] .tab-lens{--tl:#1B2336;box-shadow:0 10px 26px rgba(0,0,0,.5)} :root[data-scheme="dark"][data-noir] .tab-lens{--tl:#14161C}
+.tl-bord,.tl-coeur{position:absolute;overflow:hidden;border-radius:999px;background:var(--tl)} .tl-bord{inset:0} .tl-coeur{inset:5px} .tl-coeur>.tl-zoom{inset:-5px}
+.tl-zoom{position:absolute;inset:0;will-change:transform}
+.tl-pos,.tl-copie{position:absolute;left:0;top:0} .tl-pos{will-change:transform}
+.tl-o,.tl-fab{position:absolute;color:var(--accent);font-style:normal} .tl-o{top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:calc(11*var(--u));font-weight:600;white-space:nowrap}
+.tl-o svg.i{width:22px;height:22px} .tl-fab{width:52px;height:52px;border-radius:50%;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 80%,#fff),var(--accent) 62%);color:var(--accent-ink);display:grid;place-items:center} .tl-fab svg.i{width:26px;height:26px;stroke-width:2.3}
+/* bord irisé : dessiné une fois dans la copie, jamais recalculé en route */
+.tl-bord .tl-o span{text-shadow:-1.4px 0 rgba(255,140,60,.6),1.4px 0 rgba(40,190,255,.7)} .tl-bord svg.i{filter:drop-shadow(-1.4px 0 0 rgba(255,150,60,.5)) drop-shadow(1.4px 0 0 rgba(40,190,255,.65))}
+.tl-bord .tl-fab{box-shadow:-1.5px 0 0 rgba(255,160,80,.5),1.5px 0 0 rgba(40,200,255,.7)}
+.tl-verre{position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.02) 38%,rgba(255,255,255,0) 62%,rgba(255,255,255,.12));
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.75),inset 0 -1px 1px rgba(255,255,255,.35),inset 0 0 14px rgba(255,255,255,.16)}
+:root[data-scheme="dark"] .tl-verre{background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.015) 38%,rgba(255,255,255,0) 62%,rgba(255,255,255,.07));box-shadow:inset 0 1px 1px rgba(255,255,255,.42),inset 0 -1px 1px rgba(255,255,255,.16),inset 0 0 14px rgba(255,255,255,.08)}
 .tabbar{touch-action:pan-y} /* tous les styles : tirer de côté sur la barre ne fait pas revenir le navigateur en arrière */
 :root.mv-barre .tabbar{touch-action:none;-webkit-user-select:none;user-select:none}
 :root.mv-barre .tabbar button[data-view]{will-change:transform} :root.mv-barre .tabbar button[data-view] svg.i{animation:none!important;transform:none!important} /* calques fixes : une icône ne change jamais de calque */

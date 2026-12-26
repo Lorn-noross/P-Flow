@@ -43,13 +43,22 @@
 :root[data-style] :is(.card h3,.card .h3,.panel-body h3){letter-spacing:0;text-transform:none;font-size:calc(15*var(--u));color:var(--ink)}
 :root[data-style]:not([data-scheme="dark"]) .link{color:color-mix(in srgb,var(--accent) 80%,#000)}
 :root[data-style] .fond-p{box-shadow:none}
+/* Réglages : titres à la même taille que dans le Verre */
+:root[data-style] #v-reglages :is(.card h3,.card .h3){font-size:calc(16*var(--u));font-weight:690;letter-spacing:-.012em}
+/* Réglages : une seule grande carte séparée par des traits fins, comme le Verre (demande du propriétaire, 26/12/2026) ; chacun sa matière */
+@media (max-width:899px){
+:root[data-style] .set-list{gap:0;background:var(--card);box-shadow:var(--st-up);border-radius:var(--st-r);padding:4px 6px}
+:root[data-style][data-scheme] .set-list button{background:none;border:0;box-shadow:none;border-radius:var(--st-rs);padding:13px 10px;position:relative}
+:root[data-style] .set-list button+button::before{content:"";position:absolute;top:0;left:64px;right:10px;height:1px;background:var(--st-trait,var(--line));box-shadow:var(--st-trait-o,none)}
+}
 
 /* ---------- 2a. Relief ---------- */
 :root[data-style="relief"]{--bg:#E6EBF3;--hi:#FFFFFF;--lo:#BFC9D9;--surface:var(--bg);--surface-2:#DDE4EE;--surface-3:#D3DCE8;--line:#D3DBE7;--muted:#56637A;--accent-soft:#D8E2F4;--st-well:var(--bg);
   --c-autres:#0B6A75;--c-fixes:#55657A;--c-urssaf:#AB4716;--c-net:#2163BD;--c-dep:#B4302A;--c-ep:#6243D9;--pos:#0F6C47;--neg:#B4302A;--urssaf:#8A5A00;
   --st-up:6px 6px 13px var(--lo),-6px -6px 13px var(--hi);--st-ups:3px 3px 7px var(--lo),-3px -3px 7px var(--hi);
   --st-in:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi);--st-ins:inset 2px 2px 4px var(--lo),inset -2px -2px 4px var(--hi);
-  --st-ico:var(--st-ins);--st-float:0 20px 50px rgba(60,80,115,.34),inset 1px 1px 1px var(--hi);--st-key:4px 4px 9px var(--lo),-3px -3px 7px var(--hi)}
+  --st-ico:var(--st-ins);--st-float:0 20px 50px rgba(60,80,115,.34),inset 1px 1px 1px var(--hi);--st-key:4px 4px 9px var(--lo),-3px -3px 7px var(--hi);
+  --st-trait:var(--lo);--st-trait-o:0 1px 0 var(--hi)} /* trait gravé */
 :root[data-style="relief"][data-scheme="dark"]{--bg:#222831;--hi:#343D4A;--lo:#13171D;--surface-2:#29313C;--surface-3:#303945;--line:#2F3743;--muted:#9DAABA;--accent-soft:#2A364B;
   --c-brut:#6C9CFA;--c-autres:#3CC6D2;--c-fixes:#93A3B5;--c-urssaf:#F28A52;--c-net:#9DBEFF;--c-dep:#F0736B;--c-ep:#A58BFF;--pos:#4DC48B;--neg:#F2766B;--urssaf:#E4A940;--st-knob:#DCE4EE;--st-float:0 20px 50px rgba(0,0,0,.6),inset 1px 1px 1px var(--hi)}
 :root[data-style="relief"] :is(.row-ico,.offer-ico,.si,.tab-ind,.nav-ind,.tag:not(.prev)){background:var(--bg)}

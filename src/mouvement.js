@@ -36,7 +36,33 @@ const forme1 = (x, v, l) => { // étirée par la vitesse, gonflée quand elle se
   const s = 1 + Math.min(0.24, Math.abs(v) / 3600), z = 1 + 0.07 * Math.max(0, l), place = 1 + 2 * Math.max(0, Math.min(x, B.L - x - B.w) - 2) / B.w;
   return 'scale(' + Math.min(z * s, place).toFixed(4) + ',' + (z / Math.sqrt(s)).toFixed(4) + ')';
 };
-const sous = (x, l, c) => { const k = born(1.15 - Math.abs(x + B.w / 2 - c) / B.w, 0, 1); return 1 + 0.2 * born(l, 0, 1) * k * k * (3 - 2 * k); }; // l'icône sous la goutte grossit
+// Goutte de verre (demande du propriétaire, 26/12/2026 : « il fait beaucoup moins liquid glass »). Elle passe au-dessus des icônes et les grossit,
+// comme une vraie loupe, mais sans aucun filtre : elle contient deux copies de la barre, dessinées une fois pour toutes. Au cœur, agrandie ; sur le
+// bord, agrandie encore plus et irisée, comme un verre bombé. Quand la goutte avance, les copies reculent d'autant dans leurs propres
+// enveloppes : chaque trajet a son aller et son retour, lancés ensemble, donc l'image dans la goutte reste toujours en face de la vraie.
+const VERRES = [{ z: 1.5, c: 'tl-bord' }, { z: 1.22, c: 'tl-coeur' }], LARGE = 1.24, HAUT = 8;
+const gonfle = l => 0.8 + 0.2 * Math.max(0, l); // posée, elle a la taille du fond de l'onglet
+const zoomV = (V, l) => 'scale(' + ((1 + (V.z - 1) * born(l, 0, 1)) / gonfle(l) / V.z).toFixed(4) + ')'; // posée, la copie a la taille des vraies icônes : aucun dédoublement
+const formeL = (v, l) => { const s = 1 + Math.min(0.24, Math.abs(v) / 3600), z = gonfle(l); return 'scale(' + (z * s).toFixed(4) + ',' + (z / Math.sqrt(s)).toFixed(4) + ')'; };
+// Pleine dès qu'elle se soulève : à moitié transparente, on verrait la copie et la vraie icône en même temps (texte en double).
+const voirL = l => +born(l * 7, ZERO, 1).toFixed(3), voirI = l => +born(1 - l * 3, ZERO, 1).toFixed(3);
+function enveloppes(dans, classe) { const L = []; let box = dans; for (let k = 0; k < 3; k++) { const w = elt('mv-w' + (k ? '' : classe || '')); box.appendChild(w); box = w; L.push(w); } return L; }
+function lentille() { // construite au repos, refaite seulement si la barre change de taille
+  const bar = barre(); if (!B.G) {
+    const g = B.G = { W: enveloppes(bar, ' mv-haut'), el: elt('tab-lens'), V: [] }; g.W[0].setAttribute('aria-hidden', 'true'); g.W[2].appendChild(g.el);
+    VERRES.forEach(o => { const clip = elt(o.c), zoom = elt('tl-zoom'); clip.appendChild(zoom); g.el.appendChild(clip); const W = enveloppes(zoom), pos = elt('tl-pos'); W[2].appendChild(pos); g.V.push({ z: o.z, clip, zoom, W, pos }); });
+    g.el.appendChild(elt('tl-verre'));
+  }
+  const g = B.G, h = bar.offsetHeight, fab = q('.fab', bar), F = fab && bar.dataset.view !== 'reglages' && fab.offsetWidth ? fab : null, key = [B.w.toFixed(1), h, B.L, !!F].join();
+  if (g.key === key) return g; g.key = key; const w = g.w = B.w * LARGE, H1 = g.h = h + HAUT;
+  g.el.style.cssText = 'width:' + w + 'px;height:' + H1 + 'px;top:' + -HAUT / 2 + 'px';
+  const copie = document.createElement('div'); copie.className = 'tl-copie';
+  onglets().forEach(b => { const { x, w: l } = placeOnglet(b), c = document.createElement('span'); c.className = 'tl-o'; c.innerHTML = b.innerHTML; c.style.cssText = 'left:' + x + 'px;width:' + l + 'px'; copie.appendChild(c); });
+  if (F) { const c = document.createElement('span'); c.className = 'tl-fab'; c.innerHTML = F.innerHTML; c.style.cssText = 'left:' + F.offsetLeft + 'px;top:' + F.offsetTop + 'px'; copie.appendChild(c); }
+  g.V.forEach(V => { const k = copie.cloneNode(true); k.style.cssText = 'zoom:' + V.z + ';width:' + B.L + 'px;height:' + h + 'px'; V.pos.replaceChildren(k); V.zoom.style.transformOrigin = w / 2 + 'px ' + H1 / 2 + 'px'; V.pos.style.top = H1 / 2 - V.z * h / 2 + 'px'; });
+  return g;
+}
+function lentillePose(x) { const g = lentille(); g.el.style.left = x + (B.w - g.w) / 2 + 'px'; g.V.forEach(V => { V.pos.style.left = g.w / 2 - V.z * (x + B.w / 2) + 'px'; }); return g; } // en face de l'onglet, rien d'animé
 const enVol = a => a.playState === 'running' || a.playState === 'paused';
 // Place exacte d'un onglet, au dixième de pixel (offsetLeft arrondit) et sans tenir compte de ce qui bouge.
 export function placeOnglet(b) {
@@ -49,40 +75,52 @@ const milieu = b => b.offsetLeft + b.offsetWidth / 2;
 const reste = t => B.vols.reduce((s, V) => { const f = (Math.max(0, V.a.currentTime || 0) / 1000 + t) * 60, i = Math.floor(f); return s + (i >= 0 && i < V.D.length - 1 ? V.D[i] + (V.D[i + 1] - V.D[i]) * (f - i) : 0); }, 0);
 function barreEls() {
   const ind = q('.tab-ind'); if (!ind) return null;
-  if (!B.W.length) { let box = null; for (let k = 0; k < 3; k++) { const w = elt('mv-w'); if (box) box.appendChild(w); else ind.replaceWith(w); box = w; B.W.push(w); } box.appendChild(ind); ind.appendChild(elt('mv-lu')); }
+  if (!B.W.length) { const b = ind.nextSibling, p = ind.parentElement, W = enveloppes(p); p.insertBefore(W[0], b); W[2].appendChild(ind); B.W = W; }
   return ind;
 }
 function barreRepos() { // posée, sans rien en cours
   const ind = barreEls(); if (!ind) return; if (B.raf) { cancelAnimationFrame(B.raf); B.raf = 0; }
-  B.vols = []; [ind, ind.lastElementChild, ...B.W, ...onglets()].forEach(e => e.getAnimations().forEach(a => { if (!(a instanceof CSSTransition)) a.cancel(); }));
-  B.v = B.l = B.lv = 0; ind.style.left = B.x + 'px'; ind.style.transform = ''; ind.lastElementChild.style.opacity = ''; onglets().forEach(b => { b.style.transform = ''; });
+  const g = B.G; B.vols = []; [ind, ...B.W, ...onglets(), ...(g ? [g.el, ...g.W, ...g.V.flatMap(V => [V.zoom, ...V.W, ...qa('.tl-o', V.pos)])] : [])].forEach(e => e.getAnimations().forEach(a => { if (!(a instanceof CSSTransition)) a.cancel(); }));
+  B.v = B.l = B.lv = 0; ind.style.left = B.x + 'px'; ind.style.transform = ind.style.opacity = ''; onglets().forEach(b => { b.style.transform = ''; });
+  if (g) { g.el.style.transform = g.el.style.opacity = ''; g.V.forEach(V => { V.zoom.style.transform = V.W[0].style.transform = ''; }); }
+  if (mvOn('barre')) lentillePose(B.x);
 }
 function barreVol() { // toute la course, calculée d'avance puis confiée au processeur graphique
   const ind = barreEls(); if (!ind) return; if (B.raf) { cancelAnimationFrame(B.raf); B.raf = 0; } H.lot();
   B.vols = B.vols.filter(V => enVol(V.a));
-  const x0 = B.x, l0 = B.vols.length ? Math.max(B.l, 0.5) : B.l, o = { x: x0, v: B.v, l: l0, lv: B.lv }, T = [Object.assign({}, o)], tabs = onglets(), C = tabs.map(milieu), M = B.tabs, SM = H.SPR.glisse, pr = B.pr; B.tabs = B.pr = null;
+  const x0 = B.x, l0 = B.vols.length ? Math.max(B.l, 0.5) : B.l, o = { x: x0, v: B.v, l: l0, lv: B.lv }, T = [Object.assign({}, o)], tabs = onglets(), M = B.tabs, SM = H.SPR.glisse, pr = B.pr; B.tabs = B.pr = null;
   while (T.length < 110) { pas(o, 1 / 60, false); T.push(Object.assign({}, o)); if (Math.abs(o.x - B.to) < 0.3 && Math.abs(o.v) < 6 && Math.abs(o.l) < 0.01 && Math.abs(o.lv) < 0.1 && (!M || T.length >= SM.length)) break; }
   Object.assign(T[T.length - 1], { x: B.to, v: 0, l: 0, lv: 0 }); const max = B.L - B.w - 3; T.forEach((t, i) => { const r = reste(i / 60); t.x = born(t.x + r, 3, Math.max(3, max)) - r; }); // jamais hors de la barre, même deux trajets à la fois
   const L = T.length - 1, opt = { duration: L / 60 * 1000, easing: 'linear' }, w = B.W[B.i = (B.i + 1) % B.W.length];
   // Sa place est dans `left`, seul le chemin restant est animé : si la barre change de largeur en route, on corrige `left` sans toucher au mouvement.
-  ind.style.left = B.to + 'px'; ind.style.transform = ''; ind.lastElementChild.style.opacity = ''; const D = T.map(t => t.x - B.to);
-  w.getAnimations().forEach(a => a.cancel());
-  const a = H.anim(w, D.map(d => ({ transform: 'translateX(' + d.toFixed(2) + 'px)' })), opt); H.anim(ind, T.map(t => ({ transform: forme1(t.x, t.v, t.l) })), opt); H.anim(ind.lastElementChild, T.map(t => ({ opacity: +born(t.l, ZERO, 1).toFixed(3) })), opt);
-  const X = T.map((t, i) => t.x + reste(i / 60));
-  tabs.forEach((b, i) => { const p0 = pr && pr.b === b ? pr.s : 1; b.style.transition = ''; b.style.transform = ''; const K = T.map((t, j) => ({ transform: (M && M[i] ? 'translateX(' + (M[i] * (SM[j] ? SM[j].x : 0)).toFixed(2) + 'px) ' : '') + 'scale(' + (sous(X[j], t.l, C[i]) * (1 + (p0 - 1) * Math.exp(-j / 5))).toFixed(4) + ')' })); if (K.some(k => k.transform !== K[0].transform)) H.anim(b, K, opt); });
+  const g = lentillePose(B.to); ind.style.left = B.to + 'px'; ind.style.transform = ind.style.opacity = g.el.style.transform = g.el.style.opacity = ''; g.V.forEach(V => { V.zoom.style.transform = V.W[0].style.transform = ''; }); const D = T.map(t => t.x - B.to);
+  const retour = g.V.map(V => V.W[B.i]); [w, g.W[B.i], ...retour].forEach(e => e.getAnimations().forEach(a => a.cancel()));
+  const chemin = (e, k) => H.anim(e, D.map(d => ({ transform: 'translateX(' + (d * k).toFixed(2) + 'px)' })), opt);
+  const a = chemin(w, 1); chemin(g.W[B.i], 1); retour.forEach((e, i) => chemin(e, -g.V[i].z)); // l'aller de la goutte, le retour des copies
+  H.anim(ind, T.map(t => ({ transform: forme1(t.x, t.v, t.l), opacity: voirI(t.l) })), opt); H.anim(g.el, T.map(t => ({ transform: formeL(t.v, t.l), opacity: voirL(t.l) })), opt);
+  g.V.forEach(V => H.anim(V.zoom, T.map(t => ({ transform: zoomV(V, t.l) })), opt));
+  tabs.forEach((b, i) => {
+    const p0 = pr && pr.b === b ? pr.s : 1, dec = j => (M && M[i] ? 'translateX(' + (M[i] * (SM[j] ? SM[j].x : 0)).toFixed(2) + 'px) ' : ''); b.style.transition = ''; b.style.transform = '';
+    const K = T.map((t, j) => ({ transform: dec(j) + 'scale(' + (1 + (p0 - 1) * Math.exp(-j / 5)).toFixed(4) + ')' })); if (K.some(k => k.transform !== K[0].transform)) H.anim(b, K, opt);
+    if (M && Math.abs(M[i]) > 0.5) g.V.forEach(V => { const c = V.pos.firstChild.children[i]; if (c) H.anim(c, T.map((t, j) => ({ transform: dec(j) || 'none' })), opt); }); // la barre change de largeur : les copies suivent
+  });
+  const f = M && q('.fab', barre()); if (f) { // Réglages : le « + » rentre avant que la barre se resserre, et ne revient qu'une fois la place faite
+    const non = { transform: 'scale(.01)', opacity: ZERO }, oui = { transform: 'scale(1)', opacity: 1 }, part = barre().dataset.view === 'reglages'; f.style.transition = 'none';
+    const af = H.anim(f, part ? [{ ...oui, easing: 'ease-in' }, { ...non, offset: 0.22 }, non] : [non, { ...non, offset: 0.26, easing: 'cubic-bezier(.3,1.4,.5,1)' }, { ...oui, offset: 0.8 }, oui], opt), fo = () => { f.style.transition = ''; }; if (af) af.finished.then(fo, fo); else fo();
+  }
   if (a) B.vols.push({ a, D }); B.x = B.to; B.v = B.l = B.lv = 0;
 }
 function barreTick(t) { // seul le doigt qui tire passe par ici : l'appli n'a rien d'autre à faire à ce moment-là
-  const dt = Math.min(0.034, (t - B.t) / 1000 || 0.016), ind = q('.tab-ind'); B.t = t; pas(B, dt, true);
-  ind.style.transform = 'translateX(' + (B.x - parseFloat(ind.style.left)).toFixed(2) + 'px) ' + forme1(B.x, B.v, B.l); ind.lastElementChild.style.opacity = born(B.l, 0, 1).toFixed(3);
-  if (B.drag) B.drag.T.forEach(([b, c]) => { b.style.transform = 'scale(' + sous(B.x, B.l, c).toFixed(4) + ')'; }); B.raf = B.drag ? requestAnimationFrame(barreTick) : 0;
+  const dt = Math.min(0.034, (t - B.t) / 1000 || 0.016), ind = q('.tab-ind'), g = B.G; B.t = t; pas(B, dt, true); const d = B.x - parseFloat(ind.style.left), tx = 'translateX(' + d.toFixed(2) + 'px) ';
+  ind.style.transform = tx + forme1(B.x, B.v, B.l); ind.style.opacity = voirI(B.l); g.el.style.transform = tx + formeL(B.v, B.l); g.el.style.opacity = voirL(B.l);
+  g.V.forEach(V => { V.zoom.style.transform = zoomV(V, B.l); V.W[0].style.transform = 'translateX(' + (-d * V.z).toFixed(2) + 'px)'; }); B.raf = B.drag ? requestAnimationFrame(barreTick) : 0;
 }
 // Appelée par positionIndicator : renvoie vrai si la goutte s'en charge.
 export function barrePlace(x, w, anime) {
   if (!mvOn('barre')) { if (B.W.length) { B.x = x; barreRepos(); } B.x = null; return false; }
   if (B.drag && B.drag.bouge && !anime) { B.w = w; return true; } // tenue par le doigt : elle se posera au lâcher
   B.w = w; B.L = barre().clientWidth; const vol = B.vols.some(V => enVol(V.a)), change = B.to == null || Math.abs(B.to - x) > 0.05; B.to = x;
-  if (B.x != null && !anime && vol) { B.x = x; barreEls().style.left = x + 'px'; return true; } // la barre a changé de largeur pendant le mouvement
+  if (B.x != null && !anime && vol) { B.x = x; barreEls().style.left = x + 'px'; lentillePose(x); return true; } // la barre a changé de largeur pendant le mouvement
   if (B.x == null || !anime) { B.x = x; barreRepos(); return true; }
   if (change || B.x !== x || B.tabs) barreVol();
   return true;
@@ -93,24 +131,30 @@ function barreInit() {
   const bar = barre(); if (!bar) return;
   const pres = x => onglets().reduce((a, b) => (Math.abs(milieu(b) - x) < Math.abs(milieu(a) - x) ? b : a));
   const vise = b => { onglets().forEach(o => o.classList.toggle('vise', o === b)); bar.classList.toggle('tire', !!b); };
+  const suit = d => {
+    const a = d.T[0][0].offsetLeft, z = d.T[d.T.length - 1][0].offsetLeft, x = d.x - d.g - B.w / 2;
+    B.to = x < a ? a - Math.min(9, (a - x) * 0.2) : x > z ? z + Math.min(9, (x - z) * 0.2) : x;
+    vise(pres(B.to + B.w / 2));
+  };
+  const leve = d => { // la goutte se soulève et suit le doigt
+    if (!d.bouge) { d.bouge = true; clearTimeout(d.long); if (B.pr) { B.pr.b.style.transition = 'transform .12s ease-out'; B.pr.b.style.transform = ''; B.pr = null; } B.x = actif() ? placeOnglet(actif()).x : B.x; barreRepos(); d.T = onglets().map(b => [b, milieu(b)]); d.g = bar.getBoundingClientRect().left; B.t = performance.now(); B.raf = requestAnimationFrame(barreTick); }
+    suit(d);
+  };
   const relache = () => { if (!B.pr) return; const { b, s } = B.pr; B.pr = null; b.style.transition = ''; b.style.transform = ''; H.springAnim(b, H.SPR.glisse, p => 'scale(' + (1 + (s - 1) * p).toFixed(4) + ')'); };
   bar.addEventListener('pointerdown', e => {
     const b = e.target.closest('button[data-view]'); if (!b || e.button > 0 || !mvOn('barre')) return;
-    B.drag = { id: e.pointerId, x0: e.clientX, bouge: false }; if (B.pr) relache();
+    const d = B.drag = { id: e.pointerId, x0: e.clientX, x: e.clientX, bouge: false }; d.long = setTimeout(() => { if (B.drag === d) leve(d); }, 350); // doigt gardé posé : elle vient dessous if (B.pr) relache();
     B.pr = { b, s: 0.92 }; b.style.transition = 'transform .09s cubic-bezier(.2,.6,.4,1)'; b.style.transform = 'scale(.92)'; // l'icône s'enfonce, puis attend
   });
   addEventListener('pointermove', e => {
     const d = B.drag; if (!d || e.pointerId !== d.id) return;
-    if (!d.bouge && Math.abs(e.clientX - d.x0) < 9) return;
-    if (!d.bouge) { d.bouge = true; B.pr = null; B.x = actif() ? placeOnglet(actif()).x : B.x; barreRepos(); onglets().forEach(b => { b.style.transition = 'none'; }); d.T = onglets().map(b => [b, milieu(b)]); d.g = bar.getBoundingClientRect().left; B.t = performance.now(); B.raf = requestAnimationFrame(barreTick); }
-    const a = d.T[0][0].offsetLeft, z = d.T[d.T.length - 1][0].offsetLeft, x = e.clientX - d.g - B.w / 2;
-    B.to = x < a ? a - Math.min(9, (a - x) * 0.2) : x > z ? z + Math.min(9, (x - z) * 0.2) : x;
-    vise(pres(B.to + B.w / 2));
+    d.x = e.clientX; if (!d.bouge && Math.abs(d.x - d.x0) < 9) return;
+    leve(d);
   });
   const fin = ok => e => {
     const d = B.drag; if (!d || e.pointerId !== d.id) return;
-    B.drag = null; if (!d.bouge) { if (ok) setTimeout(relache, 90); else relache(); return; } // simple toucher : le « clic » qui suit fait tout partir ensemble
-    const b = ok ? pres(B.to + B.w / 2) : actif(); vise(null); B.clic = performance.now(); if (b !== actif()) { H.setView(b.dataset.view); return; }
+    B.drag = null; clearTimeout(d.long); if (!d.bouge) { if (ok) setTimeout(relache, 90); else relache(); return; } // simple toucher : le « clic » qui suit fait tout partir ensemble
+    const b = ok ? pres(B.to + B.w / 2) : actif(); vise(null); B.clic = performance.now(); H.lot(); if (b !== actif()) { H.setView(b.dataset.view); return; } // pas de « clic » ici : le départ groupé s'ouvre à la main
     B.to = placeOnglet(b).x; barreVol();
   };
   addEventListener('pointerup', fin(true)); addEventListener('pointercancel', fin(false));

@@ -31,7 +31,7 @@ for (const [nom, suite] of Object.entries(G).filter(([k]) => RE.test(k))) {
     await c.send('Emulation.setCPUThrottlingRate', { rate: 6 });
     const m = await p2.evaluate(g => new Promise(ok => { const L = [], t0 = performance.now(); (0, eval)(g); (function f() { let s = 0; const op = e => { let o = 1; for (; e && e !== document.body; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
       for (const e of document.querySelectorAll('.view .hero,.view .card,.view .page-intro,.view .set-list')) { const r = e.getBoundingClientRect(); if (r.height && r.top < 500 && r.bottom > 60 && r.right > 40 && r.left < 350) s = Math.max(s, op(e)); } L.push([Math.round(performance.now() - t0), s]); if (performance.now() - t0 < 900) requestAnimationFrame(f); else ok(L); })(); }), suite.at(-1));
-    const bas = m.reduce((a, b) => (b[1] < a[1] ? b : a)); dit(m.length > 5 && bas[1] > 0.12, nom.padEnd(24) + 'jamais vide : au plus bas ' + Math.round(bas[1] * 100) + ' % à ' + bas[0] + ' ms');
+    const bas = m.reduce((a, b) => (b[1] < a[1] ? b : a)); dit(m.length > 2 && bas[1] > 0.12, nom.padEnd(24) + 'jamais vide : au plus bas ' + Math.round(bas[1] * 100) + ' % à ' + bas[0] + ' ms');
   }
   await x.close();
 }

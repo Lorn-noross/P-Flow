@@ -9,6 +9,7 @@ const D = s => `[...document.querySelectorAll(${JSON.stringify(s)})].find(e => e
 const T = s => ({ tape: s }), V = v => T(`.tabbar [data-view="${v}"]`), Y = (s, d) => ({ js: `(() => { const e = ${D(s)}; scrollTo({ top: e.getBoundingClientRect().top + scrollY - ${d || 200}, behavior: 'instant' }); })()` }), PLUS = T('.tabbar .fab');
 export const G = {
   'onglet Fixes': [V('fixes')], 'onglet Année': [V('annee')], 'onglet Réglages': [V('reglages')], 'retour à Mois': [V('annee'), V('mois')], 'Réglages → Mois': [V('reglages'), V('mois')],
+  'bulle tirée jusqu\'à Réglages': [{ tire: ['mois', 'reglages'] }],
   'mois suivant': [T('[data-act="next-month"]')], 'mois précédent': [T('[data-act="prev-month"]')], 'année précédente': [V('annee'), T('[data-act="prev-year"]')], 'sous-page Apparence': [V('reglages'), T('[data-act="sub"][data-sub="apparence"]')], 'retour aux Réglages': [V('reglages'), T('[data-act="sub"][data-sub="apparence"]'), T('#ctx .back,[data-act="sub-back"]')],
   'reste du mois': [T('#hero-mode [data-v="reste"]')], 'sur mon compte': [T('#hero-mode [data-v="reste"]'), T('#hero-mode [data-v="compte"]')], 'URSSAF dépliée': [T('#urssaf-line')], 'URSSAF repliée': [T('#urssaf-line'), T('#urssaf-line')],
   'année : reste': [V('annee'), T('#y-mode [data-v="reste"],#y-mode button:last-of-type')], 'charges fixes dépliées': [Y('#lists [data-act="toggle-fixed"]', 300), T('#lists [data-act="toggle-fixed"]')], 'face à 2025': [Y('#casc-mode', 200), T('#casc-mode [data-v="an"]')],
@@ -30,7 +31,11 @@ for (const [nom, suite] of Object.entries(G).filter(([k]) => RE.test(k))) {
     await p.goto('file://' + sur); await p.waitForFunction(() => window.__m.some(x => x.pret)); await p.waitForTimeout(900); const cdp = await x.newCDPSession(p);
     const tape = async s => { const c = await p.evaluate(s => { const e = (0, eval)(s); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, D(s)); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c[0], y: c[1] }] }); await p.waitForTimeout(70); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
     try {
-      const fait = async g => (g.js ? p.evaluate(g.js) : tape(g.tape)); for (const g of suite.slice(0, -1)) { await fait(g); await p.waitForTimeout(1500); }
+      const tire = async ([de, a]) => { // doigt posé, gardé, tiré, lâché : le mouvement compte à partir du lâcher
+        const [A, B] = await p.evaluate(L => L.map(v => { const r = document.querySelector('.tabbar [data-view="' + v + '"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), [de, a]), t = (type, o) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: o ? [o] : [] });
+        await t('touchStart', A); await p.waitForTimeout(450); for (let i = 1; i <= 10; i++) { await t('touchMove', { x: A.x + (B.x - A.x) * i / 10, y: A.y }); await p.waitForTimeout(16); } await p.waitForTimeout(500); await p.evaluate(() => { addEventListener('pointerup', () => { window.__C = performance.now(); performance.mark('mv-clic'); }, { capture: true, once: true }); }); await t('touchEnd');
+      };
+      const fait = async g => (g.js ? p.evaluate(g.js) : g.tire ? tire(g.tire) : tape(g.tape)); for (const g of suite.slice(0, -1)) { await fait(g); await p.waitForTimeout(1500); }
       const ev = [], on = e => ev.push(...e.value); c0.on('Tracing.dataCollected', on); await p.evaluate(() => { window.__mes = 1; }); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 3 });
       await c0.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['blink.user_timing', 'cc', 'viz', 'gpu', 'devtools.timeline', 'toplevel', 'disabled-by-default-cc.debug'] } });
       await p.evaluate(() => addEventListener('click', () => { window.__C = performance.now(); performance.mark('mv-clic'); }, { capture: true, once: true })); await fait(suite.at(-1)); await p.waitForTimeout(1900); const fin = new Promise(r => c0.once('Tracing.tracingComplete', r)); await c0.send('Tracing.end'); await fin; c0.off('Tracing.dataCollected', on);
