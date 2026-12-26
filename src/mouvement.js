@@ -32,7 +32,9 @@ function lacheAppui(ok) { // doigt levé (ok) ou geste annulé ; un toucher plus
   if (!ok) { if (o.fait) quandPose(() => o.annule(true)); else o.annule(false); return; }
   ANT.b = o.b; ANT.t = performance.now(); if (!o.fait && o.b.isConnected && !o.b.disabled) { o.fait = true; H.lot(); o.b.click(); }
 }
-addEventListener('click', e => { if (e.isTrusted && ANT.b && performance.now() - ANT.t < 600 && ANT.b.contains(e.target)) { ANT.b = null; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+addEventListener('click', e => {
+  if (ANT.o && !ANT.o.fait && ANT.o.b.contains(e.target)) { ANT.o.fini = true; ANT.o.lache(); ANT.o = null; } // le vrai clic est déjà là : rien à jouer d'avance
+  if (e.isTrusted && ANT.b && performance.now() - ANT.t < 600 && ANT.b.contains(e.target)) { ANT.b = null; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 addEventListener('pointerup', e => { const o = ANT.o; if (o && e.pointerId === o.id) { const b = document.elementFromPoint(e.clientX, e.clientY), r = o.b.getBoundingClientRect(); lacheAppui(!b || o.b.contains(b) || Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width * 0.9); } });
 addEventListener('pointercancel', e => { if (ANT.o && e.pointerId === ANT.o.id) lacheAppui(false); });
 
@@ -173,8 +175,8 @@ function barreInit() {
       const de = bar.dataset.view; H.vite(() => H.versOnglet(b.dataset.view)); anticipe(b, e, fait => (fait ? H.setView(de) : H.vite(() => H.versOnglet(de))));
     }
     if (!v) return;
-    const d = B.drag = { id: e.pointerId, x0: e.clientX, x: e.clientX, bouge: false }; d.long = setTimeout(() => { d.long = setTimeout(() => { if (B.drag === d) leve(d); }, 40); }, 350); // en deux temps : un lâcher resté en attente pendant que l'écran se dessinait passe d'abord
-    // doigt gardé posé : elle vient dessous
+    // Doigt gardé posé : la goutte vient dessous. En deux temps : un lâcher resté en attente pendant que l'écran se dessinait passe d'abord.
+    const d = B.drag = { id: e.pointerId, x0: e.clientX, x: e.clientX, bouge: false }; d.long = setTimeout(() => { d.long = setTimeout(() => { if (B.drag === d) leve(d); }, 40); }, 350);
     if (!change) { if (B.pr) relache(); B.pr = { b, s: 0.92 }; b.style.transition = 'transform .09s cubic-bezier(.2,.6,.4,1)'; b.style.transform = 'scale(.92)'; } // déjà là : l'icône s'enfonce
   });
   addEventListener('pointermove', e => {
@@ -243,7 +245,7 @@ const couches = b => { H.segs(b); pieces(b).forEach(H.calque); };
 // ne change de calque tant qu'on le voit : changer un morceau ne fait jamais redessiner les autres.
 const TROP = 60; // longue liste : au-delà, les lignes restent ensemble (autant de calques à gérer pour rien)
 function pret(v) { if (!v) return; H.segs(v); if (mvOn('listes')) qa(BLOC, v).forEach(b => { if (montre(b)) pieces(b).slice(0, TROP).forEach(H.calque); }); }
-function oublie(v) { qa('.mv-ch', v).forEach(e => { if (!e.parentElement._roule) e.remove(); }); qa(BLOCS, v).forEach(e => { if (e.style.visibility) e.style.visibility = ''; }); qa('.mv-dos,.mv-g,.mv-env', v).forEach(e => e.remove()); qa('.mv-sansdos', v).concat(v).forEach(e => { e.classList.remove('mv-sansdos'); e._dos = null; }); } // écran quitté : rien ne traîne
+function oublie(v) { qa('.mv-ch', v).forEach(e => { if (!e.parentElement._roule) e.remove(); }); qa('.mv-attend', v).forEach(e => e.classList.remove('mv-attend')); qa('.mv-dos,.mv-g,.mv-env', v).forEach(e => e.remove()); qa('.mv-sansdos', v).concat(v).forEach(e => { e.classList.remove('mv-sansdos'); e._dos = null; }); } // écran quitté : rien ne traîne
 function range(back, sheet) { qa('.mv-c', back).forEach(x => x.remove()); sheet.style.transformOrigin = ''; }
 export const enMouvement = back => !!(back && back._vol);
 const boite = (O, B) => ({ x: O.left - B.left, y: O.top - B.top, w: O.width, h: O.height });
@@ -328,7 +330,7 @@ function bulle(el, O, sens, dl) {
 // une goutte et tourne d'un quart de tour, une onde part autour de lui ; au retour de la fenêtre, il rebondit.
 const TOUR = (d, z) => 'rotate(' + d.toFixed(1) + 'deg) scale(' + z.toFixed(4) + ')';
 function gonflePlus(f) {
-  const P = H.springPts(430, 19, 1, 0), v = q('svg', f), o = q('.mv-onde', f) || f.appendChild(elt('mv-onde'));
+  const P = H.springPts(430, 19, 1, 0), v = q('svg', f), o = q('.mv-onde', f);
   H.vite(() => {
     H.springAnim(f, P, p => 'scale(' + (1 + GONFLE * (1 - p)).toFixed(4) + ')'); H.springAnim(v, P, p => TOUR(90 * (1 - p), 1 + 0.15 * (1 - p)));
     H.anim(o, [{ transform: 'scale(.9)', opacity: 0.55 }, { transform: 'scale(1.75)', opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.15,.6,.3,1)' });
@@ -360,6 +362,7 @@ const vus = (racine, sel) => qa(sel || BLOCS, racine).filter(e => { if (e.parent
 let MVT = 0, PAS = 0; const FILE = [];
 export function enCours(p) { MVT++; let f = 0; const fin = () => { if (f++ || --MVT) return; setTimeout(() => { if (MVT) return; if (PAS === 0) memorise(false); while (FILE.length && !MVT) FILE.shift()(); }, 30); }; p.then(fin, fin); }
 export const enPassage = () => MVT > 0;
+export const blocsCaches = () => !!q('.view:not([hidden]) .mv-attend');
 export const quandPose = f => { if (MVT) FILE.push(f); else f(); };
 // Un seul départ : le nouvel écran est dessiné d'abord (`fait`), l'ancien toujours affiché et immobile ; puis l'ancien part, le nouveau arrive et la
 // goutte glisse, au même instant. L'attente ne se voit pas, puisque rien ne bougeait encore. change : un autre écran prend la place, l'ancien
@@ -387,11 +390,14 @@ export function passage(el, dir, fait, vite, change) {
   PAS++; const fp = () => { PAS--; }; new Promise(ok => quandPose(ok)).then(fp, fp);
 }
 // Le nouvel écran se dessine un bloc par image, encore invisible : jamais tout d'un coup, ce qui figerait la goutte en route. Ce qui est sous l'écran
-// attend que tout soit posé.
+// attend que tout soit posé. `mv-attend` : découpé à rien (mouvement.css), donc rien à dessiner, mais toujours là pour le reste du code (didacticiel,
+// lecteur d'écran) ; caché avec `visibility`, le didacticiel sautait ces cartes.
 function parBloc(v, E) {
   const D = qa(BLOCS, v).filter(e => !E.includes(e) && montre(e) && !e.parentElement.closest(BLOCS)), libre = H.retient(); if (!libre) return;
-  const cache = L => L.forEach(e => { e.style.visibility = 'hidden'; }), un = (L, fin) => { let i = 0; const f = () => { if (i < L.length) { L[i++].style.visibility = ''; requestAnimationFrame(f); } else fin(); }; requestAnimationFrame(f); };
-  cache(E); cache(D); un(E, () => { libre(); quandPose(() => un(D, () => {})); });
+  const cache = L => L.forEach(e => e.classList.add('mv-attend')), un = (L, fin) => { let i = 0; const f = () => { if (i < L.length) { L[i++].classList.remove('mv-attend'); requestAnimationFrame(f); } else fin(); }; requestAnimationFrame(f); };
+  // Le doigt fait défiler avant la fin : tout est montré d'un coup, jamais de trou dans la page (la remontée en haut du nouvel écran ne compte pas).
+  const t0 = performance.now(), vite = e => { if (e.type === 'scroll' && performance.now() - t0 < 150) return; D.forEach(e => e.classList.remove('mv-attend')); fini(); }, fini = () => ['scroll', 'touchmove', 'wheel', 'keydown'].forEach(t => removeEventListener(t, vite, true)); ['scroll', 'touchmove', 'wheel', 'keydown'].forEach(t => addEventListener(t, vite, { capture: true, passive: true }));
+  cache(E); cache(D); un(E, () => { libre(); quandPose(() => un(D, fini)); });
 }
 export function arrive(racine, dir, loin, sel) {
   pret(racine); const E0 = vus(racine, sel); parBloc(racine, E0);
@@ -441,6 +447,7 @@ export function chiffres(el, a, b, sens, poser) {
 // À l'appui, la lumière s'allume en 90 ms puis attend : rien ne bouge pendant que l'appli prépare la suite.
 const DOIGT = '.fab,.btn,.row,.icon-btn,.uc-line,.set-list button,.top-row,.bg-row,.note-card,.chip,.pop-list button,.mtitle';
 function doigtInit() {
+  const fab = q('.tabbar .fab'); if (fab) fab.appendChild(elt('mv-onde')); // l'onde du « + », dessinée une fois pour toutes
   let cur = null;
   const lache = () => {
     if (!cur) return; const { i, box, gel } = cur; cur = null; // relâché en plein mouvement : tout repart de là où il en est à l'écran

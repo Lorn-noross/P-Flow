@@ -2763,7 +2763,7 @@ async function scenarioPatch12(cfg, fx, tag) {
 
   // 9. Repères
   check((await txt12('#y-rep')).includes('Tonlogement') && !(await page.isHidden('#y-rep')), 'Année : bilan des repères');
-  await vue(page, 'mois');
+  await vue(page, 'mois'); await until(page, () => window.__REPOS__(), null, 'écran Mois posé'); // patch 14 : ce qui est sous l'écran se dessine une fois le mouvement fini
   check(!(await page.isHidden('#rp-card')) && await page.locator('#rp-card .rp-line').count() === 1, 'Mois : un seul repère');
   await page.click('#rp-card [data-act="info"]');
   await until(page, () => /pas un conseil personnalisé/.test(document.getElementById('rp-card').innerText), null, 'repère : source et « pas un conseil personnalisé »');
@@ -3297,7 +3297,7 @@ async function scenarioPatch14(cfg, fx, tag) {
   check(await page.evaluate(() => document.activeElement.id) === (doigt ? 'sheet' : 'f-amount'), 'fenêtre d\'ajout : ' + (doigt ? 'pas de clavier tout seul' : 'curseur sur le montant'));
   for (const t of ['revenu', 'dette', 'depense']) await page.click('#type-seg [data-type="' + t + '"]');
   await page.click('#sheet-close'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre refermée'); await page.waitForTimeout(700);
-  check(await page.evaluate(() => !document.querySelector('.mv-g,.mv-c,.mv-b,.mv-dos,.mv-passe') && [...document.querySelectorAll('[data-act]')].every(e => e.style.visibility !== 'hidden')), 'mouvements : aucun reste, aucun bouton caché');
+  check(await page.evaluate(() => !document.querySelector('.mv-g,.mv-c,.mv-b,.mv-passe') && [...document.querySelectorAll('.view:not([hidden]) .mv-dos')].every(f => { const c = f.parentElement; return !c.offsetHeight || (Math.abs(f.getBoundingClientRect().height - c.getBoundingClientRect().height) < 1.5 && +getComputedStyle(f).opacity > 0.5 === c.classList.contains('mv-sansdos')); }) && [...document.querySelectorAll('[data-act]')].every(e => e.style.visibility !== 'hidden')), 'mouvements : aucun reste, aucun bouton caché');
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'verre refait : rien n\'est écrit dans le compte');
   noErr(errors, 'verre refait'); await ctx.close();
 }

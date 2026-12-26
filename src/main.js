@@ -22,7 +22,7 @@ import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
 import { pose } from './pose.js';
-import { MV, mvOn, mvSync, initMouvement, barrePlace, placeOnglet, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, enCours, quandPose, verre, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
+import { MV, mvOn, mvSync, initMouvement, barrePlace, placeOnglet, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, blocsCaches, enCours, quandPose, verre, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
 // Module natif de Pofly (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
@@ -4981,7 +4981,7 @@ if (isNative) {
 // Tests uniquement (tests/vite.config.js) : simule le clavier d'Android 15, qui recouvre sans redimensionner.
 /* global __PFLOW_TEST__ */
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__MV__ = o => { Object.assign(MV, o); if ('look' in o) { APP.look = o.look; delete MV.look; } applyAppearance(); mvSync(); ctxHtml = ''; if (S.ready) { render(); positionIndicator(false); } }; // tests et démo : avant / après
-if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage() && !$('.mv-g,.mv-passe'); // l'écran demandé est là, plus rien de l'ancien
+if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage() && !$('.mv-g,.mv-passe') && !blocsCaches(); // l'écran demandé est là, plus rien de l'ancien
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__pfSetKeyboard = h => { KB.native = h; kbUpdate(); };
 
 /* ---------- navigation ---------- */
@@ -5133,7 +5133,7 @@ function setYear(y, dir) {
     if (!on || e.pointerId !== pid) return;
     const ddx = e.clientX - x0, ddy = e.clientY - y0;
     if (lock === null) {
-      if (Math.abs(ddx) > 12 && Math.abs(ddx) > Math.abs(ddy) * 1.4) { lock = 'x'; liveBgScroll(); if (mvOn('glisse')) grid().style.willChange = 'transform,opacity'; } // calque à part : le mois suit le doigt sans être redessiné
+      if (Math.abs(ddx) > 12 && Math.abs(ddx) > Math.abs(ddy) * 1.4) { lock = 'x'; liveBgScroll(); } // le mois a déjà son calque (mouvement.css) : il suit le doigt sans être redessiné
       else if (Math.abs(ddy) > 12) { on = false; return; }
     }
     if (lock === 'x') { dx = ddx; const gl = mvOn('glisse'); if (motionOK()) grid().style.transform = 'translateX(' + (dx * (gl ? 1 : 0.35)) + 'px)'; if (gl) grid().style.opacity = (1 - Math.min(0.55, Math.abs(dx) / innerWidth * 0.8)).toFixed(3); }
@@ -5142,7 +5142,6 @@ function setYear(y, dir) {
     if (!on || e.pointerId !== pid) return;
     on = false;
     if (lock !== 'x') return;
-    { const g0 = grid(); setTimeout(() => { if (!on) g0.style.willChange = ''; }, 420); }
     until = Date.now() + 400; // le « clic » qui suit le glissement ne doit rien ouvrir
     const gl = mvOn('glisse'), g = grid(), off = dx * (gl ? 1 : 0.35), vif = gl && Math.abs(dx) > 24 && Math.abs(dx) / (e.timeStamp - t0) > 0.45;
     if (gl && !cancel && (Math.abs(dx) > 90 || vif)) { const s = dx < 0 ? 1 : -1; g.dataset.mv = '1'; setMonth(addM(S.month, s), s, true); return; }

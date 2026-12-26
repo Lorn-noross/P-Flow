@@ -33,6 +33,7 @@
 :root.mv-ouvre :is(#sheet,#panel){background:none!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:transform,opacity}
 :root.mv-glisse :is(.view,.month-grid){will-change:transform,opacity}
 :root.mv-listes .view :is(.hero,.card,.page-intro,.set-list,.set-foot){will-change:transform,opacity;position:relative} /* un calque par carte, pour toujours : rien n'est redessiné au départ ni à la fin d'un mouvement */
+.mv-attend{clip-path:inset(50%)!important} /* bloc qui n'a pas encore son tour d'être dessiné : parBloc() */
 .mv-passe{position:absolute;pointer-events:none;z-index:1}
 .mv-b{position:fixed!important;z-index:40;margin:0!important;pointer-events:none;will-change:transform,opacity;visibility:visible!important}
 :root{--mv-fond:#F1F3F8} :root[data-scheme="dark"]{--mv-fond:#161D27} :root[data-scheme="dark"][data-noir]{--mv-fond:#0D0F13}
