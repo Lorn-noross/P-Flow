@@ -102,8 +102,9 @@ L'appli garde les données financières de vraies personnes. La sécurité et le
    - ce qu'elle regarde : le look de chaque thème, les animations et leur fluidité, les défauts laissés par les modèles d'avant (visuels, textes, code) ;
    - comment : des propositions en images et une démo tactile « avant / après » (`tests/visuel/construit.mjs`), idée par idée ; rien n'est codé dans l'appli ni compilé sans son accord ; règles n°1 et n°2 d'abord ;
    - ne pas changer pour changer : dire aussi ce qui est déjà bien et doit rester. Ses choix validés (styles, couleurs, textes) restent, sauf s'il les remet en question ;
+   - **elle réexamine aussi les conseils donnés avant** (demande du propriétaire, 27/12/2026 : « réexaminer ce que ton ancien toi avait dit, pour voir si c'est toujours au goût du jour, si c'est toujours ce qu'il y a de mieux à faire ») : feuille de route, `docs/en-reflexion.md`, `docs/securite-conformite.md`, ses documents privés (offre payante, plan de lancement). Chaque conseil est relu en entier et revérifié en ligne (prix, concurrents, lois, règles de Google), puis classé : **tient**, **à changer** (dire ce qui était faux ou a vieilli), **manquait**. Ses décisions à lui ne changent pas sans son accord ; le résultat va à la place de l'ancien conseil, daté, pas à côté ;
    - après la revue, mettre à jour la ligne suivante.
-   - **Dernière revue : Claude Opus 5.6, 25/12/2026** (thème Verre : look et animations, tous validés par le propriétaire le 26/12/2026, dans le patch 14).
+   - **Dernière revue : Claude Opus 5.6** : look et animations du thème Verre le 25/12/2026 (validés par le propriétaire le 26/12/2026, dans le patch 14) ; conseils sur l'offre payante et la sortie publique le 27/12/2026.
 
 
 ## Erreurs déjà reprises par le propriétaire : à ne jamais refaire (demande du 25/12/2026)
