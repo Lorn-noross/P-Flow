@@ -9,7 +9,7 @@ const ICI = fileURLToPath(new URL('.', import.meta.url)), C = [
   ['fusion', 'Un style qui déborde sur un autre'],
   ['coupures', 'Changements brusques, sans animation'],
   ['bulle', 'La fenêtre part ronde du bouton et y rentre ronde ; ni le bouton ni la page ne se décalent'],
-  ['vides', 'Images incomplètes ou écran vide pendant un mouvement (clignotements)'],
+  ['vides', 'Images incomplètes pendant un mouvement (clignotements)'],
   ['fluide', 'Arrêts en changeant d\'onglet'],
   ['gestes', 'Arrêts dans les autres gestes (+, mois, menus, cartes)'],
   ['chaos', 'Touchers rapides au hasard : tout finit à sa place'],

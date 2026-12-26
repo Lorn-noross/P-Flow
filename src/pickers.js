@@ -21,7 +21,6 @@ const SPRING = 'cubic-bezier(.2,1.18,.32,1)';
 const EASE_IN = 'cubic-bezier(.4,0,1,1)'; // patch 6 : sorties, même courbe que main.js
 function anim(el, frames, opts) {
   if (!el || !el.animate || !cfg.motionOK()) return null;
-  if (frames[0].opacity === 0 && frames.some(f => f.opacity > 0)) frames = [Object.assign({}, frames[0], { opacity: 0.01 }), ...frames.slice(1)]; // comme anim() de main.js
   try { return el.animate(frames, opts); } catch (e) { return null; }
 }
 
@@ -34,10 +33,7 @@ export function closePop(silent) {
   document.removeEventListener('keydown', onKey, true);
   window.removeEventListener('resize', onResize);
   const done = () => { p.scrim.remove(); p.box.remove(); };
-  // Patch 14 : la fenêtre retourne dans le bouton d'où elle est sortie.
-  const mv = cfg.mv && cfg.mv() && p.orig;
-  if (mv) p.box.style.transformOrigin = p.orig;
-  const a = mv ? anim(p.box, [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'scale(.62)', offset: 0.55 }, { opacity: 0, transform: 'scale(.24)' }], { duration: 200, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }) : anim(p.box, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(' + (p.below ? -6 : 6) + 'px) scale(.97)' }], { duration: 160, easing: EASE_IN, fill: 'forwards' });
+  const a = anim(p.box, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(' + (p.below ? -6 : 6) + 'px) scale(.97)' }], { duration: 160, easing: EASE_IN, fill: 'forwards' });
   if (a) a.finished.then(done, done); else done();
   if (p.anchor && p.anchor.setAttribute) p.anchor.setAttribute('aria-expanded', 'false');
   if (!silent && p.onClose) p.onClose();
@@ -63,7 +59,6 @@ function place(p) {
   p.below = below;
   box.style.left = Math.round(x) + 'px';
   box.style.top = Math.round(y) + 'px';
-  p.orig = a && Math.round(a.left + a.width / 2 - x) + 'px ' + Math.round(a.top + a.height / 2 - y) + 'px'; // centre du bouton touché
   box.style.transformOrigin = (a ? Math.round(a.left + a.width / 2 - x) : w / 2) + 'px ' + (below ? '0' : '100%');
 }
 function openPop(anchor, html, o) {
@@ -85,15 +80,8 @@ function openPop(anchor, html, o) {
   document.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', onResize);
   if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
-  place(P); if (cfg.suis) cfg.suis(box);
+  place(P);
   // Patch 4 : la fenêtre se déplie depuis l'élément touché, en ressort (origine calée par place()).
-  if (cfg.mv && cfg.mv() && P.orig) { // patch 14 : elle sort du bouton lui-même, ses lignes suivent
-    box.style.transformOrigin = P.orig;
-    anim(box, [{ transform: 'scale(.2)' }, { transform: 'scale(1.035)', offset: 0.5, easing: 'cubic-bezier(.4,0,.4,1)' }, { transform: 'scale(.994)', offset: 0.78, easing: 'cubic-bezier(.4,0,.4,1)' }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.2,.75,.3,1)' });
-    anim(box, [{ opacity: 0 }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
-    box.querySelectorAll('.pop-list button, .cal-head, .cal-grid, .cal-months, .days-grid').forEach((e, i) => anim(e, [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 70 + Math.min(i, 8) * 28, easing: SPRING, fill: 'backwards' }));
-    return box;
-  }
   anim(box, [{ opacity: 0, transform: 'translateY(' + (P.below ? -10 : 10) + 'px) scale(.86)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.25,1.35,.4,1)' });
   return box;
 }

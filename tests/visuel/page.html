@@ -77,12 +77,8 @@ iframe{border:0;width:100%;height:100%;display:block;background:var(--bg)}
 const $=i=>document.getElementById(i);
 const IDEES=[
  ['look','Nouveau look','Cartes en verre, fond plus lumineux, boutons en couleur, titres plus lisibles et centimes en petit.','Fais le tour des écrans, puis repasse sur « Avant ».',0],
- ['barre','La goutte de la barre','Elle se soulève sous ton doigt, le suit et grossit les icônes comme une loupe.','Garde le doigt sur la barre du bas et glisse.',1],
- ['ouvre','La fenêtre sort du bouton','Elle grossit depuis le « + », une ligne ou « ⋯ », puis rétrécit pour y rentrer.','Touche le « + », puis la croix.',1],
- ['glisse','Les écrans se suivent','L\'ancien écran part pendant que le nouveau arrive. Les mois suivent ton doigt.','Glisse à gauche ou à droite sur l\'écran Mois.',1],
- ['chiffres','Les chiffres roulent','Seuls les chiffres qui changent tournent, un par un.','Passe de « Sur mon compte » à « Reste du mois ».',1],
- ['doigt','Le verre réagit au doigt','Une lumière part de ton doigt. Les boutons ronds gonflent et s\'étirent.','Appuie sur « Dépense » et tire sans lâcher.',1],
- ['listes','Rien ne coupe net','Cartes et fenêtres s\'agrandissent ou se réduisent en douceur, partout dans l\'appli.','Ouvre le « + », puis passe de Dépense à Épargne ou Dette.',1],
+ ['ouvre','La fenêtre sort du bouton','Une bulle part du « + » ou d\'une ligne, devient la fenêtre, puis y rentre.','Touche le « + », puis la croix.',1],
+ ['listes','La fenêtre change en douceur','Elle s\'agrandit ou se réduit petit à petit quand tu changes de type.','Ouvre le « + », puis passe de Dépense à Épargne ou Dette.',1],
  ['haut','Ton montant reste en haut','Quand tu défiles, le gros montant se range sous le nom du mois.','Descends dans l\'écran Mois.',1]];
 const etat={};IDEES.forEach(i=>etat[i[0]]=1);
 let pret=false,joue=null;

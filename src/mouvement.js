@@ -1,137 +1,17 @@
-// Patch 14 : mouvements « goutte d'eau » du thème de base (tous validés par le propriétaire le 26/12/2026).
-// Chaque mouvement se coupe à part (MV) : les tests comparent avant et après. Tout est coupé par « Effets réduits » (motionOK).
-export const MV = { barre: 1, ouvre: 1, glisse: 1, chiffres: 1, doigt: 1, listes: 1, haut: 1 };
-let H = null; // outils de main.js : anim, springPts, springAnim, SPR, motionOK
-// La goutte de la barre et la lumière sous le doigt sont du verre : seulement dans ce style. Les autres mouvements valent partout.
-const VERRE = ['barre', 'doigt'];
-export const mvOn = k => !!(H && MV[k] && H.motionOK() && (H.enVerre() || !VERRE.includes(k)));
+// Patch 14 : la fenêtre du + (et les panneaux) part du bouton comme une bulle, et ce qu'elle contient change en douceur.
+// Le reste de l'appli (écrans, barre du bas, mois, montants, menus) garde ses animations d'avant : les nouvelles, essayées dans les APK de
+// test 1 et 2, bloquaient l'image ~100 ms en plein mouvement sur le téléphone du propriétaire (vidéos du 26/12/2026). Ne pas les remettre
+// sans les avoir mesurées sur un vrai téléphone. Tout est coupé par « Effets réduits » (motionOK).
+export const MV = { ouvre: 1, listes: 1, haut: 1 }; // coupés un par un par les tests
+let H = null; // outils de main.js : anim, springPts, SPR, motionOK, enVerre
+export const mvOn = k => !!(H && MV[k] && H.motionOK());
 export function mvSync() { const c = document.documentElement.classList; for (const k in MV) c.toggle('mv-' + k, mvOn(k)); }
 const q = (s, r) => (r || document).querySelector(s), qa = (s, r) => Array.from((r || document).querySelectorAll(s));
 const born = (x, a, b) => Math.max(a, Math.min(b, x));
 const ZERO = 0.01; // ce qui apparaît part de là, jamais de 0 : à 0, le téléphone ne le dessine pas d'avance et il manque sur les premières images
-let TR = [];
-export function initMouvement(h) {
-  H = h;
-  TR = [0, 1, 2, 3, 4, 5, 6].map(i => H.springPts(240 - i * 20, 23 - i * 0.7, 1, 0)); // chaque bloc suit le précédent, un peu plus mou
-  mvSync(); barreInit(); doigtInit(); fenInit();
-  const pret = () => { if (mvOn('barre')) goutteEl(); }; // loupe préparée au repos, pas au premier toucher
-  (window.requestIdleCallback || (f => setTimeout(f, 900)))(pret, { timeout: 3000 });
-}
+export function initMouvement(h) { H = h; mvSync(); fenInit(); }
 
-/* ---------- 1. barre du bas : la goutte se soulève, suit le doigt et grossit ce qu'elle survole ---------- */
-const B = { x: null, v: 0, to: 0, w: 0, l: 0, lv: 0, raf: 0, t: 0, drag: null, clic: -1e6, el: null, key: '', vol: null, dec: false };
-const barre = () => q('.tabbar'), onglets = () => qa('.tabbar button[data-view]'), actif = () => q('.tabbar button[aria-current="page"]');
-function goutteEl() {
-  const bar = barre(); if (!bar) return null;
-  if (!B.el) { B.el = document.createElement('i'); B.el.className = 'tab-lens'; B.el.setAttribute('aria-hidden', 'true'); bar.appendChild(B.el); }
-  const w = Math.round(B.w * 1.24), h = bar.offsetHeight + 8, key = w + 'x' + h;
-  if (B.w && B.key !== key) { B.key = key; B.f = ''; B.el.style.width = w + 'px'; B.el.style.height = h + 'px'; B.el.style.marginLeft = (B.w - w) / 2 + 'px'; }
-  if (B.w && B.f !== key && document.documentElement.classList.contains('lg')) { B.f = key; const id = loupe(w, h); if (id) B.el.style.setProperty('--loupe', 'url(#' + id + ')'); }
-  return B.el;
-}
-// Loupe : le centre grossit (×1,2), le bord bombé replie ce qui l'entoure, avec un très léger arc-en-ciel (les trois couleurs
-// ne sont pas déviées pareil). Une seule carte par taille de barre.
-function loupe(w, h) {
-  if (!document.documentElement.classList.contains('lg')) return null;
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); if (!g) return null;
-  const im = g.createImageData(w, h), D = im.data, r = h / 2, ax = w / 2 - r, b = h * 0.44, M = 17;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const px = x + 0.5 - w / 2, py = y + 0.5 - h / 2, qx = Math.max(0, Math.abs(px) - ax), L = Math.hypot(qx, py) || 1, d = r - L;
-    const nx = Math.sign(px) * qx / L, ny = py / L, s = born(d / b, 0, 1), k = Math.pow(1 - s, 2.6) * 12, z = 0.17 * s * s * (3 - 2 * s);
-    const dx = -px * z - nx * k, dy = -py * z - ny * k, i = (y * w + x) * 4;
-    D[i] = 128 + born(dx / M, -1, 1) * 127; D[i + 1] = 128 + born(dy / M, -1, 1) * 127; D[i + 2] = 128; D[i + 3] = 255;
-  }
-  g.putImageData(im, 0, 0);
-  const id = 'loupe', old = document.getElementById(id); if (old) old.closest('svg').remove();
-  const s = (nom, k, n) => '<feDisplacementMap in="SourceGraphic" in2="m" scale="' + (2 * M * k).toFixed(1) + '" xChannelSelector="R" yChannelSelector="G"/><feColorMatrix type="matrix" values="' + n + '" result="' + nom + '"/>';
-  const box = document.createElement('div');
-  box.innerHTML = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="' + id + '" x="0" y="0" width="' + w + '" height="' + h + '" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">' +
-    '<feImage href="' + c.toDataURL('image/png') + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="m"/>' +
-    s('cr', 0.95, '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0') + s('cv', 1, '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0') + s('cb', 1.05, '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0') +
-    '<feBlend in="cr" in2="cv" mode="screen" result="rg"/><feBlend in="rg" in2="cb" mode="screen"/><feGaussianBlur stdDeviation="0.35"/></filter></svg>';
-  document.body.appendChild(box.firstChild);
-  return id;
-}
-const pose = (x, v, l) => { // aspect de la goutte pour une position, une vitesse et une hauteur données
-  const s = 1 + Math.min(0.24, Math.abs(v) / 3600), p = 1 / Math.sqrt(s), h = Math.max(0, l), z = 0.72 + 0.28 * h, tx = 'translateX(' + x.toFixed(2) + 'px)';
-  return [{ transform: tx, opacity: +born(1 - h * 1.5, 0, 1).toFixed(3) }, { transform: tx + ' scale(' + (z * s).toFixed(4) + ',' + (z * p).toFixed(4) + ')', opacity: +born(h * 2.2, 0, 1).toFixed(3) }];
-};
-function pas(o, dt, tenu) { // un pas de ressort ; tenue par le doigt : plus ferme et soulevée
-  const k = tenu ? 520 : 250, c = tenu ? 40 : 24, up = tenu || Math.abs(o.x - B.to) > B.w * 0.4 ? 1 : 0;
-  while (dt > 1e-6) {
-    const h = Math.min(dt, 0.004); dt -= h;
-    o.v += (-k * (o.x - B.to) - c * o.v) * h; o.x += o.v * h;
-    o.lv += (-320 * (o.l - up) - (up ? 30 : 26) * o.lv) * h; o.l += o.lv * h;
-  }
-}
-const calme = (o, l) => Math.abs(o.x - B.to) < 0.3 && Math.abs(o.v) < 6 && Math.abs(o.l - l) < 0.01 && Math.abs(o.lv) < 0.1;
-function barreDraw() {
-  const ind = q('.tab-ind'), el = goutteEl(); if (!ind || !el) return;
-  const [a, b] = pose(B.x, B.v, B.l); ind.style.transformOrigin = ''; Object.assign(ind.style, a); Object.assign(el.style, b);
-}
-// Où en est la goutte en ce moment (elle peut être en plein vol) : point de départ du mouvement suivant, sans à-coup.
-function barreLis() {
-  if (B.vol) {
-    const V = B.vol; B.vol = null; const f = born((V.a.currentTime || 0) / 1000 * 60, 0, V.T.length - 1), i = Math.floor(f), m = V.T[i], n = V.T[Math.min(i + 1, V.T.length - 1)], r = f - i;
-    for (const k of ['x', 'v', 'l', 'lv']) B[k] = m[k] + (n[k] - m[k]) * r;
-    barreDraw(); V.a.cancel(); V.b.cancel();
-  }
-  if (B.raf) { cancelAnimationFrame(B.raf); B.raf = 0; }
-}
-// Retour du propriétaire (25/12/2026, « micro-freeze ») : toute la course est calculée d'avance puis confiée au processeur graphique
-// (Web Animations, transform et opacité). L'appli peut préparer l'écran suivant : la goutte ne s'arrête pas. Seul le doigt qui tire passe par barreTick.
-function barreVol(tenu) {
-  barreLis(); const ind = q('.tab-ind'), el = goutteEl(); if (!ind || !el) return;
-  const o = { x: B.x, v: B.v, l: B.l, lv: B.lv }, T = [Object.assign({}, o)];
-  while (T.length < 110) { pas(o, 1 / 60, tenu); T.push(Object.assign({}, o)); if (calme(o, tenu ? 1 : 0)) break; }
-  Object.assign(T[T.length - 1], { x: B.to, v: 0, l: tenu ? 1 : 0, lv: 0 });
-  const K = T.map(t => pose(t.x, t.v, t.l)), opt = { duration: (T.length - 1) / 60 * 1000, easing: 'linear', fill: 'forwards' };
-  const a = H.anim(ind, K.map(k => k[0]), opt), b = H.anim(el, K.map(k => k[1]), opt); if (!a || !b) { Object.assign(B, T[T.length - 1]); barreDraw(); return; }
-  const V = B.vol = { a, b, T, tenu, to: B.to };
-  a.finished.then(() => { if (B.vol !== V) return; B.vol = null; Object.assign(B, V.T[V.T.length - 1]); barreDraw(); if (!tenu) ind.style.opacity = ''; a.cancel(); b.cancel(); }, () => {});
-}
-function barreTick(t) {
-  const dt = Math.min(0.034, (t - B.t) / 1000 || 0.016); B.t = t;
-  pas(B, dt, true); barreDraw(); B.raf = B.drag ? requestAnimationFrame(barreTick) : 0;
-}
-const barreSuit = () => { if (B.raf) return; barreLis(); B.t = performance.now(); B.raf = requestAnimationFrame(barreTick); };
-// Appelée par positionIndicator : renvoie vrai si la goutte s'en charge.
-export function barrePlace(x, w, anime) {
-  if (!mvOn('barre')) { barreLis(); if (B.el) B.el.style.opacity = 0; B.x = x; B.v = B.l = B.lv = 0; const i = q('.tab-ind'); if (i) i.style.opacity = ''; return false; }
-  const change = B.to !== x || B.dec; B.w = w; B.to = x; B.dec = false;
-  if (B.x == null || !anime) { if (B.x == null || (!B.vol && !B.raf) || change) { barreLis(); B.x = x; B.v = B.l = B.lv = 0; barreDraw(); q('.tab-ind').style.opacity = ''; } return true; }
-  if (!B.vol || B.vol.tenu || change) barreVol(false);
-  return true;
-}
-export const barreDecale = dx => { if (B.x == null || !dx) return; barreLis(); B.x += dx; B.dec = true; };
-function barreInit() {
-  const bar = barre(); if (!bar) return;
-  const pres = x => onglets().reduce((a, b) => (Math.abs(b.offsetLeft + b.offsetWidth / 2 - x) < Math.abs(a.offsetLeft + a.offsetWidth / 2 - x) ? b : a));
-  const vise = b => { onglets().forEach(o => o.classList.toggle('vise', o === b)); bar.classList.toggle('tire', !!b); };
-  bar.addEventListener('pointerdown', e => {
-    const b = e.target.closest('button[data-view]'); if (!b || e.button > 0 || !mvOn('barre')) return;
-    B.drag = { id: e.pointerId, x0: e.clientX, bouge: false }; B.to = b.offsetLeft; barreVol(true);
-  });
-  addEventListener('pointermove', e => {
-    const d = B.drag; if (!d || e.pointerId !== d.id) return;
-    if (!d.bouge && Math.abs(e.clientX - d.x0) < 9) return;
-    d.bouge = true; barreSuit();
-    const T = onglets(), a = T[0].offsetLeft, z = T[T.length - 1].offsetLeft, x = e.clientX - bar.getBoundingClientRect().left - B.w / 2;
-    B.to = x < a ? a - Math.min(9, (a - x) * 0.2) : x > z ? z + Math.min(9, (x - z) * 0.2) : x;
-    vise(pres(B.to + B.w / 2));
-  });
-  const fin = ok => e => {
-    const d = B.drag; if (!d || e.pointerId !== d.id) return;
-    B.drag = null; const b = pres(B.to + B.w / 2); vise(null);
-    if (ok && d.bouge) { B.clic = performance.now(); if (b !== actif()) { H.setView(b.dataset.view); return; } }
-    if (ok && !d.bouge) barreVol(false); // simple toucher : le « clic » qui suit change d'écran
-    setTimeout(() => { const a = actif(); if (a && !B.drag && (B.to !== a.offsetLeft || !B.vol)) { B.to = a.offsetLeft; barreVol(false); } }, ok && !d.bouge ? 90 : 0);
-  };
-  addEventListener('pointerup', fin(true)); addEventListener('pointercancel', fin(false));
-  bar.addEventListener('click', e => { if (performance.now() - B.clic < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
-}
-
-/* ---------- 2. tout s'ouvre depuis ce qu'on touche, et y retourne ---------- */
+/* ---------- 1. la fenêtre s'ouvre depuis ce qu'on touche, et y retourne ---------- */
 // Une bulle (retour du propriétaire, 26/12/2026) : ronde, à la taille du bouton touché, elle s'étire petit à petit jusqu'à devenir la fenêtre ;
 // à la fermeture, la fenêtre se resserre, redevient ronde et rentre dans le bouton. Sa forme n'est jamais redessinée (retour du 25/12/2026 :
 // « elle saccade ») : quatre disques pour les coins et deux bandes, seulement déplacés et agrandis par le processeur graphique. Le contenu
@@ -233,7 +113,7 @@ const anonyme = c => { [c, ...qa('[id],[data-act],[data-id]', c)].forEach(x => [
 // Le bouton lui-même : une copie, à sa place exacte, qui s'efface dans la bulle (ou en ressort). Rangée dans des enveloppes sans boîte aux
 // mêmes classes que ses parents, elle garde son style. Renvoie de quoi tout remettre en place.
 function bulle(el, O, sens, dl) {
-  const c = anonyme(el.cloneNode(true)); qa('.mv-l', c).forEach(x => x.remove());
+  const c = anonyme(el.cloneNode(true));
   const k = el.offsetWidth ? O.width / el.offsetWidth : 1; // bouton encore gonflé par le doigt : la copie part de la même taille
   c.classList.add('mv-b'); c.setAttribute('aria-hidden', 'true'); c.inert = true; c.style.cssText = 'left:' + (O.left + O.width / 2 - O.width / k / 2) + 'px;top:' + (O.top + O.height / 2 - O.height / k / 2) + 'px;width:' + O.width / k + 'px;height:' + O.height / k + 'px';
   let E = c; for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const w = anonyme(p.cloneNode(false)); w.style.cssText = 'display:contents'; w.appendChild(E); E = w; }
@@ -257,221 +137,85 @@ export function ferme(back, sheet, fromY) {
 }
 export const sansRetour = back => { if (back._mv) back._mv.perdu = true; }; // élément supprimé : la fenêtre redescend
 
-/* ---------- 3. les écrans et les mois glissent ensemble ---------- */
-const BLOCS = '.hero,.card,.page-intro,.set-list,.set-foot';
-const vus = (racine, sel) => qa(sel || BLOCS, racine).filter(e => { if (e.parentElement.closest(BLOCS + ',.mv-passe')) return false; const r = e.getBoundingClientRect(); return r.height && r.bottom > 40 && r.top < innerHeight; });
-// Retours du propriétaire : aucun à-coup (25/12/2026), aucun écran vide entre deux (26/12/2026). Au toucher, l'ancien écran commence à partir,
-// animé par le processeur graphique ; le nouveau est préparé aussitôt (`fait`) ; ce qu'on voyait finit de s'effacer pendant qu'il arrive.
-// change : un autre écran prend la place, l'ancien sert lui-même de reste ; sinon son contenu est réécrit, on en garde une copie.
-let PASSE = null, RESTE = null;
-export const enPassage = () => !!PASSE;
-const deuxImages = f => { let ok = true; const t = setTimeout(() => { if (ok) { ok = false; f(); } }, 90); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { if (ok) { ok = false; clearTimeout(t); f(); } }, 0))); };
-export function passage(el, dir, fait, vite, change) {
-  if (PASSE) PASSE(); if (RESTE) RESTE();
-  if (!mvOn('glisse') || !el || !el.offsetWidth) { fait(false); return; }
-  const cs = getComputedStyle(el), de = { transform: cs.transform === 'none' ? 'translateX(0px)' : cs.transform, opacity: cs.opacity }, loin = vite ? innerWidth * 0.6 : 40;
-  const a = H.anim(el, [de, { transform: 'translateX(' + -dir * loin + 'px)', opacity: 0 }], { duration: vite ? 260 : 300, easing: 'cubic-bezier(.3,.3,.4,1)', fill: 'forwards' });
-  const va = PASSE = () => {
-    if (PASSE !== va) return; PASSE = null;
-    const c = getComputedStyle(el), m = c.transform.match(/-?[\d.]+(e-?\d+)?/g), x = m ? +m[m.length === 16 ? 12 : 4] || 0 : 0, op = +c.opacity, d = c.display, R = el.getBoundingClientRect(); let G = null, fin = null;
-    if (!change) { G = document.createElement('div'); G.className = 'mv-passe'; G.inert = true; G.setAttribute('aria-hidden', 'true'); vus(el).forEach(e => { const r = e.getBoundingClientRect(), k = e.cloneNode(true); k.style.cssText += ';position:absolute!important;margin:0!important;transform:none;left:' + (r.left - R.left) + 'px;top:' + (r.top - R.top) + 'px;width:' + r.width + 'px;height:' + r.height + 'px'; let E = k; for (let p = e.parentElement; p && p !== el; p = p.parentElement) { const w = p.cloneNode(false); w.style.cssText = 'display:contents'; w.appendChild(E); E = w; } G.appendChild(E); }); }
-    try { fait(true); } finally { if (a) a.cancel(); } // jamais d'écran laissé invisible, même après une erreur
-    const N = (change ? el.parentElement : el).getBoundingClientRect(), pose = { left: R.left - x - N.left, top: R.top - N.top };
-    if (change) { if (!el.hidden) return; G = el; const st = el.style; st.setProperty('display', d, 'important'); st.position = 'absolute'; st.left = pose.left + 'px'; st.top = pose.top + 'px'; st.width = R.width + 'px'; st.pointerEvents = 'none'; el.inert = true;
-      fin = () => { ['display', 'position', 'left', 'top', 'width', 'pointer-events'].forEach(n => st.removeProperty(n)); el.inert = false; };
-    } else { G.style.cssText = 'left:' + pose.left + 'px;top:' + pose.top + 'px;width:' + R.width + 'px'; el.appendChild(G); fin = () => G.remove(); }
-    const b = H.anim(G, [{ transform: 'translateX(' + x + 'px)', opacity: op }, { transform: 'translateX(' + (x - dir * loin * 0.7) + 'px)', opacity: 0 }], { duration: vite ? 150 : 120, easing: 'cubic-bezier(.3,.3,.6,1)', fill: 'forwards' });
-    const ote = RESTE = () => { if (RESTE === ote) RESTE = null; if (!fin) return; const f = fin; fin = null; f(); if (b) b.cancel(); }; if (b) b.finished.then(ote, ote); else ote();
-  };
-  deuxImages(va);
-}
-export function arrive(racine, dir, loin, sel) {
-  vus(racine, sel).slice(0, 7).forEach((e, i) => { // un seul mouvement par bloc : glissement et apparition ensemble
-    const P = TR[Math.min(i, TR.length - 1)], d = (loin || 46) + i * 22, T = P[P.length - 1].t, dl = 0.035 + i * 0.016; // l'ancien écran s'efface d'abord : deux textes ne se superposent presque pas
-    H.anim(e, P.map(p => ({ transform: 'translateX(' + (dir * d * p.x).toFixed(2) + 'px)', opacity: +born((p.t - dl) / 0.17, ZERO, 1).toFixed(3), offset: p.t / T })), { duration: Math.round(T * 1000), easing: 'linear' });
-  });
-}
-
-/* ---------- 4. les chiffres roulent un par un ---------- */
-export function chiffres(el, a, b, sens, poser) {
-  if (!mvOn('chiffres') || !el || !a || a === b) return false;
-  if (el._roule) el._roule();
-  const places = txt => {
-    if (poser) poser(el, txt); else el.textContent = txt;
-    const R = el.getBoundingClientRect(), g = document.createRange(), out = [], W = document.createTreeWalker(el, 4); let n;
-    while ((n = W.nextNode())) { const pt = n.parentElement !== el; for (let i = 0; i < n.length; i++) { g.setStart(n, i); g.setEnd(n, i + 1); const r = g.getBoundingClientRect(); out.push({ c: n.data[i], x: r.left - R.left, pt }); } }
-    out.v = Math.max(0, txt.indexOf(',')); return out;
-  };
-  const p0 = places(a), p1 = places(b), lay = document.createElement('i'), anims = [];
-  lay.className = 'mv-ch'; lay.setAttribute('aria-hidden', 'true');
-  const pose = (c, x, pt) => { const i = document.createElement('i'); i.dataset.c = c; if (pt) i.className = 'pt'; i.style.left = x + 'px'; lay.appendChild(i); return i; };
-  const fond = (i, o0, o1, d, dl) => anims.push(H.anim(i, [{ opacity: o0 }, { opacity: o1 }], { duration: d, delay: dl, easing: 'ease-out', fill: 'both' }));
-  const bouge = (i, fn, dl) => { const P = H.SPR.glisse, T = P[P.length - 1].t; anims.push(H.anim(i, P.map(p => ({ transform: fn(p.x), offset: p.t / T })), { duration: T * 1000, delay: dl, easing: 'linear', fill: 'both' })); };
-  const pris = new Set(); let k = 0;
-  p1.forEach((n, j) => {
-    const i0 = p0.v + j - p1.v, o = p0[i0], neuf = pose(n.c, n.x, n.pt);
-    if (o) pris.add(i0);
-    if (o && o.c === n.c) { if (Math.abs(o.x - n.x) > 0.5) bouge(neuf, p => 'translateX(' + ((o.x - n.x) * p).toFixed(2) + 'px)', 0); return; }
-    const dl = k++ * 26, dx = o ? o.x - n.x : 0;
-    bouge(neuf, p => 'translate(' + (dx * p).toFixed(2) + 'px,' + (sens * 78 * p).toFixed(1) + '%)', dl); fond(neuf, 0, 1, 170, dl);
-    if (o) { const v = pose(o.c, o.x, o.pt); bouge(v, p => 'translate(' + (-dx * (1 - p)).toFixed(2) + 'px,' + (-sens * 78 * (1 - p)).toFixed(1) + '%)', dl); fond(v, 1, 0, 150, dl); }
-  });
-  p0.forEach((o, i) => { if (!pris.has(i)) { const v = pose(o.c, o.x, o.pt); bouge(v, p => 'translateY(' + (-sens * 78 * (1 - p)).toFixed(1) + '%)', 0); fond(v, 1, 0, 150, 0); } });
-  el.appendChild(lay); el.classList.add('mv-roule');
-  const fin = () => { if (el._roule !== fin) return; el._roule = null; anims.forEach(x => x && x.cancel()); lay.remove(); el.classList.remove('mv-roule'); };
-  el._roule = fin;
-  Promise.all(anims.filter(Boolean).map(x => x.finished)).then(fin, () => {});
-  return true;
-}
-
-/* ---------- 5. le verre réagit au doigt ---------- */
-const DOIGT = '.fab,.btn,.row,.icon-btn,.uc-line,.set-list button,.top-row,.bg-row,.note-card,.chip,.pop-list button,.mtitle';
-function doigtInit() {
-  let cur = null;
-  const lache = () => {
-    if (!cur) return; const { i, box, gel, f } = cur; cur = null;
-    const a = H.anim(i, [{ opacity: 1, transform: 'scale(.75)' }, { opacity: 0, transform: 'scale(1.15)' }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
-    if (a) a.finished.then(() => box.remove(), () => box.remove()); else box.remove();
-    if (gel) { gel.style.transform = ''; gel.style.transition = ''; if (f) H.springAnim(gel, H.springPts(300, 15, 1, 0), p => 'translate(' + (f.x * p).toFixed(2) + 'px,' + (f.y * p).toFixed(2) + 'px) scale(' + (1 + f.s * p).toFixed(4) + ')'); }
-  };
-  document.addEventListener('pointerdown', e => {
-    if (!mvOn('doigt') || e.button > 0) return; lache();
-    const b = e.target.closest('.quick button'), t = b ? q('.qi', b) : e.target.closest(DOIGT); if (!t || t.disabled || t.closest('.tabbar button[data-view]')) return;
-    const r = t.getBoundingClientRect(), d = Math.min(420, Math.max(r.width, r.height) * 1.7), box = document.createElement('i'), i = document.createElement('i');
-    box.className = 'mv-l'; box.setAttribute('aria-hidden', 'true'); if (getComputedStyle(t).position === 'static') t.style.position = 'relative';
-    i.style.cssText = 'width:' + d + 'px;height:' + d + 'px;left:' + (e.clientX - r.left - d / 2) + 'px;top:' + (e.clientY - r.top - d / 2) + 'px';
-    box.appendChild(i); t.appendChild(box);
-    H.anim(i, [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(.75)' }], { duration: 260, delay: t.matches('.row') ? 40 : 0, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
-    const gel = t.matches('.qi,.fab,.pill .icon-btn') ? t : null;
-    cur = { i, box, gel, f: null, x0: e.clientX, y0: e.clientY, id: e.pointerId, d };
-    if (gel) { const s = gel.matches('.icon-btn') ? 0.14 : 0.16; gel.style.transition = 'transform .16s cubic-bezier(.2,.8,.2,1)'; gel.style.transform = 'scale(' + (1 + s) + ')'; cur.s = s; cur.f = { x: 0, y: 0, s }; }
-  }, { passive: true });
-  document.addEventListener('pointermove', e => { // comme du gel : le bouton s'étire vers le doigt
-    if (!cur || e.pointerId !== cur.id || !cur.gel) return;
-    const m = v => 15 * (1 - Math.exp(-Math.max(0, Math.abs(v) - 7) / 90)) * Math.sign(v), // 7 px de marge : un pouce qui roule ne décale pas le bouton
-      x = m(e.clientX - cur.x0), y = m(e.clientY - cur.y0);
-    cur.f = { x, y, s: cur.s }; cur.gel.style.transition = 'none'; cur.gel.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + (1 + cur.s) + ')';
-  }, { passive: true });
-  addEventListener('pointerup', lache); addEventListener('pointercancel', lache);
-}
-
-/* ---------- 6. rien ne coupe net ---------- */
-// Exigence du propriétaire (25/12/2026) : aucun changement brusque, nulle part. Au lieu d'animer chaque endroit à la main, on compare la page
-// juste avant et juste après tout changement (MutationObserver : avant l'affichage). Une carte ou une fenêtre s'agrandit ou se réduit
-// progressivement, ce qui apparaît grossit en douceur, ce qui part rétrécit, le reste glisse à sa nouvelle place. Transform et opacité seulement.
-const BLOC = '.hero,.card,.page-intro,.set-list,.set-foot,.mini';
-const PIECE = '.row,.group-head,.card-head,.seg,.field,.check,.btn-row,.sheet-head,.sheet-actions,.bg-row,.top-row,.ring-row,.color-head,.uc-line,.uc-ask,.hint,.error,.preview,.stack-s,.chart-wrap,.ring-wrap,.tbl-wrap,.hero-top,.hero-sub,.big,.quick,.minis,.fonds,.accents,.cal-head,.cal-grid,.cal-months,.days-grid,.mini-legend,.chart-legend,.chart-head,.pc-row,.rp-line,.rp-bar,.fix-main,.an-leg,.btn,h3,p,label,dl>div,.set-list>button';
-const VIF = { memo: new Map(), mo: null, cle: '', saisie: -1e6, saute: false, t: -1e6 };
-const gros = e => e.matches('.chart-wrap,.ring-wrap,.tbl-wrap,.cal-grid,.days-grid'); // un graphique : fondu enchaîné, l'ancien tient jusqu'à ce que le nouveau soit là
+/* ---------- 2. dans une fenêtre, rien ne coupe net ---------- */
+// Retour du propriétaire (25/12/2026) : « en passant de Dépense à Revenu ou Épargne, ça coupe net ». On compare la fenêtre juste avant et juste
+// après tout changement (MutationObserver : avant l'affichage). Elle change de taille progressivement, ce qui apparaît grossit en douceur, ce
+// qui part rétrécit, le reste glisse à sa nouvelle place. Transform et opacité seulement. Les écrans, eux, gardent leurs animations d'avant.
+const PIECE = '.row,.group-head,.card-head,.seg,.field,.check,.btn-row,.sheet-head,.sheet-actions,.hint,.error,.preview,.stack-s,.tbl-wrap,.big,.rp-line,.rp-bar,.btn,h3,p,label,dl>div';
+const VIF = { memo: new Map(), saisie: -1e6, t: -1e6 };
 const montre = e => e.offsetHeight > 0 && e.offsetWidth > 0;
 function pieces(box) {
-  const out = [], va = e => { for (const k of e.children) { if (/(^| )mv-/.test(k.className && k.className.baseVal === undefined ? k.className : '') || k.classList.contains('seg-ind') || !montre(k) || k.matches(BLOC)) continue; if (k.matches(PIECE) || !k.querySelector(PIECE)) out.push(k); else va(k); } };
+  const out = [], va = e => { for (const k of e.children) { if (/(^| )mv-/.test(k.className && k.className.baseVal === undefined ? k.className : '') || k.classList.contains('seg-ind') || !montre(k)) continue; if (k.matches(PIECE) || !k.querySelector(PIECE)) out.push(k); else va(k); } };
   va(box); return out;
 }
-const ecart = (e, box) => { let x = 0, y = 0, n = e; while (n && n !== box) { x += n.offsetLeft; y += n.offsetTop; const p = n.offsetParent; if (!p || !box.contains(p)) { if (p !== box) { const b = haut(box), o = haut(n); return { x: o.x - b.x, y: o.y - b.y }; } break; } n = p; } return { x, y }; };
-const haut = e => { let x = 0, y = 0; while (e) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; } return { x, y }; };
-const signe = e => (e.matches('.big,.hero-mode') || e.querySelector('.big') ? '' : e.matches('.chart-wrap,.ring-wrap') ? e.innerHTML.length : e.textContent) + '|' + qa('input[placeholder]', e).map(i => i.placeholder).join() + (e.className || '');
+const ecart = (e, box) => { let x = 0, y = 0; for (let n = e; n && n !== box; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } return { x, y }; };
+const signe = e => (e.querySelector('.big') ? '' : e.textContent) + '|' + qa('input[placeholder]', e).map(i => i.placeholder).join() + (e.className || '');
 const nomDe = e => (e.id ? '#' + e.id : e.dataset.id ? e.dataset.act + e.dataset.id : null);
-// Où l'on regarde : l'écran affiché et chaque fenêtre ouverte.
-function lieux() {
-  const L = []; const v = q('.view:not([hidden])'); if (v && !q('#app').hidden) qa(BLOC, v).forEach(b => { if (montre(b) && !b.closest('.mv-passe') && !(b.matches('.mini') && !b.closest('.hero,.card'))) L.push([b, 'v']); });
-  for (const [b, f] of [['#sheet-bg', '#sheet'], ['#panel-bg', '#panel']]) { const B0 = q(b); if (B0 && !B0.hidden && !B0.dataset.closing && !B0._vol) L.push([q(f), 'f']); }
-  qa('.pop').forEach(p => { if (!p.getAnimations().some(a => a.playState === 'running')) L.push([p, 'f']); });
-  return L;
-}
-function photo(copies) {
+const ouvertes = () => Array.from(FEN).filter(([, F]) => !F.b.hidden && !F.b.dataset.closing && !F.b._vol).map(([f]) => f);
+function photo(copies) { // chaque fenêtre ouverte : sa taille, et la place de tout ce qu'elle contient
   const m = new Map(), H0 = innerHeight;
-  for (const [b, g] of lieux()) {
-    const p = g === 'v' ? haut(b) : null, r = b.getBoundingClientRect(), vu = r.bottom > -150 && r.top < H0 + 150;
-    m.set(b, { g, id: nomDe(b), x: p ? p.x : r.left, y: p ? p.y : r.top, w: b.offsetWidth, h: b.offsetHeight, s: b.scrollTop, P: !vu ? [] : pieces(b).map(e => { const d = ecart(e, b); return { e, k: nomDe(e), x: d.x, y: d.y, w: e.offsetWidth, h: e.offsetHeight, t: signe(e), b: e.matches('.seg') ? Array.from(e.children).filter(x => x.tagName === 'BUTTON' && x.offsetWidth).map(x => [x, x.offsetLeft + x.offsetWidth / 2]) : null, c: copies && d.y + r.top < H0 + 60 && d.y + r.top + e.offsetHeight > -60 ? copie(e, b) : null }; }) });
+  for (const b of ouvertes()) {
+    const r = b.getBoundingClientRect();
+    m.set(b, { y: r.top, h: b.offsetHeight, s: b.scrollTop, P: pieces(b).map(e => { const d = ecart(e, b); return { e, k: nomDe(e), x: d.x, y: d.y, w: e.offsetWidth, h: e.offsetHeight, t: signe(e), b: e.matches('.seg') ? Array.from(e.children).filter(x => x.tagName === 'BUTTON' && x.offsetWidth).map(x => [x, x.offsetLeft + x.offsetWidth / 2]) : null, c: copies && d.y + r.top < H0 + 60 && d.y + r.top + e.offsetHeight > -60 ? copie(e, b) : null }; }) });
   }
   return m;
 }
 // Copie d'un élément, dans des enveloppes sans boîte aux mêmes classes que ses parents : elle garde son style une fois rangée à part.
-function copie(e, box) { const c = e.cloneNode(true); c._env = []; for (let p = e.parentElement; p && p !== box; p = p.parentElement) { const w = p.cloneNode(false); w.removeAttribute('id'); w.style.cssText = 'display:contents'; c._env.push(w); } anonyme(c); qa('.mv-l,.mv-ch', c).forEach(x => x.remove()); c.classList.remove('mv-roule'); return c; }
+function copie(e, box) { const c = anonyme(e.cloneNode(true)); c._env = []; for (let p = e.parentElement; p && p !== box; p = p.parentElement) { const w = p.cloneNode(false); w.removeAttribute('id'); w.style.cssText = 'display:contents'; c._env.push(w); } return c; }
 const memorise = copies => { if (mvOn('listes')) VIF.memo = photo(copies); };
-const cale = e => { const t = getComputedStyle(e).transform; if (t === 'none') return 0; const m = t.match(/-?[\d.]+(e-?\d+)?/g); return m ? +m[m.length === 16 ? 13 : 5] || 0 : 0; };
+const cale = e => { const m = getComputedStyle(e).transform.match(/-?[\d.]+(e-?\d+)?/g); return m ? +m[m.length === 16 ? 13 : 5] || 0 : 0; };
 function compare() {
-  const M = VIF.memo, N = photo(false), saisie = performance.now() - VIF.saisie < 120, S = H.SPR.douce, T = S[S.length - 1].t, D = Math.round(T * 1000);
-  const glisse = (e, dy) => { const d = dy + cale(e); if (Math.abs(d) < 0.7) return; H.anim(e, S.map(p => ({ transform: 'translateY(' + (d * p.x).toFixed(2) + 'px)', offset: p.t / T })), { duration: D, easing: 'linear' }); };
-  const nait = (e, dy, tard) => { if (e.getAnimations().length) return; e.style.transformOrigin = '50% 0'; const a = H.anim(e, S.map(p => ({ transform: 'translateY(' + ((dy || 0) * p.x).toFixed(2) + 'px) scale(' + (1 - 0.1 * p.x).toFixed(4) + ')', opacity: +born((p.t - 0.04 - (tard || 0)) / 0.2, ZERO, 1).toFixed(3), offset: p.t / T })), { duration: D, easing: 'linear' }); if (a) a.finished.then(() => { e.style.transformOrigin = ''; }, () => {}); };
-  const part = (box, c, u, dy) => { if (!c) return; const s = getComputedStyle(box); if (s.position === 'static') box.style.position = 'relative'; c.className += ' mv-g'; c.setAttribute('aria-hidden', 'true'); c.inert = true;
-    c.style.cssText += ';left:' + (u.x - box.clientLeft) + 'px;top:' + (u.y + dy - box.clientTop) + 'px;width:' + (u.w + 1) + 'px;height:' + u.h + 'px'; const E = (c._env || []).reduce((n, w) => { w.appendChild(n); return w; }, c); if (E !== c) E.className += ' mv-env'; box.appendChild(E);
-    const a = u.fixe ? H.anim(c, S.map(p => ({ transform: 'translateY(' + (-(u.va || 0) * (1 - p.x)).toFixed(2) + 'px)', opacity: +born(1 - p.t / (gros(c) ? 0.24 : 0.13), 0, 1).toFixed(3), offset: p.t / T })), { duration: D, easing: 'linear', fill: 'forwards' }) : H.anim(c, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.92)' }], { duration: 180, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'forwards' }), ote = () => E.remove(); if (a) a.finished.then(ote, ote); else ote(); };
+  const M = VIF.memo, N = photo(false), saisie = performance.now() - VIF.saisie < 120, S = H.SPR.douce, T = S[S.length - 1].t, D = Math.round(T * 1000), ressort = (e, fn, fill) => H.anim(e, S.map(p => Object.assign(fn(p), { offset: p.t / T })), { duration: D, easing: 'linear', fill: fill || 'none' });
+  const glisse = (e, dy) => { const d = dy + cale(e); if (Math.abs(d) >= 0.7) ressort(e, p => ({ transform: 'translateY(' + (d * p.x).toFixed(2) + 'px)' })); };
+  const nait = (e, dy, tard) => { if (e.getAnimations().length) return; e.style.transformOrigin = '50% 0'; const a = ressort(e, p => ({ transform: 'translateY(' + ((dy || 0) * p.x).toFixed(2) + 'px) scale(' + (1 - 0.1 * p.x).toFixed(4) + ')', opacity: +born((p.t - 0.04 - (tard || 0)) / 0.2, ZERO, 1).toFixed(3) })); if (a) a.finished.then(() => { e.style.transformOrigin = ''; }, () => {}); };
+  const part = (box, c, u, dy) => { // ce qui n'est plus là : une copie s'efface à la même place, ou en suivant ce qui la remplace (`va`)
+    if (!c) return; c.className += ' mv-g'; c.setAttribute('aria-hidden', 'true'); c.inert = true;
+    c.style.cssText += ';left:' + (u.x - box.clientLeft) + 'px;top:' + (u.y + dy - box.clientTop) + 'px;width:' + (u.w + 1) + 'px;height:' + u.h + 'px'; const E = c._env.reduce((n, w) => { w.appendChild(n); return w; }, c); if (E !== c) E.className += ' mv-env'; box.appendChild(E);
+    const a = u.va != null ? ressort(c, p => ({ transform: 'translateY(' + (-u.va * (1 - p.x)).toFixed(2) + 'px)', opacity: +born(1 - p.t / 0.13, 0, 1).toFixed(3) }), 'forwards') : H.anim(c, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.92)' }], { duration: 180, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'forwards' }), ote = () => E.remove(); if (a) a.finished.then(ote, ote); else ote();
+  };
   N.forEach((n, b) => {
-    let o = M.get(b); if (!o && n.id) for (const x of M.values()) if (x.id === n.id) { o = x; break; }
-    if (!o) { if (n.g === 'v' && M.size && !b.matches('.mini')) nait(b, 0); return; } // nouvelle carte
-    const dy = o.y - n.y, dh = o.h !== n.h; // la boîte : sa place, puis sa taille
-    if (n.g === 'v') glisse(b, dy);
-    const g = n.g === 'f' && verre(b); if (g) {
-      qa('.mv-c', b.parentElement).forEach(x => x.remove()); couches(b);
-      if (b.scrollHeight <= b.clientHeight + 1) { b.style.overflow = 'visible'; clearTimeout(b._ov); b._ov = setTimeout(() => { b.style.overflow = ''; }, D + 40); } // elle rétrécit : ce qui part au-dessus n'est pas coupé
-    }
-    if ((dh && Math.abs(o.h - n.h) > 1) || b._dos) (g ? etire : dos)(b, o, n, S, T, D);
-    const base = n.g === 'v' ? 0 : o.y - n.y; // fenêtre calée en bas : son haut a bougé, pas ce qu'elle contient
+    couches(b); const o = M.get(b); if (!o) return;
+    qa('.mv-c', b.parentElement).forEach(x => x.remove());
+    if (b.scrollHeight <= b.clientHeight + 1) { b.style.overflow = 'visible'; clearTimeout(b._ov); b._ov = setTimeout(() => { b.style.overflow = ''; }, D + 40); } // elle rétrécit : ce qui part au-dessus n'est pas coupé
+    if (Math.abs(o.h - n.h) > 1) etire(b, ressort);
     if (o.s || b.scrollTop) return;
+    const base = o.y - n.y; // calée en bas : son haut a bougé, pas ce qu'elle contient
     const reste = new Set(o.P), par = new Map(o.P.map(u => [u.e, u])), parK = new Map(o.P.filter(u => u.k).map(u => [u.k, u])), Q = [];
     n.P.forEach(u => { const a = par.get(u.e) || (u.k && parK.get(u.k)); if (a && reste.has(a)) { reste.delete(a); Q.push([u, a]); } else Q.push([u, null]); });
-    Q.forEach(q2 => { if (q2[1]) return; const u = q2[0]; for (const a of reste) if (a.t === u.t && a.h === u.h) { reste.delete(a); q2[1] = a; return; } });
-    Q.forEach(q2 => { if (q2[1]) return; const u = q2[0]; for (const a of reste) if (!a.k && !u.k && a.e.tagName === u.e.tagName && Math.abs(a.y + base - u.y) < 30) { reste.delete(a); q2[1] = a; return; } });
+    const trouve = ok => Q.forEach(c => { if (!c[1]) for (const a of reste) if (ok(a, c[0])) { reste.delete(a); c[1] = a; return; } });
+    trouve((a, u) => a.t === u.t && a.h === u.h); trouve((a, u) => !a.k && !u.k && a.e.tagName === u.e.tagName && Math.abs(a.y + base - u.y) < 30);
     let d = base;
     Q.forEach(([u, a]) => {
-      if (!a) { nait(u.e, d, n.h > o.h ? 0.2 * born((u.y + u.h - o.h) / (n.h - o.h), 0, 1) : 0); return; } // pas avant que la carte ait grandi jusque-là
+      if (!a) { nait(u.e, d, n.h > o.h ? 0.2 * born((u.y + u.h - o.h) / (n.h - o.h), 0, 1) : 0); return; } // pas avant que la fenêtre ait grandi jusque-là
       d = a.y + base - u.y; glisse(u.e, d);
-      if (a.t === u.t && a.c && !u.c) u.c = a.c; // inchangé : sa copie resservira si la suite du rendu le modifie (graphiques dessinés après)
-      if (a.b && u.b && a.b.length !== u.b.length) u.b.forEach(([x, c]) => { const v = a.b.find(z => z[0] === x || z[0].textContent === x.textContent); if (!v) { nait(x, 0); return; } const dx = v[1] - c; if (Math.abs(dx) > 1) H.anim(x, S.map(p => ({ transform: 'translateX(' + (dx * p.x).toFixed(2) + 'px)', offset: p.t / T })), { duration: D, easing: 'linear' }); });
-      if (a.t !== u.t && !saisie && a.c && !u.e.matches('.big,.seg,.hero-mode') && !u.e.querySelector('.big')) { // même place, autre contenu : fondu de l'un à l'autre
-        part(b, a.c, Object.assign({}, a, { fixe: true, va: d }), base); if (!u.e.getAnimations().some(x => x.effect.getKeyframes().some(k => k.opacity != null && k.opacity !== '1'))) H.anim(u.e, [{ opacity: ZERO }, { opacity: 1 }], { duration: gros(u.e) ? 200 : 170, delay: gros(u.e) ? 0 : 40, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'backwards' });
+      if (a.t === u.t && a.c && !u.c) u.c = a.c; // inchangé : sa copie resservira si la suite du rendu le modifie
+      if (a.b && u.b && a.b.length !== u.b.length) u.b.forEach(([x, c]) => { const v = a.b.find(z => z[0] === x || z[0].textContent === x.textContent); if (!v) { nait(x, 0); return; } const dx = v[1] - c; if (Math.abs(dx) > 1) ressort(x, p => ({ transform: 'translateX(' + (dx * p.x).toFixed(2) + 'px)' })); });
+      if (a.t !== u.t && !saisie && a.c && !u.e.matches('.big,.seg') && !u.e.querySelector('.big')) { // même place, autre contenu : fondu de l'un à l'autre
+        part(b, a.c, Object.assign({}, a, { va: d }), base); if (!u.e.getAnimations().some(x => x.effect.getKeyframes().some(k => k.opacity != null && k.opacity !== '1'))) H.anim(u.e, [{ opacity: ZERO }, { opacity: 1 }], { duration: 170, delay: 40, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'backwards' });
       }
     });
     if (!saisie || reste.size < 4) reste.forEach(u => part(b, u.c, u, base));
   });
   VIF.memo = N; VIF.t = performance.now(); clearTimeout(VIF.r); VIF.r = setTimeout(() => memorise(false), 650);
 }
-// La fenêtre : son verre est déjà un calque à part (`verre`), il s'étire de l'ancienne taille à la nouvelle.
-function etire(b, o, n, S, T, D) {
-  const F = FEN.get(b), g = F.g, cs = getComputedStyle(g).transform, m = (cs.match(/-?[\d.]+(e-?\d+)?/g) || [1, 0, 0, 1, 0, 0]).map(Number), av = F.r, h0 = (av ? av.h : o.h) * (cs === 'none' ? 1 : m[3]), y0 = (av ? av.y : o.y) + (cs === 'none' ? 0 : m[5]);
+// Le verre de la fenêtre est déjà un calque à part (`verre`) : il s'étire de l'ancienne taille à la nouvelle.
+function etire(b, ressort) {
+  const F = FEN.get(b), g = F.g, t = getComputedStyle(g).transform, m = (t.match(/-?[\d.]+(e-?\d+)?/g) || [1, 0, 0, 1, 0, 0]).map(Number), av = F.r; if (!av) return cadre(b);
+  const fige = t !== 'none', h0 = av.h * (fige ? m[3] : 1), y0 = av.y + (fige ? m[5] : 0); // changée en plein mouvement : on repart de la taille affichée
   g.getAnimations().forEach(a => { if (a.effect.getKeyframes().some(k => k.transform)) a.cancel(); }); cadre(b); const k = h0 / F.r.h, y = y0 - F.r.y;
-  H.anim(g, S.map(p => ({ transform: 'translateY(' + (y * p.x).toFixed(2) + 'px) scaleY(' + (1 + (k - 1) * p.x).toFixed(5) + ')', offset: p.t / T })), { duration: D, easing: 'linear' });
+  ressort(g, p => ({ transform: 'translateY(' + (y * p.x).toFixed(2) + 'px) scaleY(' + (1 + (k - 1) * p.x).toFixed(5) + ')' }));
 }
-// Fond de la carte ou de la fenêtre, sur un calque à part : lui seul change de taille (le texte n'est jamais étiré).
-function dos(b, o, n, S, T, D) {
-  let f = b._dos;
-  if (f) { // deuxième changement en plein mouvement : on repart de la taille affichée à cet instant
-    const m = (getComputedStyle(f).transform.match(/-?[\d.]+(e-?\d+)?/g) || [1, 0, 0, 1, 0, 0]).map(Number); o = { y: o.y + m[5], h: parseFloat(f.style.height) * m[3] };
-    b._dos = null; f.remove(); b.classList.remove('mv-sansdos');
-  }
-  const cs = getComputedStyle(b); if ((cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.backgroundImage === 'none') || b.scrollTop) return;
-  f = b._dos = document.createElement('i'); f.className = 'mv-dos'; const st = f.style;
-  st.background = cs.background; st.border = cs.border; st.borderRadius = cs.borderRadius; st.boxShadow = cs.boxShadow; if (n.g === 'f') st.backdropFilter = st.webkitBackdropFilter = cs.backdropFilter;
-  st.inset = '-' + cs.borderTopWidth + ' -' + cs.borderRightWidth + ' auto -' + cs.borderLeftWidth; st.height = n.h + 'px';
-  b.prepend(f); b.classList.add('mv-sansdos');
-  const k = o.h / n.h, y = n.g === 'v' ? 0 : o.y - n.y;
-  const a = H.anim(f, S.map(p => ({ transform: 'translateY(' + (y * p.x).toFixed(2) + 'px) scaleY(' + (1 + (k - 1) * p.x).toFixed(5) + ')', offset: p.t / T })), { duration: D, easing: 'linear' });
-  const fin = () => { if (b._dos !== f) return; b._dos = null; f.remove(); b.classList.remove('mv-sansdos'); }; if (a) a.finished.then(fin, fin); else fin();
-}
-const nous = r => { const L = [...r.addedNodes, ...r.removedNodes]; return r.type === 'childList' ? L.length && L.every(n => n.nodeType === 1 && (/(^| )(mv-|seg-ind)/.test(n.getAttribute('class') || '')) || n.nodeType === 8) || !!(r.target.closest && r.target.closest('.big,.mv-g,.mv-ch,.mt2')) : r.type === 'characterData' ? !r.target.parentElement || !!r.target.parentElement.closest('.big,.mv-g') : !!r.target.closest('.mv-g'); };
-export function listesInit(cle) {
-  VIF.lis = cle; VIF.cle = cle();
-  const opt = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] };
-  VIF.mo = new MutationObserver(R => {
-    if (!mvOn('listes')) return;
-    if (R.every(nous)) return;
-    const c = VIF.lis(); if (c !== VIF.cle || VIF.saute || enPassage()) { VIF.cle = c; VIF.saute = false; memorise(false); FEN.forEach((F, s0) => { if (!F.b.hidden && mvOn('ouvre')) couches(s0); }); clearTimeout(VIF.r); VIF.r = setTimeout(() => memorise(false), 700); return; }
-    compare();
-  });
-  [q('.main'), q('#sheet'), q('#panel')].forEach(e => e && VIF.mo.observe(e, opt));
-  VIF.suis = p => VIF.mo.observe(p, opt);
+const nous = r => { const L = [...r.addedNodes, ...r.removedNodes]; return r.type === 'childList' ? L.length && L.every(n => n.nodeType === 1 && /(^| )(mv-|seg-ind)/.test(n.getAttribute('class') || '') || n.nodeType === 8) || !!r.target.closest('.big,.mv-g') : r.type === 'characterData' ? !r.target.parentElement || !!r.target.parentElement.closest('.big,.mv-g') : !!r.target.closest('.mv-g'); };
+export function listesInit() {
+  const mo = new MutationObserver(R => { if (mvOn('listes') && !R.every(nous) && ouvertes().length) compare(); });
+  FEN.forEach((F, f) => mo.observe(f, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] }));
   // La photo « avant », avec une copie de ce qui est à l'écran, est prise au toucher, avant que quoi que ce soit ne change.
-  addEventListener('click', e => { if (e.target.closest && e.target.closest('.tabbar,[data-act="prev-month"],[data-act="next-month"],[data-act="prev-year"],[data-act="next-year"]')) return; if (performance.now() - VIF.t > 60) memorise(true); }, true);
+  addEventListener('click', () => { if (ouvertes().length && performance.now() - VIF.t > 60) memorise(true); }, true);
   addEventListener('input', () => { VIF.saisie = performance.now(); }, true);
   addEventListener('resize', () => { clearTimeout(VIF.r); VIF.r = setTimeout(() => memorise(false), 200); });
-  memorise(false);
 }
-export const suisPop = p => { if (VIF.suis && mvOn('listes')) { couches(p); VIF.suis(p); setTimeout(() => memorise(false), 520); } };
-export const sauteVif = () => { VIF.saute = true; };
 
-/* ---------- 7. le montant se range en haut quand on défile ---------- */
+/* ---------- 3. le montant se range en haut quand on défile ---------- */
 export function hautInit() {
   const el = q('#hero-amount'); if (!el || !window.IntersectionObserver) return;
   new IntersectionObserver(es => { const e = es[es.length - 1]; document.documentElement.classList.toggle('mv-h', !e.isIntersecting && e.boundingClientRect.top < 80 && e.boundingClientRect.height > 0); }, { rootMargin: '-52px 0px 0px 0px', threshold: 0 }).observe(el);

@@ -1036,8 +1036,6 @@ async function scenarioNavigation(cfg, fx, tag) {
     await page.waitForTimeout(200);
     check(await page.locator('#ctx h1').innerText() === 'Février 2026', 'petit glissement : rien ne change');
     check(await page.evaluate(() => { const g = document.querySelector('#v-mois .month-grid'); return !g.style.transform && !g.style.opacity; }), 'petit glissement : le mois revient à sa place');
-    await swipe(-60); await until(page, () => document.querySelector('#ctx h1').textContent === 'Mars 2026' && !document.querySelector('#v-mois .month-grid').style.transform, null, 'geste vif et court : mois suivant'); await swipe(60);
-    await until(page, () => document.querySelector('#ctx h1').textContent === 'Février 2026', null, 'geste vif et court : retour');
     check(await page.locator('.tabbar .fab').isVisible(), 'bouton + au centre de la barre');
     await reglages(page);
     await until(page, () => getComputedStyle(document.querySelector('.tabbar .fab')).opacity === '0', null, 'bouton + masqué dans Réglages');
@@ -3221,7 +3219,7 @@ async function scenarioPatch14(cfg, fx, tag) {
   for (const [k, nom] of [['relief', 'Relief'], ['bulle', 'Bulle'], ['calculette', 'Calculette']]) {
     await pick(k, nom + ' choisi');
     check(await css('body', 'backgroundColor') === FOND[k][dark ? 1 : 0], nom + ' : son fond (' + await css('body', 'backgroundColor') + ')');
-    check(await attr('data-look') === null && !(await page.evaluate(() => document.documentElement.matches('.mv-barre,.mv-doigt'))), nom + ' : rien du verre (ni son look, ni sa goutte)');
+    check(await attr('data-look') === null, nom + ' : rien du verre');
     check(await attr('data-fond') === null && await attr('data-noir') === null && await attr('data-teinte') === null && await page.locator('.glow .fx > *').count() === 0, nom + ' : ni fond animé ni noir absolu');
     check(!(await lg()) && await css('.pill', 'backdropFilter') === 'none' && await css('.tab-bg', 'backdropFilter') === 'none', nom + ' : ni flou ni réfraction');
     check(await page.isHidden('#fond-card') && await page.isHidden('#noir-row') && await page.isHidden('#bulles') === (k !== 'bulle'), nom + ' : réglages du verre cachés' + (k === 'bulle' ? ', couleurs de Bulle affichées' : ''));
@@ -3273,30 +3271,22 @@ async function scenarioPatch14(cfg, fx, tag) {
   check(/Verre,Relief,BulleouCalculette/.test(await txt(page, '#tuto .tuto-bub')), 'mini-visite : les quatre styles sont nommés');
   check(await page.evaluate(() => !document.documentElement.className.includes('mv-')), 'effets réduits : aucun mouvement');
   noErr(errors, 'styles, grand texte'); await ctx.close();
-  // Verre refait : posé avant même le chargement de l'appli, goutte de la barre, montant rangé en haut, fenêtre sans clavier au doigt.
+  // Verre refait : posé avant même le chargement de l'appli, onglets, montant rangé en haut, fenêtre sans clavier au doigt.
   ({ ctx, page, errors } = await open(cfg, fx.docs, { date: fx.expect._date, news: true, ls: { 'pf-nouveautes': '0.2.3-beta' } }));
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__TOT__ = document.documentElement.dataset.look; }, { once: true, capture: true }));
   await page.reload(); await waitApp(page); check(await page.evaluate(() => window.__TOT__) === '2', 'verre refait dès l\'ouverture');
   check(await page.evaluate(() => { const a = document.querySelector('#hero-amount'), s = a.querySelector('small'); return s && /^,\d\d/.test(s.textContent) && parseFloat(getComputedStyle(s).fontSize) < parseFloat(getComputedStyle(a).fontSize) * 0.7; }), 'gros montant : centimes en petit');
-  const barre = await page.locator('.tabbar').isVisible();
-  await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, 'nouveautés : mini-visite'); await page.waitForTimeout(500); await page.click('[data-act="tuto-news"]');
-  const vues = []; for (let k = 1; k < 9; k++) { await until(page, k => document.getElementById('tuto').hidden || document.getElementById('tuto-n').textContent.startsWith(k + ' sur '), k, 'visite : étape ' + k); await page.waitForTimeout(300); if (await page.evaluate(() => document.getElementById('tuto').hidden)) break; vues.push(await txt(page, '#tuto-t')); if (/goutte/.test(vues[vues.length - 1])) await page.screenshot({ path: join(OUT, tag + '-p14-tuto-goutte.png') }); await page.click('[data-tuto="next"]'); await page.waitForTimeout(200); }
-  check(vues.some(t => t.includes('lagouttetesuit')) === barre, 'didacticiel : la goutte, seulement avec la barre du bas (' + vues.length + ' étapes)');
-  await until(page, () => document.getElementById('tuto').hidden, null, 'visite finie'); await page.waitForTimeout(400);
-  if (barre) {
-    const mil = v => page.evaluate(v => { const r = document.querySelector('.tabbar [data-view="' + v + '"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, v), [a, b] = [await mil('mois'), await mil('annee')];
-    await page.mouse.move(a[0], a[1]); await page.mouse.down(); for (let i = 1; i <= 8; i++) { await page.mouse.move(a[0] + (b[0] - a[0]) * i / 8, a[1]); await page.waitForTimeout(20); }
-    check(await page.evaluate(() => document.querySelector('.tabbar .vise').dataset.view) === 'annee' && await page.isVisible('#v-mois'), 'goutte : elle suit le doigt, l\'écran ne change pas encore');
-    await page.mouse.up(); await until(page, () => !document.getElementById('v-annee').hidden && document.querySelector('.tabbar [aria-current="page"]').dataset.view === 'annee', null, 'goutte lâchée : l\'écran s\'ouvre');
-    await page.waitForTimeout(900); check(await page.evaluate(() => { const i = document.querySelector('.tab-ind').getBoundingClientRect(), b = document.querySelector('.tabbar [data-view="annee"]').getBoundingClientRect(); return Math.abs(i.left - b.left) < 2 && !document.querySelector('.tabbar .vise'); }), 'goutte : posée sur le bon onglet');
-    await page.click('.tabbar [data-view="mois"]'); await until(page, () => !document.getElementById('v-mois').hidden, null, 'simple toucher : change toujours d\'écran'); await page.waitForTimeout(600);
-  }
+  // Écrans et barre du bas : comme avant (retour du 26/12/2026, images figées en plein mouvement sur son téléphone). Au toucher, le nouvel écran est
+  // déjà là et l'ancien parti avant que quoi que ce soit ne bouge : rien à dessiner pendant le mouvement.
+  await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, 'nouveautés affichées'); await page.waitForTimeout(500); await page.click('#panel-close'); await until(page, () => document.getElementById('panel-bg').hidden, null, 'fenêtre des nouveautés refermée');
+  for (const v of ['annee', 'fixes', 'reglages', 'mois']) { const vus = await page.evaluate(v => { [...document.querySelectorAll('[data-act="view"][data-view="' + v + '"]')].find(b => b.offsetWidth).click(); return [...document.querySelectorAll('.view')].filter(e => !e.hidden).map(e => e.id).join(); }, v); check(vus === 'v-' + v, 'onglet ' + v + ' : le nouvel écran est là avant le mouvement (' + vus + ')'); await page.waitForTimeout(120); }
+  await page.waitForTimeout(700);
   const doigt = await page.evaluate(() => !matchMedia('(hover:hover) and (pointer:fine)').matches);
   await page.locator('[data-act="add"]:visible').first().click(); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre ouverte'); await page.waitForTimeout(900);
   check(await page.evaluate(() => document.activeElement.id) === (doigt ? 'sheet' : 'f-amount'), 'fenêtre d\'ajout : ' + (doigt ? 'pas de clavier tout seul' : 'curseur sur le montant'));
   for (const t of ['revenu', 'dette', 'depense']) await page.click('#type-seg [data-type="' + t + '"]');
   await page.click('#sheet-close'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre refermée'); await page.waitForTimeout(700);
-  check(await page.evaluate(() => !document.querySelector('.mv-g,.mv-c,.mv-b,.mv-dos,.mv-passe') && [...document.querySelectorAll('[data-act]')].every(e => e.style.visibility !== 'hidden')), 'mouvements : aucun reste, aucun bouton caché');
+  check(await page.evaluate(() => !document.querySelector('.mv-g,.mv-c,.mv-b') && [...document.querySelectorAll('[data-act]')].every(e => e.style.visibility !== 'hidden')), 'mouvements : aucun reste, aucun bouton caché');
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'verre refait : rien n\'est écrit dans le compte');
   noErr(errors, 'verre refait'); await ctx.close();
 }

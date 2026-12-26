@@ -1,7 +1,7 @@
 // Vidéo du propriétaire (26/12/2026) : « des clignotements partout, comme s'il y avait des actualisations ». Compter les images affichées ne
-// suffit pas : une image peut être affichée incomplète (un calque pas encore dessiné). Le navigateur le dit lui-même dans sa trace
-// (`checkerboarded_needs_raster`), à condition de dessiner comme un téléphone (GPU). Deuxième mesure : entre deux écrans, il reste toujours
-// quelque chose à voir, même quand l'appli calcule longtemps (processeur ralenti ×6). `node vides.mjs [filtre]`
+// suffit pas : une image peut être affichée incomplète (un calque pas encore dessiné). Le navigateur le dit dans sa trace
+// (`checkerboarded_needs_raster`). Attention : ici, c'est un ordinateur sans carte graphique, pas un téléphone. Zéro défaut ici ne prouve pas
+// que c'est fluide sur le sien (APK de test 2 : tout passait, et chaque onglet figeait 100 ms). `node vides.mjs [filtre]`
 import { chromium } from 'playwright';
 const RE = new RegExp(process.argv[2] || '.'), nav = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
 const T = s => '(() => { performance.mark("tape"); const e = [...document.querySelectorAll(' + JSON.stringify(s) + ')].find(e => e.getClientRects().length); e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); e.click(); })()';
@@ -26,13 +26,6 @@ for (const [nom, suite] of Object.entries(G).filter(([k]) => RE.test(k))) {
     const tot = vide.length === 1 && vide[0].ts - t0 < 1e5; // une seule, au tout début : un chiffre encore invisible dans un bloc encore invisible
     dit(R.length > 12 && (!vide.length || tot) && !err.length, nom.padEnd(24) + R.length + ' images, ' + vide.length + ' incomplètes ' + vide.map(e => Math.round((e.ts - t0) / 1000) + 'ms').join(' ') + (err[0] || ''));
   } catch (e) { dit(false, nom + ' : ' + e.message.split('\n')[0].slice(0, 120)); }
-  if (/onglet|mois suivant|année préc|sous-page|retour/.test(nom)) { // l'écran n'est jamais vide
-    await p.close(); const p2 = await x.newPage(); await p2.addInitScript(() => { window.__m = []; addEventListener('message', e => window.__m.push(e.data)); }); await p2.goto('file://' + (process.env.APPLI || '/tmp/demo/appli.html')); const c = await x.newCDPSession(p2); await p2.waitForFunction(() => window.__m.some(x => x.pret)); await p2.waitForTimeout(900); for (const g of suite.slice(0, -1)) { await p2.evaluate(g => (0, eval)(g), g); await p2.waitForTimeout(1200); }
-    await c.send('Emulation.setCPUThrottlingRate', { rate: 6 });
-    const m = await p2.evaluate(g => new Promise(ok => { const L = [], t0 = performance.now(); (0, eval)(g); (function f() { let s = 0; const op = e => { let o = 1; for (; e && e !== document.body; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
-      for (const e of document.querySelectorAll('.view .hero,.view .card,.view .page-intro,.view .set-list')) { const r = e.getBoundingClientRect(); if (r.height && r.top < 500 && r.bottom > 60 && r.right > 40 && r.left < 350) s = Math.max(s, op(e)); } L.push([Math.round(performance.now() - t0), s]); if (performance.now() - t0 < 900) requestAnimationFrame(f); else ok(L); })(); }), suite.at(-1));
-    const bas = m.reduce((a, b) => (b[1] < a[1] ? b : a)); dit(m.length > 5 && bas[1] > 0.12, nom.padEnd(24) + 'jamais vide : au plus bas ' + Math.round(bas[1] * 100) + ' % à ' + bas[0] + ' ms');
-  }
   await x.close();
 }
 console.log(faux ? faux + ' défaut(s) sur ' + n : n + ' vérifications, 0 défaut'); await nav.close(); process.exitCode = faux || !n ? 1 : 0;

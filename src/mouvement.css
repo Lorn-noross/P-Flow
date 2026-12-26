@@ -1,17 +1,5 @@
-/* Patch 14 : mouvements « goutte d'eau » (mouvement.js). Toujours en transform / opacity. */
-.main{position:relative}
-/* 1. barre du bas : la goutte de verre, au-dessus des icônes, posée seulement pendant un geste */
-.tab-lens{position:absolute;z-index:3;top:-4px;left:0;border-radius:999px;pointer-events:none;opacity:0;will-change:transform,opacity;
-  background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.02) 38%,rgba(255,255,255,0) 62%,rgba(255,255,255,.12));
-  box-shadow:inset 0 1px 1px rgba(255,255,255,.75),inset 0 -1px 1px rgba(255,255,255,.35),inset 0 0 14px rgba(255,255,255,.16),0 8px 22px rgba(20,35,70,.20);
-  -webkit-backdrop-filter:var(--loupe,blur(1px)) saturate(1.25);backdrop-filter:var(--loupe,blur(1px)) saturate(1.25)}
-:root[data-scheme="dark"] .tab-lens{background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.015) 38%,rgba(255,255,255,0) 62%,rgba(255,255,255,.07));
-  box-shadow:inset 0 1px 1px rgba(255,255,255,.42),inset 0 -1px 1px rgba(255,255,255,.16),inset 0 0 14px rgba(255,255,255,.08),0 10px 26px rgba(0,0,0,.45)}
-.tabbar{touch-action:pan-y} /* tous les styles : tirer de côté sur la barre ne fait pas revenir le navigateur en arrière */
-:root.mv-barre .tabbar{touch-action:none;-webkit-user-select:none;user-select:none}
-:root.mv-barre .tabbar button[data-view]:active svg.i{transform:none}
-.tabbar.tire button[data-view]{color:var(--muted)} .tabbar.tire button.vise{color:var(--accent)}
-/* 2. fenêtres : une bulle part du bouton touché et s'étire ; fond plein (sans flou) pendant le mouvement */
+/* Patch 14 : la fenêtre en bulle, et ce qui change dedans (mouvement.js). Toujours en transform / opacity. */
+/* 1. fenêtres : une bulle part du bouton touché et s'étire ; fond plein (sans flou) pendant le mouvement */
 .mv-c{position:absolute;inset:0;pointer-events:none;will-change:opacity} /* la bulle : quatre disques et deux bandes de la même couleur */
 .mv-c i{position:absolute;left:0;top:0;width:100px;height:100px;background:currentColor;transform-origin:0 0;will-change:transform}
 .mv-c i:nth-child(-n+4){left:-64px;top:-64px;width:128px;height:128px;border-radius:50%;transform-origin:50% 50%}
@@ -21,27 +9,11 @@
 :root.mv-ouvre .backdrop{background:none}
 :root.mv-ouvre .sheet.mv-verre{display:block;position:absolute;max-width:none;max-height:none;padding:0;overflow:visible;pointer-events:none;transform-origin:50% 0;will-change:transform,opacity}
 :root.mv-ouvre :is(#sheet,#panel){background:none!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:transform,opacity}
-:root.mv-glisse :is(.view,.month-grid),:root.mv-listes .view :is(.card,.hero,.page-intro,.set-list,.set-foot){will-change:transform}
-.mv-passe{position:absolute;pointer-events:none;z-index:1}
-.mv-b{position:fixed!important;z-index:40;margin:0!important;pointer-events:none;will-change:transform,opacity;visibility:visible!important}
-:root{--mv-fond:#F1F3F8} :root[data-scheme="dark"]{--mv-fond:#161D27} :root[data-scheme="dark"][data-noir]{--mv-fond:#0D0F13}
-/* 6. rien ne coupe net : fond qui change de taille sur un calque à part, copies de ce qui part */
-.mv-dos{position:absolute;z-index:-1;pointer-events:none;transform-origin:50% 0;will-change:transform}
-.mv-sansdos{isolation:isolate;position:relative;background:none!important;box-shadow:none!important;border-color:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-.pop.mv-sansdos{position:fixed;overflow:visible}
-/* 4. chiffres qui roulent : le texte garde sa place (invisible), des copies bougent par-dessus */
-.mv-roule{position:relative;-webkit-text-fill-color:transparent}
-.mv-ch{position:absolute;inset:0;pointer-events:none;-webkit-text-fill-color:currentColor;font-style:normal;text-align:left}
-.mv-ch i{position:absolute;top:0;font-style:normal;white-space:pre;will-change:transform,opacity}
-.mv-ch i::before{content:attr(data-c)} .mv-ch .pt::before{font-size:.54em;font-weight:680;letter-spacing:-.02em;opacity:.82}
-/* 5. lumière sous le doigt */
-.mv-l{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:1}
-.mv-l i{position:absolute;border-radius:50%;background:radial-gradient(closest-side,var(--mv-lu),transparent);will-change:transform,opacity}
-:root{--mv-lu:color-mix(in srgb,var(--accent) 26%,transparent)} :root[data-scheme="dark"]{--mv-lu:rgba(255,255,255,.20)}
-.fab,.btn.primary{--mv-lu:rgba(255,255,255,.55)}
-:root.mv-doigt .quick button:active .qi,:root.mv-doigt .fab:active,:root.mv-doigt .pill .icon-btn:active{transform:none}
+.mv-b{position:fixed!important;z-index:40;margin:0!important;pointer-events:none;will-change:transform,opacity;visibility:visible!important} /* copie du bouton, qui sort et rentre */
+:root{--mv-fond:#F1F3F8} :root[data-scheme="dark"]{--mv-fond:#161D27} :root[data-scheme="dark"][data-noir]{--mv-fond:#0D0F13} /* fond plein de la bulle */
+/* 2. copie de ce qui part, dans une fenêtre */
 .mv-g{position:absolute!important;margin:0!important;grid-area:auto!important;z-index:1;pointer-events:none}
-/* 7. montant rangé dans la pilule du haut */
+/* 3. montant rangé dans la pilule du haut */
 .mt2{container-type:inline-size;position:absolute;inset:-6px 0;display:grid;align-content:center;justify-items:center;line-height:1.12;font-style:normal;pointer-events:none;opacity:0;transform:translateY(15px)}
 :root:not(.mv-haut) .mt2{display:none}
 .mt2 small{font-size:calc(11*var(--u));font-weight:600;color:var(--muted);letter-spacing:0} .mt2 b{font-size:min(calc(15.5*var(--u)),calc(100cqi / (var(--n,8)*.56)));font-weight:720;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
