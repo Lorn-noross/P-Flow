@@ -21,6 +21,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
+import { pose } from './pose.js';
 import { MV, mvOn, mvSync, initMouvement, barrePlace, placeOnglet, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, enCours, quandPose, verre, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
@@ -191,7 +192,7 @@ const isDark = () => APP.theme === 'sombre' || (APP.theme !== 'clair' && mqDark.
 const enVerre = () => APP.style === 'verre';
 const fondOn = () => (enVerre() ? APP.fond : 'uni');
 const motionOK = () => !mqReduce.matches && APP.effets !== 'reduits';
-initPickers({ motionOK, range: (a, f) => lotRange(a, f), today: () => new Date(), mv: () => mvOn('ouvre'), suis: p => suisPop(p) });
+initPickers({ motionOK, range: a => lotRange(a), today: () => new Date(), mv: () => mvOn('ouvre'), suis: p => suisPop(p) });
 let lastBars = '';
 function applyAppearance() {
   const d = document.documentElement, dark = isDark();
@@ -266,39 +267,55 @@ function anim(el, frames, opts) {
   // Patch 14 (vidéo du 26/12/2026, clignotements) : ce qui apparaît part de 1 %, jamais de 0. À 0, le téléphone ne le dessine pas d'avance et il
   // manque sur les premières images.
   if (frames[0].opacity === 0 && frames.some(f => f.opacity > 0)) frames = [Object.assign({}, frames[0], { opacity: 0.01 }), ...frames.slice(1)];
-  try { return lotRange(el.animate(frames, opts), frames); } catch (e) { return null; }
+  try { return lotRange(el.animate(frames, opts)); } catch (e) { return null; }
 }
 // Un geste = un seul départ, une fois tout dessiné (vidéos du propriétaire, 26/12/2026 : le mouvement partait, puis le téléphone dessinait le
 // nouvel écran et l'image se figeait ~100 ms au milieu). À chaque toucher, tout ce qui va bouger est posé à sa place de départ, immobile ; le
 // téléphone dessine ; quand il a fini (les images reviennent à leur rythme), tout part au même instant. Rien ne bougeait : l'attente ne se voit pas.
-const LOT = { on: false, A: [], W: [] };
+// Vidéo du 26/12/2026 (APK de test 3) : sur son téléphone, un calque neuf s'affiche vide 1 à 3 images avant d'être dessiné. Donc :
+// - ce qui bouge garde son calque pour de bon (`calque`), jamais retiré à la fin d'un mouvement ;
+// - ce qui arrive est dessiné à 1 % d'opacité pendant l'attente, et ne se voit qu'une fois prêt ;
+// - ce qui répond au doigt (`vite`) n'attend pas : la goutte, l'icône touchée et le fond d'un choix partent tout de suite.
+const LOT = { on: false, vite: false, A: [], F: [], avant: 0, n: 0, id: 0, tour: null };
+const FIXE = /(^| )(mv-|tl-|tab-|seg-ind|nav-ind|blob|pan)/; // calque déjà posé par les feuilles de style
+const calque = e => { if (e instanceof HTMLElement && !e.style.willChange && !FIXE.test(e.className)) e.style.willChange = 'transform,opacity'; };
 // En attendant : l'animation est lancée, mais son départ est loin dans le futur ; on voit sa première image. Mise en pause, le téléphone
 // redessinait au départ tout ce qui grossit, à sa nouvelle taille (mesuré : 250 ms d'arrêt à l'ouverture d'un calendrier).
-const lotRange = (a, frames) => {
-  if (!LOT.on) return a; const f = a.effect.getTiming().fill;
+const lotRange = a => {
+  calque(a.effect.target); if (!LOT.on || LOT.vite) return a; const f = a.effect.getTiming().fill;
   a.effect.updateTiming({ fill: f === 'forwards' || f === 'both' ? 'both' : 'backwards' }); a.startTime = document.timeline.currentTime + 1e6; LOT.A.push(a);
-  // Chacun garde son calque jusqu'à la fin du plus long : sinon ceux qui finissent avant sont redessinés pendant que le reste bouge encore.
-  const e = a.effect.target; if (e instanceof HTMLElement && !e.style.willChange) { e.style.willChange = frames.some(k => k.transform) ? 'transform' : 'opacity'; LOT.W.push(e); }
   return a;
 };
-function lot() {
-  if (LOT.on || !motionOK()) return; LOT.on = true; LOT.A = [];
-  let fini = false, pose; enCours(new Promise(ok => { pose = ok; }));
+const vite = fn => { const v = LOT.vite; LOT.vite = true; try { return fn(); } finally { LOT.vite = v; } };
+const auDepart = fn => { if (LOT.on) LOT.F.push(fn); else fn(); }; // au moment où tout part (titre de l'écran, bouton qui devient bulle)
+// tenu : promesse à attendre en plus (doigt encore posé). Voir `anticipe` dans mouvement.js.
+function lot(tenu) {
+  if (LOT.on || !motionOK()) return; LOT.on = true; LOT.A = []; LOT.F = []; LOT.avant = 0; LOT.id++;
+  let fini = false, clos; enCours(new Promise(ok => { clos = ok; }));
   const part = () => {
-    if (fini) return; fini = true; clearTimeout(sur); LOT.on = false;
-    const n = document.timeline.currentTime, A = LOT.A.filter(a => a.startTime > n + 1e5), W = LOT.W; LOT.A = []; LOT.W = [];
+    if (fini) return; fini = true; clearTimeout(sur); LOT.on = false; LOT.tour = null;
+    const n = document.timeline.currentTime, A = LOT.A.filter(a => a.startTime > n + 1e5), F = LOT.F; LOT.A = []; LOT.F = [];
     A.forEach(a => { a.pause(); a.currentTime = 0; a.play(); }); // `play` : le navigateur attend encore la fin de l'image en cours
+    F.forEach(f => f());
     const L = A.map(a => [a, a.effect.getComputedTiming().endTime]).filter(x => x[1] < 1000).sort((x, y) => y[1] - x[1])[0]; if (L) enCours(L[0].finished); // le plus long du geste (le fond, plus lent, ne compte pas)
-    quandPose(() => { W.forEach(e => { e.style.willChange = ''; }); segsPrets(); }); pose();
+    quandPose(segsPrets); clos();
   };
   const sur = setTimeout(part, 1000); // jamais de mouvement oublié (page masquée, téléphone très lent)
   // Quand est-ce dessiné ? Un témoin invisible (1 px) démarre avec la page changée : le navigateur le lance quand elle est prête. Deux de suite, car
   // une image d'avant peut encore être en cours de dessin. Compter les images ne suffit pas (mesuré avec tests/visuel/arrets.mjs).
   if (!LOT.t) { LOT.t = document.createElement('i'); LOT.t.className = 'mv-temoin'; LOT.t.setAttribute('aria-hidden', 'true'); document.body.appendChild(LOT.t); }
-  const temoin = f => { let t = null; try { t = LOT.t.animate([{ opacity: 0.01 }, { opacity: 0.02 }], { duration: 600 }); } catch (e) { /* tout de suite */ } const g = () => { if (t) t.cancel(); requestAnimationFrame(f); }; if (t) t.ready.then(g, g); else g(); };
-  temoin(() => temoin(part));
+  const temoin = f => { let t = null; LOT.t.getAnimations().forEach(a => a.cancel()); try { t = LOT.t.animate([{ opacity: 0.01 }, { opacity: 0.02 }], { duration: 600 }); } catch (e) { /* tout de suite */ } const g = () => { if (t) t.cancel(); requestAnimationFrame(f); }; if (t) t.ready.then(g, g); else g(); };
+  const tour = LOT.tour = () => { const n = ++LOT.n; temoin(() => temoin(() => { if (n !== LOT.n || LOT.avant) return; if (tenu && tenu.then) tenu.then(part); else part(); })); };
+  tour();
 }
-document.addEventListener('click', lot, true);
+// Il reste quelque chose à préparer : le départ attend l'appel de la fonction rendue (null : aucun départ en attente).
+function retient() {
+  if (!LOT.on) return null; const id = LOT.id; let f = false; LOT.avant++;
+  return () => { if (f || id !== LOT.id) return; f = true; LOT.avant--; if (!LOT.avant && LOT.tour) LOT.tour(); };
+}
+// Le bouton touché réagit tout de suite ; l'écran est redessiné juste après cette image, puis part d'un seul coup.
+function ensuite(fn) { lot(); const libre = retient(); afterPaint(() => { try { fn(); } finally { if (libre) libre(); } }); }
+document.addEventListener('click', () => lot(), true);
 const slideIn = (el, dir, dist) => anim(el, [{ transform: 'translateX(' + (dir * (dist || 28)) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: SPRING });
 const riseIn = el => anim(el, [{ transform: 'translateY(10px) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: SPRING });
 /* Patch 4 : passe d'animations (toujours transform / opacity, coupées par « Effets réduits »). */
@@ -403,7 +420,7 @@ const segMO = new MutationObserver(ms => new Set(ms.map(m => m.target.closest('.
   const slide = on && ind._on && (LOT.on || (segTap.seg === seg && performance.now() - segTap.t < 1500)) && seg.offsetWidth && motionOK(); // patch 14 : glisse aussi quand c'est un autre bouton qui change ce choix
   const f = slide ? segBox(seg, ind, true) : null; // d'où on le voit, même en plein trajet
   ind._on = on; ind.getAnimations().forEach(a => a.cancel());
-  const b = segPlace(seg); if (f && b) segSlide(seg, ind, f, b);
+  const b = segPlace(seg); if (f && b) vite(() => segSlide(seg, ind, f, b)); // il répond au doigt : pas d'attente
 }));
 let segTap = { seg: null, t: 0 };
 // Place d'un élément dans le cadre, en fractions de pixel (offsetLeft arrondit), fenêtre encore en train de s'ouvrir
@@ -480,7 +497,7 @@ function goutte(a, b, L) {
     return [d, w * l / w1, 1 / Math.sqrt(l)];
   };
 }
-initMouvement({ enVerre, anim, lot, springPts, springAnim, SPR, motionOK, setView: v => setView(v) });
+initMouvement({ enVerre, anim, lot, retient, vite, estVite: () => LOT.vite, auDepart, calque, springPts, springAnim, SPR, motionOK, setView: v => setView(v), versOnglet, segs: v => $$('.seg', v).forEach(segInit), fermer: () => closeSheet() });
 hautInit();
 queueMicrotask(() => listesInit(() => [S.ready, S.view, S.month, S.year, S.sub].join('|')));
 const pressBounce = el => springAnim(el, SPR.rebond, p => 'scale(' + (1 - 0.08 * p).toFixed(4) + ')');
@@ -1533,7 +1550,7 @@ function render() {
   $$('.view').forEach(el => { el.hidden = el.id !== 'v-' + S.view; });
   $$('[data-act="view"]').forEach(b => { if (b.dataset.view === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('.tabbar').dataset.view = S.view;
-  renderCtx(); updateSync(); renderReqBanner(); renderTutoBanner(); renderBkRemind(); draftUi();
+  auDepart(renderCtx); updateSync(); renderReqBanner(); renderTutoBanner(); renderBkRemind(); draftUi();
   if (S.view === 'mois') renderMois();
   else if (S.view === 'fixes') renderFixes();
   else if (S.view === 'annee') renderAnnee();
@@ -1680,7 +1697,8 @@ function lgInit() {
   document.body.appendChild(svg);
   LG.defs = svg;
   LG.ro = new ResizeObserver(es => es.forEach(e => lgApply(e.target)));
-  new MutationObserver(() => { if (!LG.raf) LG.raf = requestAnimationFrame(lgScan); }).observe(document.body, { childList: true, subtree: true });
+  const neuf = n => n.nodeType === 1 && !/(^| )mv-/.test(n.getAttribute('class') || '') && (n.matches(LG_SEL) || (n.firstElementChild && n.querySelector(LG_SEL)));
+  new MutationObserver(R => { if (!LG.raf && R.some(r => Array.from(r.addedNodes).some(neuf))) LG.raf = requestAnimationFrame(lgScan); }).observe(document.body, { childList: true, subtree: true });
   lgStyle();
   lgScan();
 }
@@ -1943,6 +1961,7 @@ function renderCtx() {
       p.classList.toggle('solo', n.classList.contains('solo')); p.replaceChildren(...n.childNodes); if (r0) r0.remove(); if (r) p.before(r);
     } else c.innerHTML = h;
   }
+  mt2();
   // Patch 8 : menu « ⋯ » ouvert pendant un nouveau rendu : il reste calé sur le nouveau bouton.
   const mb = popOpen() && popBox();
   if (mb && mb.querySelector('.pop-list[aria-label="Plus d\'actions"]')) setPopAnchor($('#ctx [data-act="er-menu"]'));
@@ -2055,11 +2074,15 @@ const fitBig = (el, ...vs) => { if (el) el.style.setProperty('--n', Math.max(...
 // Refonte du verre : les centimes en petit (même texte pour le lecteur d'écran).
 function poseMontant(el, t) {
   const i = document.documentElement.hasAttribute('data-look') ? t.indexOf(',') : -1;
+  const k = i + '|' + t; if (el._pm === k && el.textContent === t) return; el._pm = k; el._txt = t; // déjà affiché : on n'y touche pas
   if (i < 0) { el.textContent = t; return; }
   const s = document.createElement('small'); s.textContent = t.slice(i); el.replaceChildren(t.slice(0, i), s);
 }
-function setHero(v) {
-  const el = $('#hero-amount'), t2 = $('#ctx .mt2 b'); if (t2) { fitBig(t2, v); t2.dataset.c = eur(v); t2.className = el.className.replace('big', ''); }
+// Montant rangé dans la pilule du haut quand on défile.
+function mt2() { const b = $('#ctx .mt2 b'); if (!b || heroVal == null) return; fitBig(b, heroVal); b.dataset.c = eur(heroVal); b.className = $('#hero-amount').className.replace(/big|mv-\S+/g, '').trim(); }
+function setHero(v) { poseHero(v); mt2(); }
+function poseHero(v) {
+  const el = $('#hero-amount');
   fitBig(el, v, heroVal || 0);
   cancelAnimationFrame(heroRaf);
   if (heroVal == null || !motionOK() || heroVal === v || $('#v-mois').hidden) { poseMontant(el, eur(v)); heroVal = v; return; }
@@ -2267,17 +2290,17 @@ function renderMois() {
     $('#hero-label').textContent = 'Prévu sur ton compte le ' + dShort(m + '-' + pad(dimOf(m)));
     amt.className = 'big' + (sv.end < 0 ? ' neg' : ' pos');
     setHero(sv.end);
-    $('#hero-sub').innerHTML = soldeSubHtml(sv, d, m);
+    pose($('#hero-sub'), soldeSubHtml(sv, d, m));
   } else if (fv) {
     $('#hero-label').textContent = 'Prévu sur ton compte le ' + dShort(m + '-' + pad(dimOf(m)));
     amt.className = 'big fut';
     setHero(fv.end);
-    $('#hero-sub').innerHTML = heroSubHtml(d, m);
+    pose($('#hero-sub'), heroSubHtml(d, m));
   } else {
     $('#hero-label').textContent = fut ? 'Prévu pour ' + MONTHS[pYM(m).m - 1] : 'Reste du mois';
     amt.className = 'big' + (ok ? (fut ? ' fut' : d.reste < 0 ? ' neg' : ' pos') : '');
     if (ok) setHero(d.reste); else { amt.textContent = '…'; heroVal = null; }
-    $('#hero-sub').innerHTML = ok ? heroSubHtml(d, m) + soldeLinkHtml(m) : '<span>Chargement…</span>';
+    pose($('#hero-sub'), ok ? heroSubHtml(d, m) + soldeLinkHtml(m) : '<span>Chargement…</span>');
   }
   renderCascade(m, d, ok, pro, on); // patch 12 : cascade, ou face à l'an dernier
   renderParts($('#pc-card'), m, ok ? partsDuMois(m) : null, ok); // patch 13
@@ -2296,7 +2319,7 @@ function renderMois() {
   refreshMonthCal();
 
   const lists = $('#lists');
-  if (!ok) { lists.innerHTML = '<p class="empty">Chargement…</p>'; armInfo(); return; }
+  if (!ok) { pose(lists, '<p class="empty">Chargement…</p>'); armInfo(); return; }
   // Patch 3 : revenus et dépenses fixes rangés pareil, à part dans une ligne repliable ; les listes du mois ne
   // montrent que ce qui a été noté à la main (« ponctuels »).
   const revs = d.ents.filter(i => i.type === 'revenu').sort(byDate);
@@ -2324,7 +2347,7 @@ function renderMois() {
     h += '<section class="group"><div class="group-head"><h3>Épargne du mois</h3><span class="sum">' + (d.ep ? (d.ep > 0 ? MINUS : '+') + eur(Math.abs(d.ep)) : '') + '</span></div>' +
       epI.map(i => rowHtml(i, d.rate)).join('') + '</section>';
   }
-  lists.innerHTML = h;
+  pose(lists, h);
   armInfo();
 }
 // Dépenses regroupées par libellé : « Courses ×2 · 405 € », touchées = détail.
@@ -2351,20 +2374,20 @@ function renderUrssaf(m, ok) {
   block.classList.toggle('late', soon);
   const dlTxt = u.dl.getDate() + ' ' + MONTHS[u.dl.getMonth()] + ' ' + u.dl.getFullYear();
   const line = $('#urssaf-line');
-  line.innerHTML = '<span class="offer-ico urs">' + ico('calc') + '</span><span class="t"><span class="t1"><b class="ut">' + esc(u.title) + '</b><b class="ua">' + (ok ? eur(u.total) : '…') + '</b></span>' +
-    '<span class="t2">' + (u.sub ? esc(u.sub) + ' · ' : '') + (paid ? 'Payée le ' + esc(dShort(u.pay.date)) : past ? 'Échéance passée' : (u.total > 0 ? 'À payer' : 'À déclarer') + ' d\'ici le ' + esc(u.dl.getDate() + ' ' + MONTHS[u.dl.getMonth()])) + '</span></span>' + ico('down', 'chev');
+  pose(line, '<span class="offer-ico urs">' + ico('calc') + '</span><span class="t"><span class="t1"><b class="ut">' + esc(u.title) + '</b><b class="ua">' + (ok ? eur(u.total) : '…') + '</b></span>' +
+    '<span class="t2">' + (u.sub ? esc(u.sub) + ' · ' : '') + (paid ? 'Payée le ' + esc(dShort(u.pay.date)) : past ? 'Échéance passée' : (u.total > 0 ? 'À payer' : 'À déclarer') + ' d\'ici le ' + esc(u.dl.getDate() + ' ' + MONTHS[u.dl.getMonth()])) + '</span></span>' + ico('down', 'chev'));
   line.setAttribute('aria-expanded', String(S.ucOpen));
   $('#urssaf-card').hidden = !S.ucOpen;
   if (!S.ucOpen) return;
   // Patch 4 : payée (date et montant réels, à modifier), ou bouton pour la noter payée. Patch 5 : le montant est
   // déjà sur la ligne juste au-dessus, il n'est plus répété en grand.
   const est = r2(u.est) !== r2(u.total) ? ' (estimation : ' + eur(u.est) + ')' : '';
-  $('#uc-info').innerHTML =
+  pose($('#uc-info'),
     '<p class="hint">' + (ok ? (paid ? 'Montant réellement payé' + esc(est) : u.base > 0 ? 'Sur ' + eur(u.base) + " de chiffre d'affaires" + (u.rate != null ? ' à ' + pctf(u.rate) : '') : "Aucun chiffre d'affaires noté pour cette période.") : '') + '</p>' +
     (paid ? '<p class="uc-due">Payée le ' + esc(dShort(u.pay.date) + ' ' + u.pay.date.slice(0, 4)) + '</p>'
       : '<p class="uc-due' + (soon ? ' late' : '') + '">' + (past ? 'Échéance passée : ' : 'À déclarer et payer au plus tard le ') + esc(dlTxt) + '</p>') +
     // Seulement pour une période déjà commencée (on ne paie pas l'URSSAF d'un mois à venir).
-    (ok && !S.readOnly && started ? '<div><button type="button" class="btn ghost sm" data-act="up-open" data-m="' + esc(m) + '">' + ico('check') + (paid ? 'Modifier le paiement' : 'Je l\'ai payée') + '</button></div>' : '');
+    (ok && !S.readOnly && started ? '<div><button type="button" class="btn ghost sm" data-act="up-open" data-m="' + esc(m) + '">' + ico('check') + (paid ? 'Modifier le paiement' : 'Je l\'ai payée') + '</button></div>' : ''));
   $('#sim').hidden = !S.simOpen; $('#sim-btn').setAttribute('aria-expanded', String(S.simOpen));
   if (S.simOpen) calc();
 }
@@ -2372,7 +2395,7 @@ function renderUrssaf(m, ok) {
 function renderEpCard(d, ok) {
   const cs = comptes(d.m), total = r2(cs.reduce((a, c) => a + c.solde, 0));
   const when = epWhen(d.m);
-  $('#ep-card').innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Épargne' + (when ? ' <span class="ep-when">' + esc(when) + '</span>' : '') + '</h3>' + infoBtn('ep-card', 'Épargne') + '</span><span class="ep-total">' + (ok ? eur(total) : '…') + '</span></div>' +
+  pose($('#ep-card'), '<div class="ep-head"><span class="eh-l"><h3>Épargne' + (when ? ' <span class="ep-when">' + esc(when) + '</span>' : '') + '</h3>' + infoBtn('ep-card', 'Épargne') + '</span><span class="ep-total">' + (ok ? eur(total) : '…') + '</span></div>' +
     infoBubble('ep-card', 'Total de tes comptes à la fin du mois : le dernier solde noté, plus ce que tu as mis de côté, moins ce que tu as repris.') +
     (cs.length ? '<div>' + cs.map(c => {
       // Patch 12 : but d'épargne, « sur 1 500 € » et barre sous le compte (comme une dette).
@@ -2382,7 +2405,7 @@ function renderEpCard(d, ok) {
         (bt ? '<span class="row-meta">' + esc((c.autos.length && bt !== 'But atteint' ? 'But : ' : '') + bt) + '</span>' : '') + '</span><span class="row-amt">' + eur(c.solde) + (b ? '<small>sur ' + esc(eurC(b.montant)) + '</small>' : '') + '</span></button>';
       return b ? '<div class="dt-item but-item">' + row + '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, c.solde / b.montant * 100)).toFixed(1) + '%"></i></div></div>' : row;
     }).join('') + '</div>'
-      : '<p class="empty">Aucun compte pour l\'instant : touche <b>Épargne</b> pour noter ce que tu as ou ce que tu mets de côté.</p>');
+      : '<p class="empty">Aucun compte pour l\'instant : touche <b>Épargne</b> pour noter ce que tu as ou ce que tu mets de côté.</p>'));
 }
 
 /* ----- carte « Dettes » (patch 10) ----- */
@@ -2399,11 +2422,11 @@ function renderDetteCard(m, ok) {
   el.hidden = !rows.length;
   if (el.hidden) { dtShown = ok ? m : dtShown; return; }
   const when = epWhen(m);
-  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Dettes' + (when ? ' <span class="ep-when">' + esc(when) + '</span>' : '') + '</h3>' + infoBtn('dt-card', 'Dettes') + '</span><span class="ep-total">' + eur(rows.reduce((a, x) => a + x.r, 0)) + '</span></div>' +
+  pose(el, '<div class="ep-head"><span class="eh-l"><h3>Dettes' + (when ? ' <span class="ep-when">' + esc(when) + '</span>' : '') + '</h3>' + infoBtn('dt-card', 'Dettes') + '</span><span class="ep-total">' + eur(rows.reduce((a, x) => a + x.r, 0)) + '</span></div>' +
     infoBubble('dt-card', 'Ce qu\'il te reste à rembourser' + (m === CUR ? ' aujourd\'hui' : ' à la fin du mois') + '. Les mensualités sont déjà dans tes charges fixes.') +
     '<div>' + rows.map(({ d, e, r }) => '<div class="dt-item"><button class="row" data-act="dette-open" data-id="' + esc(d.id) + '"><span class="row-ico dt">' + ico('calc') + '</span><span class="row-main"><span class="row-label">' + esc(d.label) + '</span>' +
       '<span class="row-meta">' + esc(r > 0 ? eurC(mensAt(d, m)) + '/mois' + (e.fin ? ' · fin ' + mLabel(e.fin.slice(0, 7)) : '') : 'soldée le ' + dShort(e.fin)) + '</span></span>' +
-      '<span class="row-amt">' + eur(r) + '<small>sur ' + esc(eurC(d.total)) + '</small></span></button><div class="bar"><i style="width:' + pctPaye(d, e, ref) + '%"></i></div></div>').join('') + '</div>';
+      '<span class="row-amt">' + eur(r) + '<small>sur ' + esc(eurC(d.total)) + '</small></span></button><div class="bar"><i style="width:' + pctPaye(d, e, ref) + '%"></i></div></div>').join('') + '</div>');
   if (!was && dtShown === m) riseIn(el); // première dette : la carte apparaît comme les autres
   dtShown = m;
 }
@@ -2522,7 +2545,7 @@ function renderBudgetCard(m, d, ok) {
   if (el.hidden) { bgShown = ok ? m : bgShown; return; }
   // Mêmes couleurs que l'anneau « Où part l'argent » (idée B, validée sur images le 22/12/2026).
   const cats = monthCats(d), mo = MONTHS[pYM(m).m - 1], col = couleursAnneau(rows.map(r => r.k).filter(k => k !== 'autres'));
-  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Budgets</h3>' + infoBtn('bg-card', 'Budgets') + '</span>' + (S.readOnly ? '' : '<button type="button" class="link" data-act="bg-open" data-k="">Ajouter</button>') + '</div>' +
+  pose(el, '<div class="ep-head"><span class="eh-l"><h3>Budgets</h3>' + infoBtn('bg-card', 'Budgets') + '</span>' + (S.readOnly ? '' : '<button type="button" class="link" data-act="bg-open" data-k="">Ajouter</button>') + '</div>' +
     infoBubble('bg-card', 'Ce que tu prévois par mois, et ce qu\'il en reste. Tes charges fixes comptent dans leur catégorie.') +
     '<div>' + rows.map(({ k, label, b }) => {
       const v = cats[k] || 0, over = v > b.max, diff = eurC(Math.abs(b.max - v));
@@ -2530,7 +2553,7 @@ function renderBudgetCard(m, d, ok) {
         '<span class="a">' + (over ? '<b>' + esc(diff) + '</b> de plus' : 'reste <b>' + esc(diff) + '</b>') + '</span>' +
         '<span class="bar"><i style="width:' + ((over ? b.max / v : v / b.max) * 100).toFixed(1) + '%"></i>' + (over ? '<i></i>' : '') + '</span>' +
         '<span class="m">' + esc(eurC(v) + ' sur ' + eurC(b.max)) + (b.own ? ' · seulement en ' + esc(mo) : '') + '</span></button>';
-    }).join('') + '</div>';
+    }).join('') + '</div>');
   if (!was && bgShown === m) riseIn(el); // premier budget : la carte apparaît comme les autres
   bgShown = m;
 }
@@ -2633,7 +2656,7 @@ function butInfo() {
   el.hidden = !(a > 0);
   if (el.hidden) return;
   const p = parMois(BT.solde, a, BT.m, BT.date);
-  el.innerHTML = left <= 0 ? 'Tu as déjà cette somme.' : 'Il manque ' + esc(eurC(left)) + (p ? (p.n ? ' : <b>' + esc(eur0(p.par)) + ' par mois</b> jusqu\'en ' + esc(mLabel(BT.date)) : ' d\'ici la fin du mois') : '') + '.';
+  pose(el, left <= 0 ? 'Tu as déjà cette somme.' : 'Il manque ' + esc(eurC(left)) + (p ? (p.n ? ' : <b>' + esc(eur0(p.par)) + ' par mois</b> jusqu\'en ' + esc(mLabel(BT.date)) : ' d\'ici la fin du mois') : '') + '.');
 }
 function saveBut() {
   if (blocked()) return;
@@ -2662,7 +2685,7 @@ function renderNote(m, ok) {
   const el = $('#note-card'), t = ok ? noteOf(m) : '', was = !el.hidden && ntShown === m;
   el.hidden = !t; el.disabled = S.readOnly;
   if (t) {
-    el.innerHTML = '<span class="h3">Note du mois</span><span class="note-txt">' + esc(t).replace(/ (?=[€%:;!?»])/g, '\u00a0') + '</span>';
+    pose(el, '<span class="h3">Note du mois</span><span class="note-txt">' + esc(t).replace(/ (?=[€%:;!?»])/g, '\u00a0') + '</span>');
     if (!was && ntShown === m) riseIn(el);
   }
   if (ok) ntShown = m;
@@ -2752,9 +2775,9 @@ function renderCascade(m, d, ok, pro, on) {
   }
   const an = ok && !seg.hidden && !!x && GR.mois === 'an', leg = $('#an-leg');
   leg.hidden = !an;
-  if (an) leg.innerHTML = '<span><i class="sw"></i>' + esc(mLabel(m)) + (m === CUR ? ', en cours' : '') + '</span><span><i class="sw pale"></i>' + esc(mLabel(addM(m, -12))) + '</span>';
+  if (an) pose(leg, '<span><i class="sw"></i>' + esc(mLabel(m)) + (m === CUR ? ', en cours' : '') + '</span><span><i class="sw pale"></i>' + esc(mLabel(addM(m, -12))) + '</span>');
   $('#legend').classList.toggle('an', an);
-  $('#legend').innerHTML = an ? anHtml(d, x.d || null, pro, on) : cascadeHtml(d, ok, pro, on);
+  pose($('#legend'), an ? anHtml(d, x.d || null, pro, on) : cascadeHtml(d, ok, pro, on));
 }
 
 /* ----- repères ----- */
@@ -2783,8 +2806,8 @@ function renderRepere(m, ok) {
   const r = list.length ? choisitRepere(list, pYM(CUR).m) : null, was = rpShown;
   el.hidden = !r; rpShown = !!r;
   if (!r) return;
-  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Ton équilibre</h3>' + infoBtn('rep', 'Ton équilibre') + '</span><button type="button" class="link" data-act="rep-hide">Masquer</button></div>' +
-    infoBubble('rep', () => REP_TXT[r.k].i(r.n === 3 ? 'moyenne des 3 derniers mois' : r.n > 1 ? 'moyenne sur ' + r.n + ' mois' : 'sur un mois') + REP_FIN) + '<div>' + repHtml(r) + '</div>';
+  pose(el, '<div class="ep-head"><span class="eh-l"><h3>Ton équilibre</h3>' + infoBtn('rep', 'Ton équilibre') + '</span><button type="button" class="link" data-act="rep-hide">Masquer</button></div>' +
+    infoBubble('rep', () => REP_TXT[r.k].i(r.n === 3 ? 'moyenne des 3 derniers mois' : r.n > 1 ? 'moyenne sur ' + r.n + ' mois' : 'sur un mois') + REP_FIN) + '<div>' + repHtml(r) + '</div>');
   if (!was && repAsk) riseIn(el);
   repAsk = false;
 }
@@ -2803,9 +2826,9 @@ function renderRepAnnee(yd, ok) {
   $('#y-side').hidden = !list.length && !isPro();
   if (!list.length) return;
   const per = list[0].n > 1 ? 'moyenne ' + (ms.length === 12 ? 'de l\'année' : 'des ' + list[0].n + ' mois finis') : 'sur un mois';
-  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Ton équilibre</h3>' + infoBtn('rep-y', 'Ton équilibre') + '</span></div>' +
+  pose(el, '<div class="ep-head"><span class="eh-l"><h3>Ton équilibre</h3>' + infoBtn('rep-y', 'Ton équilibre') + '</span></div>' +
     infoBubble('rep-y', () => 'Sur tes revenus nets, ' + per + '. Logement : un tiers, usage des bailleurs. Crédits : 35 %, limite des banques pour un prêt immobilier (HCSF). Épargne : 2 à 6 mois de revenus (INC).' + REP_FIN) +
-    list.map(r => '<div>' + repHtml(r) + '</div>').join('');
+    list.map(r => '<div>' + repHtml(r) + '</div>').join(''));
 }
 
 /* ----- « URSSAF payée ? » (patch 4) ----- */
@@ -2843,8 +2866,8 @@ function renderUrsAsk(ok) {
   el.hidden = !u;
   if (!u) return;
   // Patch 5 : dans le bloc URSSAF, sous la ligne du mois : « Celle d'août (190,80 €) est payée ? ».
-  el.innerHTML = '<p><b>Celle ' + esc(u.short) + ' (' + esc(eur(u.est)) + ') est payée ?</b></p>' +
-    '<div class="btn-row"><button type="button" class="btn primary sm" data-act="up-open" data-m="' + esc(u.m) + '">Oui, payée</button><button type="button" class="btn ghost sm" data-act="up-later" data-id="' + esc(u.id) + '">Pas encore</button></div>';
+  pose(el, '<p><b>Celle ' + esc(u.short) + ' (' + esc(eur(u.est)) + ') est payée ?</b></p>' +
+    '<div class="btn-row"><button type="button" class="btn primary sm" data-act="up-open" data-m="' + esc(u.m) + '">Oui, payée</button><button type="button" class="btn ghost sm" data-act="up-later" data-id="' + esc(u.id) + '">Pas encore</button></div>');
 }
 const dayTxt = v => (v === TODAY ? 'Aujourd\'hui, ' : '') + dShort(v) + ' ' + v.slice(0, 4);
 const UP = { m: CUR, id: '', date: TODAY, armed: false };
@@ -2961,7 +2984,7 @@ function renderFinCard(m, d, sv, ok) {
     '<span class="row-label">' + (obj != null ? 'Objectif de fin de mois' : 'Fixer un objectif de fin de mois') + '</span>' +
     '<span class="row-meta">' + (obj != null ? 'À garder sur ton compte · ' + (own ? 'seulement en ' + esc(mo) : 'tous les mois') : 'Combien veux-tu garder sur ton compte à la fin du mois ?') + '</span></span>' +
     (obj != null ? '<span class="row-amt">' + esc(eur(obj)) + '</span>' : '') + '</button>';
-  el.innerHTML = h;
+  pose(el, h);
 }
 const OBJ = { m: CUR, scope: 'tous', armed: false };
 function openObjectif(m) {
@@ -3304,16 +3327,16 @@ function renderFixes() {
   const depM = r2(dep.reduce((a, x) => a + perMonth(x), 0)), epM = r2(epx.reduce((a, x) => a + perMonth(x), 0));
   const left = r2(revM - depM - epM);
   const smooth = act.some(x => x.freq !== 'mois');
-  $('#fix-totals').innerHTML =
+  pose($('#fix-totals'),
     // Patch 5 (point 22) : un résultat négatif est normal sans les factures : « il manque », sans rouge.
     '<div class="fix-main"><span>Après les fixes, ' + (ok && left < 0 ? 'il manque' : 'il te reste') + '</span><strong>' + (ok ? eur(Math.abs(left)) : '…') + '</strong><span>par mois' + (smooth ? ' (' + (act.some(x => x.freq === 'semaine') ? 'hebdos, ' : '') + 'trimestriels et annuels comptés en moyenne)' : '') + '</span>' +
     (ok && left < 0 ? '<p class="hint">' + (pro ? 'Sans tes factures ni tes revenus variables.' : 'Sans tes revenus variables.') + '</p>' : '') + '</div>' +
     '<div class="fix-small"><div><span><i class="sw s-fixes"></i>Charges fixes</span><b>' + (ok ? eur(depM) : '…') + '</b></div>' +
     '<div><span><i class="sw s-net"></i>Revenus fixes' + (pro && rev.some(x => x.urssaf) ? ' nets' : '') + '</span><b>' + (ok ? eur(revM) : '…') + '</b></div>' +
-    (on ? '<div><span><i class="sw s-ep"></i>Épargne auto</span><b>' + (ok ? eur(epM) : '…') + '</b></div>' : '') + '</div>';
+    (on ? '<div><span><i class="sw s-ep"></i>Épargne auto</span><b>' + (ok ? eur(epM) : '…') + '</b></div>' : '') + '</div>');
   if (ok) rollNumber($('#fix-totals .fix-main strong'), 'fixes', Math.abs(left)); // patch 4 : le montant défile
   const list = $('#fix-list');
-  if (!ok) { list.innerHTML = '<p class="empty">Chargement…</p>'; return; }
+  if (!ok) { pose(list, '<p class="empty">Chargement…</p>'); return; }
   const row = r => {
     const isRev = r.type === 'revenu', isEp = r.kind === 'per' && r.type === 'epargne';
     const nx = r.freq !== 'mois' && r.kind !== 'heb' && active(r) ? perNext(r, CUR) : null;
@@ -3342,7 +3365,7 @@ function renderFixes() {
   if (epx.length) h += '<section class="group"><div class="group-head"><h3>Épargne automatique</h3><span class="sum">' + MINUS + eur(epM) + '/mois</span></div>' + sortA(epx).map(row).join('') + '</section>';
   if (up.length) h += '<section class="group"><div class="group-head"><h3>À venir</h3></div>' + sortA(up).map(row).join('') + '</section>';
   if (ended.length) h += '<section class="group"><button class="group-head" data-act="toggle-ended" aria-expanded="' + S.showEnded + '"><span class="gh-left">' + ico('right', 'chev') + '<span class="h3">Terminés · ' + ended.length + '</span></span></button>' + (S.showEnded ? sortA(ended).map(row).join('') : '') + '</section>';
-  list.innerHTML = h + '</div>';
+  pose(list, h + '</div>');
 }
 
 /* ----- vue Année ----- */
@@ -3399,7 +3422,7 @@ function renderAnnee() {
     }
     $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'compte') === yCpt)));
   } else if (seg) { seg.remove(); seg = null; }
-  const put = html => { while (seg ? seg.nextSibling : k.firstChild) (seg ? seg.nextSibling : k.firstChild).remove(); k.insertAdjacentHTML('beforeend', html); };
+  const put = html => pose(k, html, seg);
   if (yCpt && !YC) {
     put('<p class="eyebrow">Sur ton compte</p><p class="big">…</p><p class="hero-sub"><span>Chargement…</span></p>' + minis);
   } else if (yCpt) {
@@ -3425,11 +3448,11 @@ function renderAnnee() {
     const f = YC ? YC.v.findIndex(x => x != null) : -1, futur = YC && YC.v.some((x, i) => x != null && ym(y, i + 1) > CUR);
     $('#y-period').textContent = !YC ? '' : 'Calculé à partir des soldes que tu as notés' + (f > 0 ? ' (rien avant ' + (/^[aeiouyàâéèêîôû]/i.test(MONTHS[f]) ? 'd\'' : '') + MONTHS[f] + ')' : '') + '.' + (futur ? ' Les mois à venir sont des prévisions (fixes seulement), en ' + (courbe ? 'pointillés.' : 'pâle.') : '');
     const rouge = '<span><i class="sw" style="background:var(--neg)"></i>À découvert</span>';
-    $('#chart-legend').innerHTML = '<span><i class="sw s-reste"></i>Sur ton compte</span>' + (courbe ? (futur ? '<span><i class="dash prevu"></i>Prévu</span>' : '') + (YC && YC.v.some(x => x < 0) ? rouge : '') : rouge);
+    pose($('#chart-legend'), '<span><i class="sw s-reste"></i>Sur ton compte</span>' + (courbe ? (futur ? '<span><i class="dash prevu"></i>Prévu</span>' : '') + (YC && YC.v.some(x => x < 0) ? rouge : '') : rouge));
   } else {
     $('#y-period').textContent = !ok || n === 0 ? '' : n === 12 ? 'Année ' + y + ' complète.' : 'De janvier à ' + MONTHS[n - 1] + ' ' + y + '. Les mois suivants sont des prévisions (fixes seulement), en ' + (courbe ? 'pointillés.' : 'pâle.');
     const manque = !courbe || (ok && yd.months.some(d => d.reste < 0));
-    $('#chart-legend').innerHTML = '<span><i class="sw s-reste"></i>Reste</span>' + (courbe && ok && yd.months.some(d => d.fut) ? '<span><i class="dash prevu"></i>Prévu</span>' : '') + (manque ? '<span><i class="sw" style="background:var(--neg)"></i>Manque</span>' : '') + (ok && yd.n ? '<span><i class="dash"></i>Reste moyen ' + esc(eur0(yd.avg)) + '</span>' : '');
+    pose($('#chart-legend'), '<span><i class="sw s-reste"></i>Reste</span>' + (courbe && ok && yd.months.some(d => d.fut) ? '<span><i class="dash prevu"></i>Prévu</span>' : '') + (manque ? '<span><i class="sw" style="background:var(--neg)"></i>Manque</span>' : '') + (ok && yd.n ? '<span><i class="dash"></i>Reste moyen ' + esc(eur0(yd.avg)) + '</span>' : ''));
   }
   lastChartW = 0; renderChart();
   if (switched || arrived) { if (courbe) fadeIn($('#chart')); else growBars($$('#chart .b-pos, #chart .b-neg')); }
@@ -3464,8 +3487,8 @@ function renderAnneeBottom(yd, ok, pro, on) {
   const cDiff = yCpt && YC && YC.start ? r2(YC.v[YC.last] - YC.start.v) : null;
   const lastFoot = yCpt ? '<td class="' + (cDiff == null ? '' : cDiff < 0 ? 'neg' : 'pos') + '">' + (cDiff == null ? '—' : (cDiff > 0 ? '+' : '') + n0(cDiff) + '<small class="ep-mv yr">évolution</small>') + '</td>'
     : '<td class="' + (T.reste < 0 ? 'neg' : 'pos') + '">' + n0(T.reste) + '</td>';
-  $('#y-table').innerHTML = ok ? '<table><caption>Montants en euros, arrondis' + (yd.n && yd.n < 12 ? '. Total sans les prévisions' + (yCpt ? ', sauf Compte' : '') + '.' : '') + '</caption><thead><tr><th>Mois</th><th>' + (pro ? 'Nets' : 'Revenus') + '</th><th>Dépenses</th>' + (on ? '<th>Épargne<small>total</small></th>' : '') + (yCpt ? '<th>Compte<small>fin du mois</small></th>' : '<th>Reste</th>') + '</tr></thead><tbody>' + rows + '</tbody>' +
-    '<tfoot><tr><td>Total</td><td>' + n0(T.net) + '</td><td>' + n0(T.dep) + '</td>' + (on ? '<td>' + (T.ep < -0.5 ? MINUS : '+') + NUM0.format(Math.abs(Math.round(T.ep))) + '<small class="ep-mv yr">sur l\'année</small></td>' : '') + lastFoot + '</tr></tfoot></table>' : '<p class="empty">Chargement…</p>';
+  pose($('#y-table'), ok ? '<table><caption>Montants en euros, arrondis' + (yd.n && yd.n < 12 ? '. Total sans les prévisions' + (yCpt ? ', sauf Compte' : '') + '.' : '') + '</caption><thead><tr><th>Mois</th><th>' + (pro ? 'Nets' : 'Revenus') + '</th><th>Dépenses</th>' + (on ? '<th>Épargne<small>total</small></th>' : '') + (yCpt ? '<th>Compte<small>fin du mois</small></th>' : '<th>Reste</th>') + '</tr></thead><tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td>Total</td><td>' + n0(T.net) + '</td><td>' + n0(T.dep) + '</td>' + (on ? '<td>' + (T.ep < -0.5 ? MINUS : '+') + NUM0.format(Math.abs(Math.round(T.ep))) + '<small class="ep-mv yr">sur l\'année</small></td>' : '') + lastFoot + '</tr></tfoot></table>' : '<p class="empty">Chargement…</p>');
   // Où part l'argent : 6 premiers libellés + « Autres », en % du total des dépenses.
   const TOPN = 6, top = yd.top.slice(0, TOPN), rest = yd.top.slice(TOPN), tot = T.dep || 1;
   const others = rest.length ? { k: '__autres', label: 'Autres', total: rest.reduce((a, c) => a + c.total, 0), n: rest.length } : null;
@@ -3481,21 +3504,21 @@ function renderAnneeBottom(yd, ok, pro, on) {
   $('#y-top-legend').hidden = byCat;
   if (byCat && ok) {
     const cats = yearCats(yd, pro), ctot = (T.dep + (pro ? T.urssaf : 0)) || 1, cmax = cats.length ? cats[0].total || 1 : 1;
-    $('#y-top').innerHTML = cats.length && ring ? anneauHtml(cats, ctot, yd) : cats.length ? cats.map(g => '<button class="top-row" data-act="cat-open" data-k="' + g.k + '"><span class="l">' + esc(CAT_LABEL[g.k]) +
+    pose($('#y-top'), cats.length && ring ? anneauHtml(cats, ctot, yd) : cats.length ? cats.map(g => '<button class="top-row" data-act="cat-open" data-k="' + g.k + '"><span class="l">' + esc(CAT_LABEL[g.k]) +
       (g.labels.length ? '<small>' + plural(g.labels.length, 'libellé') + (g.urssaf ? ' + URSSAF' : '') + '</small>' : g.urssaf ? '<small>URSSAF</small>' : '') + '</span>' +
       '<span class="a">' + eur(g.total) + '<small>' + Math.round(g.total / ctot * 100) + ' %</small></span>' +
-      '<span class="bar"><i class="p" style="width:' + Math.max(2, g.total / cmax * 100).toFixed(1) + '%"></i></span></button>').join('') : '<p class="empty">Aucune dépense sur cette période.</p>';
-  } else $('#y-top').innerHTML = !ok ? '<p class="empty">Chargement…</p>' : top.length ? top.map(topRow).join('') + (others ? topRow(others) : '') : '<p class="empty">Aucune dépense sur cette période.</p>';
+      '<span class="bar"><i class="p" style="width:' + Math.max(2, g.total / cmax * 100).toFixed(1) + '%"></i></span></button>').join('') : '<p class="empty">Aucune dépense sur cette période.</p>');
+  } else pose($('#y-top'), !ok ? '<p class="empty">Chargement…</p>' : top.length ? top.map(topRow).join('') + (others ? topRow(others) : '') : '<p class="empty">Aucune dépense sur cette période.</p>');
   if (pro) {
     const meter = (label, v, lim) => {
       const p = v / lim, cls = p >= 1 ? 'over' : p >= 0.8 ? 'warn' : '';
       return '<div class="meter ' + cls + '"><div class="meter-top"><b>' + label + '</b><span>' + eurC(v) + ' / ' + eurC(lim) + '</span></div><div class="bar"><i style="width:' + Math.min(100, Math.max(p * 100, v > 0 ? 1.5 : 0)).toFixed(1) + '%"></i></div></div>';
     };
-    $('#y-meters').innerHTML = meter('Franchise de TVA', T.base, 37500) + meter('Plafond micro', T.base, +y >= 2026 ? 83600 : 77700);
+    pose($('#y-meters'), meter('Franchise de TVA', T.base, 37500) + meter('Plafond micro', T.base, +y >= 2026 ? 83600 : 77700));
     // Patch 5 (point 24) : une ligne ; le détail dans un ⓘ. Montants revérifiés le 03/11/2026 (patch 8) : TVA 37 500 / 41 250 € inchangés
     // (loi de finances 2026 : le seuil à 25 000 € des travaux immobiliers n'a pas été retenu) ; plafond micro 83 600 € pour 2026-2028.
-    $('#y-meters-note').innerHTML = 'Au-delà de 37 500 €, la TVA s\'applique l\'année suivante.' + infoBtn('tva', 'Franchise de TVA') +
-      infoBubble('tva', 'Calculé sur les revenus marqués « soumis à l\'URSSAF ». Franchise de TVA (prestations de services) : au-delà de 37 500 € sur l\'année, la TVA s\'applique au 1er janvier suivant ; au-delà de 41 250 €, dès le dépassement.');
+    pose($('#y-meters-note'), 'Au-delà de 37 500 €, la TVA s\'applique l\'année suivante.' + infoBtn('tva', 'Franchise de TVA') +
+      infoBubble('tva', 'Calculé sur les revenus marqués « soumis à l\'URSSAF ». Franchise de TVA (prestations de services) : au-delà de 37 500 € sur l\'année, la TVA s\'applique au 1er janvier suivant ; au-delà de 41 250 €, dès le dépassement.'));
   }
   renderRepAnnee(yd, ok); // patch 12
   const pm = ok && foyer().multi ? yd.counted.map(d => partsDuMois(d.m, true)).filter(Boolean) : [];
@@ -3565,7 +3588,7 @@ function courbeSvg(all, g) {
 }
 // « Où part l'argent » redessiné après un choix : fondu court, lignes en cascade.
 function redrawTop() {
-  afterPaint(() => { if (!YD || S.view !== 'annee') return; renderAnneeBottom(YD, ready(), isPro(), epOn()); fadeIn($('#y-top')); cascadeIn($$('#y-top .top-row, #y-top .ring-row'), { max: 8, dy: 8, step: 26 }); });
+  ensuite(() => { if (!YD || S.view !== 'annee') return; renderAnneeBottom(YD, ready(), isPro(), epOn()); fadeIn($('#y-top')); cascadeIn($$('#y-top .top-row, #y-top .ring-row'), { max: 8, dy: 8, step: 26 }); });
 }
 function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))); const n = x / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
 function axLabel(v) { const a = Math.abs(v), s = v < 0 ? MINUS : ''; return s + (a >= 1000 ? NUM.format(a / 1000) + ' k€' : NUM.format(a) + ' €'); }
@@ -3577,7 +3600,7 @@ function renderChart() {
   if (W === lastChartW && host.firstChild) return;
   lastChartW = W;
   hideBubble();
-  if (!ready()) { host.innerHTML = ''; return; }
+  if (!ready()) { pose(host, ''); return; }
   const yd = YD && YD.months[0].m === ym(S.year, 1) ? YD : yearData(S.year);
   const H = W < 520 ? 210 : 250, pl = 46, pr = 8, pt = 12, pb = 26;
   const iw = W - pl - pr, ih = H - pt - pb;
@@ -3597,21 +3620,25 @@ function renderChart() {
     s += '<line class="' + (Math.abs(v) < 1e-9 ? 'gl0' : 'gl') + '" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + yy + '" y2="' + yy + '"/>';
     s += '<text class="ax" x="' + (pl - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + axLabel(v) + '</text>';
   }
+  // Les barres sont des éléments simples entre deux dessins (quadrillage dessous, moyenne dessus) : la carte graphique les fait pousser seule.
+  // Dans le dessin, chaque image de l'animation recalculait la page (mesuré le 26/12/2026 : 40 fois par arrivée sur l'écran).
+  let barres = '', dessus = '';
   const y0 = Y(0), courbe = GR.annee === 'courbe' && (!!cpt || vals.some(v => v));
   yd.months.forEach((d, i) => {
     const x0 = pl + i * gw, cx = x0 + gw / 2, v = vals[i] == null ? 0 : vals[i];
     const top = Y(Math.max(0, v)), h = vals[i] == null ? 0 : Math.max(v === 0 ? 0 : 1.5, Math.abs(Y(v) - y0));
+    if (h > 0 && !courbe) barres += '<i class="' + (v < 0 ? 'b-neg' : 'b-pos') + (d.fut ? ' fut' : '') + '" style="left:' + (cx - bw / 2).toFixed(2) + 'px;top:' + (v < 0 ? y0 : top).toFixed(2) + 'px;width:' + bw.toFixed(2) + 'px;height:' + h.toFixed(2) + 'px;border-radius:' + Math.min(5, bw / 3).toFixed(2) + 'px"></i>';
     s += '<g class="bar-g' + (d.fut ? ' fut' : '') + '" data-act="bar" data-i="' + i + '"><title>' + esc(cap(mLabel(d.m)) + (d.fut ? ' (prévision)' : '') + (cpt ? (vals[i] == null ? ' : solde pas encore noté' : ' : sur ton compte ' + eur(v)) : ' : reste ' + eur(v))) + '</title>' +
       '<rect class="b-hit" x="' + (x0 + 1) + '" y="' + pt + '" width="' + (gw - 2) + '" height="' + (ih + pb - 2) + '" rx="8"/>' +
-      (h > 0 && !courbe ? '<rect class="' + (v < 0 ? 'b-neg' : 'b-pos') + '" x="' + (cx - bw / 2) + '" y="' + (v < 0 ? y0 : top) + '" width="' + bw + '" height="' + h + '" rx="' + Math.min(5, bw / 3) + '"/>' : '') +
       '<text class="ax' + (d.now ? ' cur' : '') + '" x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle">' + (W < 520 ? MI[i] : MS[i].replace('.', '')) + '</text></g>';
   });
   if (hasAvg) {
     const ya = Math.round(Y(yd.avg)) + 0.5;
-    s += '<line class="avg-line" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ya + '" y2="' + ya + '"/>';
+    const t = '<line class="avg-line" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ya + '" y2="' + ya + '"/>';
+    if (courbe) s += t; else dessus = '<svg class="dessus" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + t + '</svg>';
   }
   if (courbe) s += courbeSvg(vals.map((v, i) => (v == null ? null : { x: pl + i * gw + gw / 2, y: Y(v), v, fut: yd.months[i].fut })), { y0, pt, W, H, pl, pr, pb, moy: hasAvg ? Y(yd.avg) : null });
-  host.innerHTML = s + '</svg>';
+  pose(host, s + '</svg>' + (barres ? '<div class="barres" aria-hidden="true">' + barres + '</div>' : '') + dessus);
   chartGeo = { pl, gw, Y, W };
 }
 // Patch 12 : écran Mois en 2 colonnes, quelle colonne du haut est la plus haute (voir .a-court dans style.css).
@@ -3855,8 +3882,8 @@ function renderReqBanner() {
   const b = $('#req-banner');
   if (!S.isAdmin || !S.demandes.length) { b.hidden = true; return; }
   const r = S.demandes[0], more = S.demandes.length - 1;
-  b.innerHTML = '<span>' + ico('bell') + ' <b>' + esc(r.email) + '</b> demande l\'accès' + (r.message ? ' : « ' + esc(r.message) + ' »' : '') +
-    (more ? ' <button class="link" data-act="sub-admin">et ' + plural(more, 'autre demande') + '</button>' : '') + '</span>' + reqActions(r);
+  pose(b, '<span>' + ico('bell') + ' <b>' + esc(r.email) + '</b> demande l\'accès' + (r.message ? ' : « ' + esc(r.message) + ' »' : '') +
+    (more ? ' <button class="link" data-act="sub-admin">et ' + plural(more, 'autre demande') + '</button>' : '') + '</span>' + reqActions(r));
   b.hidden = false;
 }
 function renderReqList() {
@@ -4960,19 +4987,20 @@ if (typeof __PFLOW_TEST__ !== 'undefined') window.__REPOS__ = () => !enPassage()
 if (typeof __PFLOW_TEST__ !== 'undefined') window.__pfSetKeyboard = h => { KB.native = h; kbUpdate(); };
 
 /* ---------- navigation ---------- */
-let indX = null, indN = 0;
+let indX = null, indN = 0, indDx = 0; // indDx : la barre vient de changer de largeur (Réglages)
 // Surlignage de l'onglet actif : il glisse et s'étire légèrement pendant le mouvement (effet « liquide »).
-function positionIndicator(animate) {
-  positionNavIndicator(animate); // tablette et PC (patch 4)
+// `cible` : onglet touché, avant même que l'écran change (la réponse au doigt n'attend rien).
+function positionIndicator(animate, cible) {
+  if (!cible) positionNavIndicator(animate); // tablette et PC (patch 4)
   const bar = $('.tabbar'), ind = $('.tab-ind');
   if (!bar || !ind || !bar.offsetWidth) return;
-  const b = $('.tabbar [data-view="' + S.view + '"]'); if (!b) return;
-  const { x, w } = placeOnglet(b);
+  const b = cible || $('.tabbar [data-view="' + S.view + '"]'); if (!b) return;
+  const { x, w } = placeOnglet(b), vol = animate && indX != null && ind.getAnimations().some(a => a.playState === 'running') ? ind.getBoundingClientRect() : null, ici = vol ? (vol.left + vol.right) / 2 - bar.getBoundingClientRect().left - bar.clientLeft - w / 2 + indDx : indX; indDx = 0;
   ind.style.width = w + 'px';
   if (barrePlace(x, w, animate)) { indX = x; return; }
   ind.style.left = x + 'px'; ind.style.transform = ''; // la place dans `left`, le chemin dans l'animation : la place se corrige en route (barreRO)
   if (animate && indX != null && Math.abs(indX - x) > 0.05) {
-    const x0 = indX, n = ++indN, g = goutte([x0, x0 + w], [x, x + w], bar.clientWidth);
+    const x0 = ici, n = ++indN, g = goutte([x0, x0 + w], [x, x + w], bar.clientWidth);
     ind.style.transformOrigin = (x > x0 ? '100%' : '0%') + ' 50%';
     const a = springAnim(ind, SPR.glisse, (p, v) => { const [d, l, q] = g(p, v); return 'translateX(' + d.toFixed(2) + 'px) scale(' + l.toFixed(4) + ',' + q.toFixed(4) + ')'; });
     if (a) a.finished.then(() => { if (indN === n) ind.style.transformOrigin = ''; }, () => {});
@@ -5019,6 +5047,14 @@ function morphTabbar(apply) {
   });
   return r0.left - r1.left;
 }
+// La barre du bas passe à l'onglet v : largeur, repère, couleurs. Au toucher, elle le fait dès l'appui (mouvement.js), avant que l'écran soit prêt.
+function versOnglet(v) {
+  const bar = $('.tabbar'), b = $('[data-view="' + v + '"]', bar); if (!b || (bar.dataset.view === v && b.hasAttribute('aria-current'))) return;
+  const dx = morphTabbar(() => { bar.dataset.view = v; });
+  if (indX != null) { indX += dx; indDx = dx; } // le surlignage part de là où il était à l'écran
+  positionIndicator(true, b); // avant le rendu : la position des onglets se lit sans recalcul de la page
+  $$('[data-act="view"]', bar).forEach(x => { if (x === b) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+}
 function setView(v) {
   const from = VIEWS.indexOf(S.view), to = VIEWS.indexOf(v);
   if (S.view === v && !(v === 'reglages' && S.sub)) { window.scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' }); return; }
@@ -5029,10 +5065,7 @@ function setView(v) {
   closeInfo(true);
   try { history.replaceState(null, '', '#' + v); } catch (e) { /* ignoré */ }
   hideBubble();
-  const dx = morphTabbar(() => { $('.tabbar').dataset.view = v; });
-  if (indX != null) indX += dx; // le surlignage part de là où il était à l'écran
-  positionIndicator(true); // avant le rendu : la position des onglets se lit sans recalcul de la page
-  $$('.tabbar [data-act="view"]').forEach(b => { if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  versOnglet(v); positionNavIndicator(true);
   const dv = to >= from ? 1 : -1;
   passage(de, dv, mv => {
     ensureYearSub(); render(); window.scrollTo(0, 0);
@@ -5070,7 +5103,7 @@ function setMonth(m, dir, vite) {
     g.style.opacity = g.style.transform = '';
     ensureYearSub(); render();
     if (!dir) return;
-    slideIn($('#ctx h1'), dir, 14);
+    auDepart(() => slideIn($('#ctx h1'), dir, 14));
     if (mv) arrive($('#v-mois'), dir, vite ? 120 : 56);
     else {
       slideIn(g, dir, 36);
@@ -5086,7 +5119,7 @@ function setYear(y, dir) {
     S.deferYear = !!dir; ensureYearSub(); render();
     if (!dir) return;
     if (mv) arrive($('#v-annee'), dir, 56); else slideIn($('#v-annee'), dir, 30);
-    slideIn($('#ctx h1'), dir, 14); growBars($$('#chart .b-pos, #chart .b-neg'));
+    auDepart(() => slideIn($('#ctx h1'), dir, 14)); growBars($$('#chart .b-pos, #chart .b-neg'));
   });
 }
 // Glisser à gauche / à droite sur l'écran Mois pour changer de mois.
@@ -5147,7 +5180,7 @@ document.addEventListener('click', e => {
     const v = t.dataset.v;
     lsSet('pf-vue-compte', v === 'reste' ? '0' : '1');
     $$('.hero-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
-    requestAnimationFrame(() => setTimeout(render, 0));
+    ensuite(render);
   }
   else if (a === 'add') openSheet({ mode: 'new', rec: S.view === 'fixes' });
   else if (a === 'add-type') openSheet({ mode: 'new', type: t.dataset.type });
@@ -5244,8 +5277,8 @@ document.addEventListener('click', e => {
     if (ring) { lsSet('pf-top-cat', '1'); segPress('#y-top-mode', 'cat'); }
     redrawTop();
   }
-  else if (a === 'g-annee') { setGraph('annee', t.dataset.v); segPress('#y-chart-type', t.dataset.v); afterPaint(() => { if (S.view !== 'annee') return; renderAnnee(); if (t.dataset.v === 'courbe') fadeIn($('#chart')); else growBars($$('#chart .b-pos, #chart .b-neg')); }); }
-  else if (a === 'casc-mode') { setGraph('mois', t.dataset.v); segPress('#casc-mode', t.dataset.v); afterPaint(() => { if (S.view !== 'mois') return; closeInfo(true); renderMois(); fadeIn($('#legend')); growBars($$('#legend .cb i'), 'x'); }); }
+  else if (a === 'g-annee') { setGraph('annee', t.dataset.v); segPress('#y-chart-type', t.dataset.v); ensuite(() => { if (S.view !== 'annee') return; renderAnnee(); if (t.dataset.v === 'courbe') fadeIn($('#chart')); else growBars($$('#chart .b-pos, #chart .b-neg')); }); }
+  else if (a === 'casc-mode') { setGraph('mois', t.dataset.v); segPress('#casc-mode', t.dataset.v); ensuite(() => { if (S.view !== 'mois') return; closeInfo(true); renderMois(); fadeIn($('#legend')); growBars($$('#legend .cb i'), 'x'); }); }
   else if (a === 'bg-open') openBudget(t.dataset.k || null);
   else if (a === 'bg-cat') budPickCat(t);
   else if (a === 'bg-scope') { BG.scope = t.dataset.v === 'mois' ? 'mois' : 'tous'; $$('[data-act="bg-scope"]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); $('#bg-scope-hint').textContent = budScopeHint(); }
@@ -5931,9 +5964,9 @@ function renderParts(el, k, P, ok) {
       '<span class="row-amt' + (neg ? ' neg' : '') + '">' + eur(Math.abs(p.reste)) + '<small>' + (neg ? 'il manque' : 'reste') + '</small></span>' + ico('down', 'chev') + '</button>' +
       '<div class="bar" aria-hidden="true">' + seg('b-com', p.commun) + seg('b-per', p.perso) + seg('b-ep', p.ep) + seg('b-res', p.reste) + '</div>' + det + '</div>';
   }).join('');
-  el.innerHTML = '<div class="ep-head"><span class="eh-l"><h3>Part de chacun</h3>' + infoBtn(key, 'Part de chacun') + '</span></div>' +
+  pose(el, '<div class="ep-head"><span class="eh-l"><h3>Part de chacun</h3>' + infoBtn(key, 'Part de chacun') + '</span></div>' +
     infoBubble(key, 'Ce qu\'il reste à chacun\u00a0: ses revenus, moins ses dépenses, son épargne et sa part du commun. Le partage se règle dans Réglages → Foyer.') +
-    '<div class="pc-items">' + items + '</div><div class="mini-legend pc-leg"><span><i class="sw b-com"></i>Commun</span><span><i class="sw b-per"></i>Perso</span>' + (epOn() ? '<span><i class="sw b-ep"></i>Épargne</span>' : '') + '<span><i class="sw b-res"></i>Reste</span></div>';
+    '<div class="pc-items">' + items + '</div><div class="mini-legend pc-leg"><span><i class="sw b-com"></i>Commun</span><span><i class="sw b-per"></i>Perso</span>' + (epOn() ? '<span><i class="sw b-ep"></i>Épargne</span>' : '') + '<span><i class="sw b-res"></i>Reste</span></div>');
   if (!was) riseIn(el);
 }
 function pcToggle(t) {

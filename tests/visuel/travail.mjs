@@ -1,0 +1,19 @@
+// Travail de l'appli à chaque geste (demande du propriétaire, 26/12/2026 : « code propre, léger, optimisé ») : éléments recréés, calculs de mise
+// en page et de style, temps de calcul. Un geste ne recrée que ce qui change. `node travail.mjs [filtre]` ; APPLI=autre page.
+import { chromium } from 'playwright';
+const RE = new RegExp(process.argv[2] || '.'), sur = process.env.APPLI || '/tmp/demo/appli.html';
+const nav = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const x = await nav.newContext({ viewport: { width: 384, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark', locale: 'fr-FR', timezoneId: 'Europe/Paris' }), p = await x.newPage(), err = []; p.on('pageerror', e => err.push(e.message));
+await p.addInitScript(() => { window.__m = []; addEventListener('message', e => window.__m.push(e.data)); });
+await p.goto('file://' + sur); await p.waitForFunction(() => window.__m.some(x => x.pret)); await p.waitForTimeout(1500);
+const cdp = await x.newCDPSession(p); await cdp.send('Performance.enable'); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+await p.evaluate(() => { window.__R = 0; window.__E = 0; new MutationObserver(R => R.forEach(r => { r.addedNodes.forEach(n => { if (n.nodeType !== 1) return; const k = 1 + n.querySelectorAll('*').length; if (/(^| )(mv-|seg-ind)/.test(n.getAttribute('class') || '') || (r.target.closest && r.target.closest('.mv-passe,.mv-env,.mv-ch'))) window.__E += k; else window.__R += k; }); })).observe(document.body, { childList: true, subtree: true }); });
+const met = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
+const V = v => '.tabbar [data-view="' + v + '"]', L = [['Mois → Année', V('annee')], ['barres → courbe', '#v-annee .g-type button:last-of-type'], ['courbe → barres', '#v-annee .g-type button:first-of-type'], ['année : reste', '#y-mode button:last-of-type'], ['année : compte', '#y-mode button:first-of-type'], ['Année → Mois', V('mois')], ['reste du mois', '#hero-mode [data-v="reste"]'], ['sur mon compte', '#hero-mode [data-v="compte"]'], ['mois suivant', '[data-act="next-month"]'], ['mois précédent', '[data-act="prev-month"]'], ['Mois → Fixes', V('fixes')], ['Fixes → Réglages', V('reglages')], ['Réglages → Mois', V('mois')], ['ouvrir le +', '.tabbar .fab'], ['dépense → revenu', '#type-seg [data-type="revenu"]'], ['fermer le +', '#sheet-close']];
+let tot = [0, 0, 0, 0, 0];
+for (const [nom, s] of L) {
+  await p.evaluate(() => { window.__R = window.__E = 0; }); const a = await met(); await p.evaluate(s => { const e = [...document.querySelectorAll(s)].find(e => e.getClientRects().length); for (const t of ['pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: e.getBoundingClientRect().x + 5, clientY: e.getBoundingClientRect().y + 5 })); e.click(); }, s); await p.waitForTimeout(1700); const b = await met(), [r, f] = await p.evaluate(() => [window.__R, window.__E]);
+  const v = [r, f, b.LayoutCount - a.LayoutCount, b.RecalcStyleCount - a.RecalcStyleCount, (b.ScriptDuration + b.LayoutDuration + b.RecalcStyleDuration - a.ScriptDuration - a.LayoutDuration - a.RecalcStyleDuration) * 1000]; v.forEach((n, i) => { tot[i] += n; });
+  if (RE.test(nom)) console.log(nom.padEnd(18) + 'recréés ' + String(r).padStart(4) + ', effets ' + String(f).padStart(4) + ', mises en page ' + String(v[2]).padStart(3) + ', styles ' + String(v[3]).padStart(3) + ', calcul ' + String(Math.round(v[4])).padStart(4) + ' ms');
+}
+console.log('TOTAL'.padEnd(18) + 'recréés ' + tot[0] + ', effets ' + tot[1] + ', mises en page ' + tot[2] + ', styles ' + tot[3] + ', calcul ' + Math.round(tot[4]) + ' ms' + (err.length ? ' | ERREURS ' + err.join(' ; ') : '')); await nav.close(); process.exitCode = err.length ? 1 : 0;

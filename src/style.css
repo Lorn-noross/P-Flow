@@ -482,11 +482,11 @@ td .prev-l{display:block;font-size:calc(11*var(--u));color:var(--accent);font-we
 .chart-wrap{position:relative;min-width:0}
 #chart{min-height:200px;width:100%}
 #chart svg{display:block;overflow:visible}
-.b-pos{fill:var(--c-reste)} .b-neg{fill:var(--neg)} .b-hit{fill:transparent}
+.barres,.dessus{position:absolute;left:0;top:0;pointer-events:none} .barres i{position:absolute} .b-pos{background:var(--c-reste)} .b-neg{background:var(--neg)} .b-hit{fill:transparent}
 .bar-g{cursor:pointer}
 .bar-g.sel .b-hit{fill:var(--surface-2)}
 @media (hover:hover){.bar-g:hover .b-hit{fill:var(--surface-2)}}
-.bar-g.fut .b-pos,.bar-g.fut .b-neg{fill-opacity:.32}
+.barres .fut{opacity:.32}
 .avg-line{stroke:var(--ink);stroke-opacity:.55;stroke-width:1.6;stroke-dasharray:5 4;fill:none}
 .gl{stroke:var(--line);stroke-width:1} .gl0{stroke:var(--muted);stroke-width:1;opacity:.7}
 .ax{fill:var(--muted);font-family:var(--f-body);font-size:11px}
@@ -948,8 +948,8 @@ th small{display:block;font-size:calc(10*var(--u));font-weight:500;text-transfor
 .check input:active::after{transform:scaleX(1.22)}
 .check input:checked:active::after{transform:translateX(18px) scaleX(1.22)}
 /* Barres qui poussent (graphique de l'année, calcul du mois) */
-.b-pos{transform-box:fill-box;transform-origin:50% 100%}
-.b-neg{transform-box:fill-box;transform-origin:50% 0}
+.b-pos{transform-origin:50% 100%}
+.b-neg{transform-origin:50% 0}
 .cascade .cb i{transform-origin:left center}
 /* Montants qui défilent : seul le chiffre se redessine */
 .fix-main strong{contain:layout paint}
