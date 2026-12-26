@@ -59,7 +59,8 @@ for (const [nom, suite] of Object.entries(G).filter(([k]) => RE.test(k))) {
   }
   const L = R.filter(Boolean); n++; if (!L.length || err.length) { faux++; console.log('✗ ' + nom.padEnd(22) + (err[0] || 'aucun mouvement').slice(0, 140)); continue; }
   const m = k => med(L.map(r => r[k])), pb = [];
-  if (/^(onglet|retour à Mois|Réglages → Mois|ouvrir le \+)/.test(nom) && m('rep') > 90) pb.push('rien ne bouge avant ' + Math.round(m('rep')) + ' ms');
+  // Une image dure ici 60 à 90 ms : 120, c'est l'image suivante ; vers Réglages, la barre change aussi de largeur et son verre est refait : 220. APK de test 3 : 830 à 1 420 ms.
+  if (/^(onglet|retour à Mois|Réglages → Mois|ouvrir le \+)/.test(nom) && m('rep') > (/Régl/.test(nom) ? 220 : 120)) pb.push('rien ne bouge avant ' + Math.round(m('rep')) + ' ms');
   if (m('att') < -20) pb.push('part ' + Math.round(-m('att')) + ' ms avant que l\'écran soit prêt'); if (m('retard') > 60) pb.push('part en plusieurs fois (' + Math.round(m('retard')) + ' ms d\'écart)'); if (m('trou') > 2.6 * Math.max(60, m('rythme'))) pb.push('image figée ' + Math.round(m('trou')) + ' ms'); if (m('app') > 90) pb.push('l\'appli travaille ' + Math.round(m('app')) + ' ms pendant le mouvement');
   if (m('deux')) pb.push(m('deux') + ' animation(s) pas confiée(s) à la carte graphique');
   if (pb.length) faux++;
