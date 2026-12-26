@@ -394,7 +394,7 @@ export function passage(el, dir, fait, vite, change) {
 // lecteur d'écran) ; caché avec `visibility`, le didacticiel sautait ces cartes.
 function parBloc(v, E) {
   const D = qa(BLOCS, v).filter(e => !E.includes(e) && montre(e) && !e.parentElement.closest(BLOCS)), libre = H.retient(); if (!libre) return;
-  const cache = L => L.forEach(e => e.classList.add('mv-attend')), un = (L, fin) => { let i = 0; const f = () => { if (i < L.length) { L[i++].classList.remove('mv-attend'); requestAnimationFrame(f); } else fin(); }; requestAnimationFrame(f); };
+  const cache = L => L.forEach(e => e.classList.add('mv-attend')), un = (L, fin) => { let i = 0, t = 0; const f = n => { const lent = t && n - t > 34; t = n; if (i >= L.length) { fin(); return; } do L[i++].classList.remove('mv-attend'); while (lent && i < L.length); requestAnimationFrame(f); }; requestAnimationFrame(f); }; // téléphone lent : le reste d'un coup, attendre coûterait plus que dessiner
   // Le doigt fait défiler avant la fin : tout est montré d'un coup, jamais de trou dans la page (la remontée en haut du nouvel écran ne compte pas).
   const t0 = performance.now(), vite = e => { if (e.type === 'scroll' && performance.now() - t0 < 150) return; D.forEach(e => e.classList.remove('mv-attend')); fini(); }, fini = () => ['scroll', 'touchmove', 'wheel', 'keydown'].forEach(t => removeEventListener(t, vite, true)); ['scroll', 'touchmove', 'wheel', 'keydown'].forEach(t => addEventListener(t, vite, { capture: true, passive: true }));
   cache(E); cache(D); un(E, () => { libre(); quandPose(() => un(D, fini)); });
