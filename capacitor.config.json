@@ -6,6 +6,10 @@
     "SystemBars": {
       "disabled": true
     },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_pofly",
+      "iconColor": "#2A5BD7"
+    },
     "FirebaseAuthentication": {
       "skipNativeAuth": true,
       "providers": [

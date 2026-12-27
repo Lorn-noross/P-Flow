@@ -22,6 +22,7 @@ import { abOk } from './abonnements.js';
 import { creer as creerAbos } from './abos.js';
 import { ACTIVITES } from './activite.js';
 import { creer as creerCaf } from './caf.js';
+import { creer as creerRappels } from './rappels.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
@@ -69,7 +70,7 @@ const clair = fn => { MASQUE.clair++; try { return fn(); } finally { MASQUE.clai
 const POINTS = '••••', cachee = n => (r2(n) < 0 ? MINUS : '') + POINTS + '\u00a0€';
 const eur = n => (cache() ? cachee(n) : EUR.format(r2(n)).replace('-', '\u2212'));
 // Texte écrit par la personne (libellé, note) : « Gaz (~51 € par mois) » contient aussi un montant.
-const lib = t => (cache() ? String(t).replace(/\d[\d\s.,\u00a0\u202f]*(?:€|euros?\b)/gi, POINTS + '\u00a0€') : t), elib = t => esc(lib(t));
+const sansMontant = t => String(t).replace(/\d[\d\s.,\u00a0\u202f]*(?:€|euros?\b)/gi, POINTS + '\u00a0€'), lib = t => (cache() ? sansMontant(t) : t), elib = t => esc(lib(t));
 const eur0 = n => (cache() ? cachee(n) : EUR0.format(Math.round(n) || 0).replace('-', '\u2212'));
 const NUM0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const n0 = n => (n < -0.5 ? MINUS : '') + (cache() ? '•••' : NUM0.format(Math.abs(Math.round(n)) || 0));
@@ -972,6 +973,7 @@ $('#v-done').addEventListener('click', async () => {
 $('#d-retry').addEventListener('click', () => { if (auth.currentUser) routeUser(auth.currentUser); });
 
 async function logout() {
+  RP.vide(); // patch 17 : plus de rappel au nom de ce compte
   stopData(); stopReq();
   if (isNative) { try { await FirebaseAuthentication.signOut(); } catch (e) { /* pas de session Google native */ } }
   try { await signOut(auth); } catch (e) { /* déjà déconnecté */ }
@@ -1190,9 +1192,25 @@ function startData() {
   }
   ensureYearSub();
 }
+/* ----- « Dépense » et « Revenu » depuis l'icône (patch 17) ----- */
+// Appui long sur l'icône : Android (res/xml/shortcuts.xml → « pofly:depense »), appli web installée (manifeste → « ?ajout=depense »). Seulement ces deux
+// mots, rien d'autre n'est lu. La fenêtre du + s'ouvre une fois l'appli prête, toujours après le verrou.
+const AJ = { t: null, n: 0 };
+function ajoutDepuis(u) { const m = /^(?:pofly:|\?ajout=)(depense|revenu)$/.exec(u || ''); if (m) { AJ.t = m[1]; AJ.n = 0; ajoutPret(); } }
+function ajoutPret() {
+  if (!AJ.t || !S.ready) return;
+  if (isLocked() || document.hidden || $('#app').hidden || !$('#s-onboard').hidden) { if (++AJ.n < 900) setTimeout(ajoutPret, 400); else AJ.t = null; return; }
+  const type = AJ.t; AJ.t = null; if (S.view !== 'mois') setView('mois'); openSheet({ mode: 'new', type });
+}
+if (isNative) {
+  CapApp.addListener('appUrlOpen', e => ajoutDepuis(e && e.url));
+  // Une seule fois par ouverture : l'adresse de départ reste la même quand la page se recharge (nouveau jour).
+  CapApp.getLaunchUrl().then(r => { if (r && r.url && !sessionStorage.getItem('pf-ajout')) { sessionStorage.setItem('pf-ajout', '1'); ajoutDepuis(r.url); } }).catch(() => {});
+} else if (location.search) { ajoutDepuis(location.search); history.replaceState(null, '', location.pathname + location.hash); }
 function enterApp() {
   if (!S.ready) {
     S.ready = true;
+    setTimeout(ajoutPret, 350); // avant les Nouveautés et « Ton solde ? », qui attendent leur tour
     countEpOffer();
     if ($('#s-onboard').hidden || !OB.redo) show('app');
     maybeAutoUpdate();
@@ -1545,6 +1563,7 @@ function render() {
   else if (S.view === 'fixes') renderFixes();
   else if (S.view === 'annee') renderAnnee();
   else renderReglages();
+  RP.rend(); // patch 17
   maybeAutoBackup();
 }
 function updateSync() {
@@ -5196,6 +5215,7 @@ document.addEventListener('click', e => {
   else if (a === 'next-month') setMonth(addM(S.month, 1), 1);
   else if (a === 'masque') masquer(!MASQUE.on);
   else if (a === 'ab-tout') AB.detail();
+  else if (a.startsWith('rap-')) RP.geste(a, t);
   else if (a === 'activite' || a.startsWith('caf-')) CAF.geste(a, t);
   else if (a === 'ev-detail') EV.detail();
   else if (a === 'ev-regle') EV.regler();
@@ -5955,7 +5975,8 @@ function maybeSoldeAsk() {
   const [d, fin] = String(lsGet('pf-solde-plus-tard') || '').split('|'), yest = addD(TODAY, -1);
   if (d === TODAY || S.soldes.some(x => x.date === TODAY)) return;
   const catchup = !isRappelDay(TODAY);
-  if (catchup && !(d === yest && !fin && !S.soldes.some(x => x.date === yest))) return;
+  // Patch 17 : le rattrapage d'hier ne vaut que si hier était un jour choisi (« Jamais » réglé entre-temps : la question ne revient pas).
+  if (catchup && !(d === yest && !fin && isRappelDay(yest) && !S.soldes.some(x => x.date === yest))) return;
   lsSet('pf-solde-plus-tard', TODAY + (catchup ? '|fin' : ''));
   soldeAsk = true; SD.neg = false; SD.date = TODAY;
   openPanel('Ton solde ?', '<div class="sd-row"><div class="seg sd-sign" role="group" aria-label="Signe"><button type="button" data-act="sd-sign" data-n="0" aria-pressed="true">+</button><button type="button" data-act="sd-sign" data-n="1" aria-pressed="false">−</button></div>' +
@@ -6084,6 +6105,9 @@ const AB = creerAbos({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, a
 // Plafonds et chiffres pour la CAF (patch 17) : src/caf.js.
 const CAF = creerCaf({ $, S, CUR, esc, eur0, eurC, cap, clair, ico, pose, mLabel, addM, infoBtn, infoBubble, openPanel, layerOpen: () => layerOpen(pbg), openChoice, openCalendar, blocked, write, toast, foyer, quiOf, monthItems, entCovered, ucol, uref, setDoc, query, where, getDocs, avatar });
 
+// Rappels (patch 17) : src/rappels.js.
+const RP = creerRappels({ $, S, LOCK, MASQUE, CUR, TODAY, esc, eur, eurC, sansMontant, clair, isNative, isPro, lsGet, lsSet, addM, addD, dShort, ymd, perId, perDeadline, paiementOf, urssafPeriod, entCovered, ready, monthItems, isDette, fixeDate, abos: () => AB.liste(), openPay: m => openPay(m), openChoice, toast, riseIn, setView: v => setView(v), joinFr, pose });
+
 /* ----- Réglages → Foyer ----- */
 const COUL_ORDRE = ['rose', 'turquoise', 'ambre', 'violet', 'vert', 'orange', 'bleu', 'rouge', 'graphite'];
 const tauxMembre = (m, y) => { const t = tauxPropre(m, y); return t == null ? rateFor(y) : t; };
@@ -6189,9 +6213,10 @@ function compteOpen(f) {
 $('#panel-body').addEventListener('input', e => { if (e.target.id === 'sp-confirm' && CP.api) CP.api.saisie(); });
 // Compte supprimé : plus rien à son nom sur l'appareil (l'apparence reste), puis l'appli repart de l'écran de connexion.
 function compteFini(uid) {
+  const parti = Promise.race([RP.vide(), new Promise(ok => setTimeout(ok, 800))]);
   try { Object.keys(localStorage).filter(k => k.startsWith('pf-') && k.includes(uid)).concat(ER_LOCAL, 'pf-invit', 'pf-tuto', 'pf-accent').forEach(lsDel); } catch (e) { /* stockage indisponible */ }
   try { sessionStorage.setItem('pf-supprime', '1'); } catch (e) { /* le message ne s'affichera pas */ }
-  location.reload();
+  parti.then(() => location.reload());
 }
 // Coupée en route : elle finit ici. Connexion trop ancienne ou réseau perdu : se reconnecter suffit pour finir.
 function compteReprise(user) {
@@ -6859,7 +6884,7 @@ $('#imp-bank').addEventListener('change', e => impFile(e.target, 'bank'));
 //   guidé) ; jamais `allowlist`, `admins` ni `demandes`. « SUPPRIMER » à taper. Retour possible par « Remettre une copie ».
 // Effacements par lots de 500 au plus (limite de writeBatch). Rien à changer dans firestore.rules.
 const ER = { mode: 'mois', jour: null, mois: null, annee: null, busy: false, plan: null, req: 0 };
-const ER_LOCAL = ['pf-urs-plus-tard', 'pf-solde-plus-tard', 'pf-offre-ep']; // + pf-import-<uid> ; l'apparence de l'appareil reste
+const ER_LOCAL = ['pf-urs-plus-tard', 'pf-solde-plus-tard', 'pf-offre-ep', 'pf-rappels-vus', 'pf-rappels-bandeau']; // + pf-import-<uid> ; l'apparence de l'appareil reste
 function erVal(mode) { return mode === 'jour' ? ER.jour || TODAY : mode === 'mois' ? ER.mois || CUR : String(ER.annee || NOW.getFullYear()); }
 function erLabel(kind, v) { return kind === 'jour' ? 'le ' + dShort(v) + ' ' + v.slice(0, 4) : kind === 'mois' ? mLabel(v) : v; }
 function renderEr() {

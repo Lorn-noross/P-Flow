@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
@@ -22,6 +23,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Patch 17 : appui long sur l'icône, « Dépense » et « Revenu ». -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 
         </activity>
 
@@ -41,4 +44,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Patch 9 : verrou de l'appli (empreinte, visage ou code du téléphone). -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Patch 17 : rappels. L'autorisation d'afficher des notifications vient du module @capacitor/local-notifications et n'est demandée qu'au moment
+         où un rappel est activé. Il en apporte une autre, les alarmes à la minute près : inutile pour un rappel au jour près, on la retire. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
 </manifest>

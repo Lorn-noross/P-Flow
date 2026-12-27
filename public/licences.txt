@@ -5,7 +5,7 @@ Pofly utilise ces outils libres. Voici leurs licences.
 Copyright Google LLC. Licence Apache 2.0, texte complet à la fin.
 
 
-• Capacitor (@capacitor/core, app, keyboard, android)
+• Capacitor (@capacitor/core, app, keyboard, local-notifications, android)
 
 MIT License
 

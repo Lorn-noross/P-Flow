@@ -1,0 +1,10 @@
+// Rappels : réglages et programmation (src/rappels.js). node tests/rappels.mjs (aussi lancé par tests/run.mjs)
+import { DEFAUT, lisReglage, numero, planning } from '../src/rappels.js';
+let ko = 0, n = 0; const J = JSON.stringify, ok = (a, b, t) => { n++; if (J(a) !== J(b)) { ko++; console.log('✗ ' + t + ' : ' + J(a) + ' au lieu de ' + J(b)); } };
+ok(lisReglage(null), DEFAUT, 'rien de réglé'); ok(lisReglage('{abîmé'), DEFAUT, 'réglage abîmé'); ok(lisReglage('{"urs":true,"seuil":7,"gros":"oui","x":1}'), Object.assign({}, DEFAUT, { urs: true }), 'valeurs inconnues ignorées'); ok(lisReglage('{"seuil":300}').seuil, 300, 'seuil');
+const ids = Array.from({ length: 5000 }, (_, i) => 'gros-2026-' + i); ok(new Set(ids.map(numero)).size, 5000, 'numéros tous différents'); ok(ids.every(i => Number.isInteger(numero(i)) && numero(i) > 0 && numero(i) <= 2147483647), true, 'entiers sur 31 bits'); ok(numero('urs-2026-10') === numero('urs-2026-10'), true, 'toujours le même');
+const L = [{ id: 'a', q: '2026-10-25', d: '2026-10-31' }, { id: 'b', q: '2026-10-20', d: '2026-10-25' }, { id: 'c', q: '2026-10-01', d: '2026-10-05' }, { id: 'j', q: '2026-10-22', d: '2026-10-23' }], T = '2026-10-22', dit = P => P.poser.map(([r, q]) => r.id + ' ' + q);
+let P = planning(L, {}, T, 8); ok(dit(P), ['a q', 'b maintenant', 'j q'], 'à venir : le jour dit ; en retard : maintenant ; passé : rien'); ok(P.vus, { a: '2026-10-25', b: T, j: T }, 'retenus');
+P = planning(L, P.vus, T, 12); ok(dit(P), ['a q'], 'rouvert à midi : ceux du matin ne reviennent pas'); P = planning(L, P.vus, '2026-10-26', 12); ok(dit(P), [], 'le lendemain du rappel : rien ne revient');
+ok(dit(planning([L[0]], { a: '2026-10-28' }, T, 12)), ['a q'], 'date changée avant d\'être parti : reprogrammé'); ok(planning([], { vieux: '2023-01-01', a: '2026-10-01' }, T, 12).vus, { a: '2026-10-01' }, 'vieux oubliés'); ok(dit(planning([L[3]], {}, T, 10)), ['j maintenant'], 'le jour même après 9 h : maintenant');
+console.log(ko ? '✗ Rappels : ' + ko + ' échec(s)' : '✓ Rappels (calcul) : ' + n + ' vérifications réussies'); process.exit(ko ? 1 : 0);

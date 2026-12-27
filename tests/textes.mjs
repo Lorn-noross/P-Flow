@@ -13,7 +13,7 @@ const conf = JSON.stringify(TEXTES.confidentialite); for (const m of ['Responsab
 for (const m of ['OVH SAS', 'GitHub, Inc.', 'Google Cloud France', EDITEUR || 'particulier']) check(JSON.stringify(TEXTES.mentions).includes(m), 'mentions légales : il manque « ' + m + ' »');
 check(lire('public/supprimer-compte.html').includes('mailto:' + CONTACT) && lire('site/index.html').includes('mailto:' + CONTACT), 'contact : même adresse partout');
 // Une bibliothèque ajoutée doit avoir sa licence dans la liste.
-const connues = LIBRES.map(x => x[1]).concat('@capacitor/app', '@capacitor/keyboard'); for (const d of Object.keys(JSON.parse(lire('package.json')).dependencies)) check(connues.includes(d), 'licence à ajouter pour ' + d);
+const connues = LIBRES.map(x => x[1]).concat('@capacitor/app', '@capacitor/keyboard', '@capacitor/local-notifications'); for (const d of Object.keys(JSON.parse(lire('package.json')).dependencies)) check(connues.includes(d), 'licence à ajouter pour ' + d);
 const blancs = [!EDITEUR && 'nom de l\'éditeur', !REGION && 'emplacement de Firestore'].filter(Boolean);
 if (blancs.length) { if (process.argv.includes('--complet')) check(false, 'à compléter avant la sortie publique : ' + blancs.join(', ')); else console.log('⚠️ textes à compléter avant la sortie publique : ' + blancs.join(', ')); }
 console.log(ko ? '❌ textes : ' + ko + ' sur ' + n : '✅ textes : ' + n + ' vérifications'); process.exit(ko ? 1 : 0);

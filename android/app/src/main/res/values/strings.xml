@@ -4,4 +4,9 @@
     <string name="title_activity_main">Pofly</string>
     <string name="package_name">io.github.lornnoross.pflow</string>
     <string name="custom_url_scheme">io.github.lornnoross.pflow</string>
+    <!-- Patch 17 : appui long sur l'icône -->
+    <string name="raccourci_depense">Dépense</string>
+    <string name="raccourci_depense_long">Noter une dépense</string>
+    <string name="raccourci_revenu">Revenu</string>
+    <string name="raccourci_revenu_long">Noter un revenu</string>
 </resources>

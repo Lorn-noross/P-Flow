@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patch 17 : appui long sur l'icône. L'appli ne lit que ces deux mots (ajoutDepuis, src/main.js), et ouvre la fenêtre du + après le verrou. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="depense"
+        android:enabled="true"
+        android:icon="@drawable/ic_raccourci_depense"
+        android:shortcutShortLabel="@string/raccourci_depense"
+        android:shortcutLongLabel="@string/raccourci_depense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.lornnoross.pflow"
+            android:targetClass="io.github.lornnoross.pflow.MainActivity"
+            android:data="pofly:depense" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="revenu"
+        android:enabled="true"
+        android:icon="@drawable/ic_raccourci_revenu"
+        android:shortcutShortLabel="@string/raccourci_revenu"
+        android:shortcutLongLabel="@string/raccourci_revenu_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.lornnoross.pflow"
+            android:targetClass="io.github.lornnoross.pflow.MainActivity"
+            android:data="pofly:revenu" />
+    </shortcut>
+</shortcuts>

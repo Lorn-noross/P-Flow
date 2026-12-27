@@ -31,6 +31,7 @@ execFileSync(process.execPath, ['tests/foyer.mjs'], { cwd: ROOT, stdio: 'inherit
 execFileSync(process.execPath, ['tests/commu.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : idées et suivi
 execFileSync(process.execPath, ['tests/sw.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : cache de l'appli web
 execFileSync(process.execPath, ['tests/avances.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : qui doit combien à qui
+execFileSync(process.execPath, ['tests/rappels.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : rappels
 execFileSync(process.execPath, ['tests/activite.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : plafonds et CAF
 execFileSync(process.execPath, ['tests/abonnements.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : abonnements
 execFileSync(process.execPath, ['tests/calcul.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : arrondi commun
@@ -162,14 +163,19 @@ async function open(cfg, docs, opts = {}) {
   // Hors ligne : le mois de l'an dernier n'a jamais été lu sur cet appareil (réponse vide, venue du cache).
   if (opts.refuse && !opts.android) await page.addInitScript(r => { window.__PFLOW_REFUSE__ = r; }, opts.refuse); // patch 13 : règles d'avant
   if (opts.vide) await page.addInitScript(() => { window.__PFLOW_VIDE__ = f => f.some(x => x.op === '<=' && x.value < '2025-10'); });
+  if (opts.lance || opts.verrou) await page.addInitScript(([l, v]) => { window.__LANCE__ = l; if (v) window.__VERROU__ = v; }, [opts.lance, opts.verrou]); // patch 17 : ouverte depuis un raccourci ; réponse du verrou
   // Patch 10 : appli Android simulée (vrai @capacitor/core, pont natif factice) ; window.__NATIF__ = appels reçus.
   if (opts.android) await page.addInitScript(refuse => {
     const m = (names, rtype = 'promise') => names.map(name => ({ name, rtype }));
     window.__NATIF__ = []; window.androidBridge = { postMessage() {} };
-    const call = (p, f, o) => { window.__NATIF__.push({ p, f, o }); return refuse.includes(f) ? Promise.reject(new Error('refusé')) : Promise.resolve(f === 'setSystemBars' ? { top: 24 } : f === 'authenticate' && window.__VERROU__ ? window.__VERROU__ : {}); };
+    // Patch 17 : notifications programmées, en mémoire ; __PERM__ = réponse du téléphone à la demande d'autorisation.
+    window.__PREVUES__ = []; window.__AUTOR__ = window.__AUTOR__ || 'prompt';
+    const notif = (f, o) => { if (f === 'requestPermissions') window.__AUTOR__ = window.__PERM__ || 'granted'; if (f === 'schedule') window.__PREVUES__.push(...o.notifications); if (f === 'cancel') window.__PREVUES__ = window.__PREVUES__.filter(x => !x.schedule || !o.notifications.some(y => y.id === x.id)); return f === 'getPending' ? { notifications: window.__PREVUES__.filter(x => x.schedule).map(x => ({ id: x.id })) } : /Permissions/.test(f) ? { display: window.__AUTOR__ } : {}; };
+    const call = (p, f, o) => { window.__NATIF__.push({ p, f, o }); return refuse.includes(f) ? Promise.reject(new Error('refusé')) : Promise.resolve(f === 'setSystemBars' ? { top: 24 } : f === 'authenticate' && window.__VERROU__ ? window.__VERROU__ : p === 'LocalNotifications' ? notif(f, o) : f === 'getLaunchUrl' ? { url: window.__LANCE__ } : {}); };
     window.Capacitor = { nativePromise: call, nativeCallback: (p, f, o) => { call(p, f, o); return Promise.resolve('cb'); }, PluginHeaders: [
       { name: 'PFlowNative', methods: m(['authorizeDrive', 'saveFile', 'openUpdatePage', 'setSystemBars', 'authenticate', 'setPrivacy']) },
-      ...['App', 'Keyboard'].map(name => ({ name, methods: [...m(['addListener'], 'callback'), ...m(['removeListener', 'exitApp', 'getInfo'])] })) ] };
+      ...['App', 'Keyboard'].map(name => ({ name, methods: [...m(['addListener'], 'callback'), ...m(['removeListener', 'exitApp', 'getInfo', 'getLaunchUrl'])] })),
+      { name: 'LocalNotifications', methods: [...m(['addListener'], 'callback'), ...m(['removeListener', 'schedule', 'cancel', 'getPending', 'checkPermissions', 'requestPermissions', 'createChannel'])] } ] }; // patch 17
   }, opts.refuse || []);
   // Patch 14 : au toucher, l'ancien écran part d'abord, le nouveau arrive ~70 ms après, et ce qui part s'efface en ~180 ms. Après chaque
   // clic, on attend que ce soit fini (page.click et locator.click passent tous les deux par le cadre de la page).

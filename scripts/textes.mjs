@@ -34,7 +34,7 @@ ${bas}
 }
 
 // Ce qui est vraiment dans l'appli construite (relevé du 23/12/2026) ; tests/textes.mjs prévient si package.json change.
-export const LIBRES = [['Firebase (@firebase/*)', 'firebase', 'Copyright Google LLC'], ['Capacitor (@capacitor/core, app, keyboard, android)', '@capacitor/core'], ['Capacitor Firebase Authentication', '@capacitor-firebase/authentication', 'Copyright Robin Genz'], ['Figtree', '@fontsource-variable/figtree'], ['DSEG (écran du style Calculette)', 'src/fonts/DSEG-LICENSE.txt'], ['RE2JS', 're2js'], ['idb', 'idb'], ['tslib', 'tslib'], ['AndroidX', null, 'Copyright The Android Open Source Project']];
+export const LIBRES = [['Firebase (@firebase/*)', 'firebase', 'Copyright Google LLC'], ['Capacitor (@capacitor/core, app, keyboard, local-notifications, android)', '@capacitor/core'], ['Capacitor Firebase Authentication', '@capacitor-firebase/authentication', 'Copyright Robin Genz'], ['Figtree', '@fontsource-variable/figtree'], ['DSEG (écran du style Calculette)', 'src/fonts/DSEG-LICENSE.txt'], ['RE2JS', 're2js'], ['idb', 'idb'], ['tslib', 'tslib'], ['AndroidX', null, 'Copyright The Android Open Source Project']];
 // Lignes coupées à la main recollées (elles se couperaient deux fois sur un téléphone) ; le texte ne change pas.
 const recolle = t => t.split(/\n\s*\n/).map(p => p.split('\n').map(l => l.trim()).join(' ')).join('\n\n');
 export function licences() {

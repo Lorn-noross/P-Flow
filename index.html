@@ -213,6 +213,8 @@
     <div class="update" id="offline" role="status" hidden><span>Pas de réseau : ce que tu notes est gardé ici et partira dès son retour.</span></div>
     <!-- Patch 7 : rappel de sauvegarde (comptes sans copie Google Drive automatique). -->
     <div class="update" id="bk-remind" hidden><span>Fais une copie de tes données.</span><span class="acts"><button class="link" data-act="bk-remind-later">Plus tard</button><button class="link" data-act="bk-remind-go">Sauvegarder</button></span></div>
+    <!-- Patch 17 : rappels, quand il n'y a pas de notification (src/rappels.js). -->
+    <div class="update" id="rap-banner" role="status" hidden></div>
     <div class="update" id="tuto-banner" hidden><span>Découvre Pofly en 1 minute.</span><span class="acts"><button class="link" data-act="tuto-hide">Plus tard</button><button class="link" data-act="tuto-start">C'est parti</button></span></div>
 
     <!-- MOIS -->
@@ -395,6 +397,18 @@
           <h3>Rappel du solde</h3>
           <p class="hint">Ces jours-là, l'appli te demande ton solde.</p>
           <button type="button" class="input pick" id="rappel-pick" data-act="rappel-open" aria-haspopup="dialog" aria-expanded="false"><span id="rappel-txt"></span><svg class="i"><use href="#i-mois"/></svg></button>
+        </article>
+        <!-- Patch 17 : src/rappels.js -->
+        <article class="card stack" id="rap-card">
+          <h3>Rappels</h3>
+          <p class="hint" id="rap-hint">Une notification sur ce téléphone, avec le montant.</p>
+          <div id="rap-perm" hidden><button type="button" class="btn ghost block" data-act="rap-notif">Activer les notifications</button></div>
+          <label class="check"><span>URSSAF<small>5 jours avant : ce que tu déclares et ce que tu gardes.</small></span><input type="checkbox" id="rap-urs"></label>
+          <label class="check"><span>CFE<small>Le 5 décembre, à payer avant le 15.</small></span><input type="checkbox" id="rap-cfe"></label>
+          <label class="check"><span>Gros prélèvements<small>La veille.</small></span><input type="checkbox" id="rap-gros"></label>
+          <div class="field" id="rap-seuil-field" hidden><span class="field-label">À partir de</span><button type="button" class="input pick" data-act="rap-seuil" aria-haspopup="listbox"><span id="rap-seuil-txt"></span><svg class="i"><use href="#i-down"/></svg></button></div>
+          <label class="check"><span>Abonnements<small>Avant un renouvellement ou une fin d'essai.</small></span><input type="checkbox" id="rap-abo"></label>
+          <p class="hint">Montant caché si le verrou ou «&nbsp;Masquer les montants&nbsp;» est activé. Réglé pour cet appareil seulement.</p>
         </article>
         <!-- Patch 12 -->
         <article class="card stack">

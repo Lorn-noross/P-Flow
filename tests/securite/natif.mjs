@@ -24,8 +24,14 @@ const man = read('android/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]
 check(/android:allowBackup="false"/.test(man), 'manifeste : sauvegarde Android permise');
 check(!/debuggable|usesCleartextTraffic|networkSecurityConfig/.test(man), 'manifeste : débogage ou trafic en clair');
 check((man.match(/android:exported="true"/g) || []).length === 1, 'manifeste : un seul composant ouvert (MainActivity)');
-const perms = [...man.matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map(x => x[1]).sort().join();
+check(/SCHEDULE_EXACT_ALARM" tools:node="remove"/.test(man), 'manifeste : alarmes exactes pas retirées');
+const perms = [...man.replace(/<uses-permission[^>]*tools:node="remove"[^>]*>/g, '').matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map(x => x[1]).sort().join();
 check(perms === 'INTERNET,USE_BIOMETRIC', 'manifeste : permissions changées (' + perms + ')');
+// Patch 17 : appui long sur l'icône : deux actions, vers notre seul écran, et l'appli ne lit que ces deux mots.
+const rac = read('android/app/src/main/res/xml/shortcuts.xml');
+check([...rac.matchAll(/android:data="([^"]+)"/g)].map(x => x[1]).join() === 'pofly:depense,pofly:revenu' && !/targetClass="(?!io\.github\.lornnoross\.pflow\.MainActivity")/.test(rac), 'raccourcis : adresse ou écran inattendu');
+check(read('src/main.js').includes("/^(?:pofly:|\\?ajout=)(depense|revenu)$/"), 'raccourcis : l\'appli lit autre chose que les deux mots prévus');
+check(/isExactNotification: false/.test(read('src/rappels.js')) && /visibility: 0/.test(read('src/rappels.js')), 'rappels : alarme exacte, ou contenu montré sur l\'écran verrouillé');
 const cap = JSON.parse(read('capacitor.config.json'));
 check(!cap.server && !(cap.android && (cap.android.allowMixedContent || cap.android.webContentsDebuggingEnabled)), 'Capacitor : serveur distant, contenu mixte ou débogage');
 check(!/setWebContentsDebuggingEnabled|setAllowFileAccess|setAllowUniversalAccess|addJavascriptInterface/.test(java + read('android/app/src/main/java/io/github/lornnoross/pflow/MainActivity.java')), 'WebView : débogage ou accès aux fichiers');
