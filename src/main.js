@@ -16,6 +16,8 @@ import { r2, trouve } from './calcul.js';
 import { DETTE_MAX, detteOk, versementOk, mensAt, mensPour, echeancier, payeAu, resteAu } from './dettes.js';
 import { calculeReperes, choisitRepere, niveaux, couleursAnneau, parMois } from './reperes.js';
 import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, parDefaut, partsMois, partsTotal } from './foyer.js';
+import { avanceOk, rembOk, payeur, avecPalier, dernierRemb, depuisMois, quittes } from './avances.js';
+import { AB_AVANT, abOk, abDefaut, surUnAn, totaux } from './abonnements.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
@@ -65,6 +67,8 @@ const MINUS = '−';
 const RATE_HELP = 'Artisan (ex. électricien) : tape 21,98 %, sans le versement libératoire (réglé à part). Avec l\'ACRE la première année, le taux est réduit : regarde ton espace URSSAF.';
 // Patch 8 : taux du versement libératoire de l'impôt (art. 151-0 du CGI, vérifiés le 03/11/2026), payé avec l'URSSAF.
 const VL_OPTS = [{ v: '0', label: 'Non' }, { v: '1', label: '1 %', hint: 'Vente, hébergement' }, { v: '1.7', label: '1,7 %', hint: 'Services, artisans' }, { v: '2.2', label: '2,2 %', hint: 'Libéral' }];
+// Patch 17 : type d'activité (réglage facultatif `activite`). ab = abattement pour frais de la CAF et des impôts, en %.
+const ACTIVITES = { vente: { l: 'Vente, hébergement', ab: 71 }, services: { l: 'Services et artisanat', ab: 50 }, liberal: { l: 'Activité libérale', ab: 34 } };
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const MI = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -277,7 +281,9 @@ function anim(el, frames, opts) {
 // - ce qui répond au doigt (`vite`) n'attend pas : la goutte, l'icône touchée et le fond d'un choix partent tout de suite.
 const LOT = { on: false, vite: false, A: [], F: [], avant: 0, n: 0, id: 0, tour: null };
 const FIXE = /(^| )(mv-|tl-|tab-|seg-ind|nav-ind|blob|pan|(backdrop|tuto)( |$))/; // calque déjà posé par les feuilles de style, ou qui couperait le flou du verre posé dessus
-const calque = e => { if (e instanceof HTMLElement && !e.style.willChange && !FIXE.test(e.className)) e.style.willChange = 'transform,opacity'; };
+// Un menu en verre (`.pop`) : seulement `transform`. Avec `opacity`, plus aucun verre posé dedans ne floute la page : dans le calendrier, passer de
+// « Opérations » à « Dépenses » changeait sa hauteur, son fond passait sur un calque à part et on lisait la page au travers (vidéo du 27/12/2026).
+const calque = e => { if (e instanceof HTMLElement && !e.style.willChange && !FIXE.test(e.className)) e.style.willChange = e.classList.contains('pop') ? 'transform' : 'transform,opacity'; };
 // En attendant : l'animation est lancée, mais son départ est loin dans le futur ; on voit sa première image. Mise en pause, le téléphone
 // redessinait au départ tout ce qui grossit, à sa nouvelle taille (mesuré : 250 ms d'arrêt à l'ouverture d'un calendrier).
 const lotRange = a => {
@@ -335,6 +341,7 @@ function cascadeIn(els, o) {
 // Montant qui défile d'une valeur à l'autre (écran Année, Fixes) ; le premier affichage ne bouge pas.
 const ROLL = new Map();
 function rollNumber(el, key, v, fmt) {
+  if (v == null) { ROLL.delete(key); return; } // en attente (« … ») : le prochain montant ne défile pas depuis celui d'une autre année
   if (el && el.classList.contains('big') && document.documentElement.hasAttribute('data-look')) poseMontant(el, (fmt || eur)(v));
   const from = ROLL.get(key); ROLL.set(key, v);
   if (!el || from == null || from === v || !motionOK()) return;
@@ -522,9 +529,12 @@ const S = {
   budgets: [], buts: [], notes: [],
   // Patch 13 : à qui est une opération, un fixe ou une dette (`qui/{id}`), rangé à part ; les personnes sont dans le réglage `foyer`.
   qui: [], pcOpen: new Set(),
+  // Patch 17 : qui a avancé une dépense commune (`avances/{id}`), « C'est remboursé » (`remboursements`), rappels d'abonnement
+  // (`abonnements/{id du fixe}`), rangés à part (calculs : avances.js, abonnements.js).
+  avances: [], rembs: [], abos: [],
   settings: null, settingsExists: false, readOnly: false,
-  loaded: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false },
-  pend: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false },
+  loaded: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false, avances: false, rembs: false, abos: false },
+  pend: { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false, avances: false, rembs: false, abos: false },
   showFixed: lsGet('pf-showFixed') === '1', grouped: lsGet('pf-groupe') === '1', openGroups: new Set(),
   showEnded: false, colorOpen: null, ucOpen: false, simOpen: false, bubble: null, info: null,
   showFixedRev: lsGet('pf-showFixedRev') === '1',
@@ -566,7 +576,9 @@ function normSettings(d) {
   const rappelSolde = Array.isArray(d.rappelSolde) ? Array.from(new Set(d.rappelSolde.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 31))).sort((a, b) => a - b) : null;
   // Champ facultatif `foyer` (patch 13) : personnes et partage des dépenses communes (voir foyer.js).
   const foyer = normFoyer(d.foyer, ACCENTS.map(([k]) => k));
-  return { foyer, pro: !!d.pro, taux, vl, periodicite: d.periodicite === 'trimestrielle' ? 'trimestrielle' : 'mensuelle', couleurs, sauvegarde, epargne, accent, objectif, objectifs, rappelSolde };
+  // Champ facultatif `activite` (patch 17) : sert aux plafonds et aux chiffres pour la CAF. null = pas encore choisie.
+  const activite = ACTIVITES[d.activite] ? d.activite : null;
+  return { foyer, activite, pro: !!d.pro, taux, vl, periodicite: d.periodicite === 'trimestrielle' ? 'trimestrielle' : 'mensuelle', couleurs, sauvegarde, epargne, accent, objectif, objectifs, rappelSolde };
 }
 // Objectif de fin de mois du mois m (patch 4) : réglé pour ce mois, sinon celui de tous les mois, sinon null.
 function objectifOf(m) {
@@ -1079,14 +1091,14 @@ function stopData() {
   S.unsubs = [];
   if (S.unsubEntries) { try { S.unsubEntries(); } catch (e) { /* ignoré */ } }
   toastUndoFn = null; // « Annuler » ne doit jamais écrire dans un autre compte
-  S.unsubEntries = null; S.entriesYear = null; S.entriesFrom = null; S.entriesWant = null; S.entries = []; S.recurring = []; S.periodiques = []; S.epargne = []; S.demandes = []; S.jours = []; S.soldes = []; S.pointages = []; S.urssafPay = []; S.hebdo = []; S.categories = []; S.dettes = []; S.dettesVers = []; S.budgets = []; S.buts = []; S.notes = []; S.qui = []; S.pcOpen.clear(); S.dataVersion = 1; anStop();
+  S.unsubEntries = null; S.entriesYear = null; S.entriesFrom = null; S.entriesWant = null; S.entries = []; S.recurring = []; S.periodiques = []; S.epargne = []; S.demandes = []; S.jours = []; S.soldes = []; S.pointages = []; S.urssafPay = []; S.hebdo = []; S.categories = []; S.dettes = []; S.dettesVers = []; S.budgets = []; S.buts = []; S.notes = []; S.qui = []; S.avances = []; S.rembs = []; S.abos = []; S.pcOpen.clear(); S.dataVersion = 1; anStop();
   DRAFT = null; draftUi(); tutoEnd(true);
   S.settings = null; S.allow = []; S.recues = []; S.pbs = []; S.sub = null; S.justOnboarded = false; S.bubble = null;
   S.readOnly = false; S.settingsServer = false; S.settingsSig = null; $('#outdated').hidden = true; applyColors();
   // Le message « Supprimé · Annuler » d'un compte ne reste pas affiché après la déconnexion (patch 4).
   clearTimeout(toastT); $('#toast').hidden = true;
   resetBackupState();
-  S.loaded = { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false };
+  S.loaded = { entries: false, recurring: false, settings: false, periodiques: false, epargne: false, jours: false, soldes: false, pointages: false, urssafPay: false, hebdo: false, categories: false, dettes: false, dettesVers: false, budgets: false, buts: false, notes: false, qui: false, avances: false, rembs: false, abos: false };
   S.ready = false;
 }
 function startData() {
@@ -1125,7 +1137,7 @@ function startData() {
     if (metaOnly(snap, S.loaded[key])) { updateSync(); return; } // patch 7 : seulement envoyé / confirmé
     S[key] = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
     S.loaded[key] = true; calcReset();
-    if (key === 'soldes') ensureYearSub(); // patch 5 : la fenêtre des opérations chargées part du dernier solde
+    if (key === 'soldes' || key === 'avances' || key === 'rembs') ensureYearSub(); // patch 5 : la fenêtre des opérations chargées part du dernier solde ; patch 17 : et de la plus ancienne avance pas réglée
     renderSoon();
   }, dbError));
   sub('recurring', 'recurring');
@@ -1150,6 +1162,10 @@ function startData() {
   sub('notes', 'notes');
   // Patch 13 : à qui est chaque opération (couvert par la règle users/{uid}/…), ignoré par les versions d'avant.
   sub('qui', 'qui');
+  // Patch 17 : dépenses avancées, remboursements entre vous et rappels d'abonnement (couverts par la règle users/{uid}/…), ignorés par les versions d'avant.
+  sub('avances', 'avances');
+  sub('remboursements', 'rembs');
+  sub('abonnements', 'abos');
   if (S.isAdmin) {
     S.unsubs.push(onSnapshot(collection(db, 'allowlist'), snap => {
       S.allow = snap.docs.map(d => d.id).sort(); renderAllow();
@@ -1201,7 +1217,10 @@ function neededYear() { return S.view === 'mois' ? pYM(S.month).y : S.year; }
 function entriesFromFor(y) {
   let from = ym(y - 1, 10);
   const L = lastSolde(ym(y - 1, 12) + '-31');
-  if (L) { const f = soldeFrom(L.date.slice(0, 7)), cap = ym(y - 4, 1); if (f < from) from = f > cap ? f : cap; }
+  const cap = ym(y - 4, 1), plusTot = f => { if (f < from) from = f > cap ? f : cap; };
+  if (L) plusTot(soldeFrom(L.date.slice(0, 7)));
+  // Patch 17 : cette année, « Entre vous » a besoin de tout ce qui a été avancé depuis le dernier remboursement.
+  if (y === NOW.getFullYear() && S.avances.length) { const m = depuisMois(S.avances, dernierRemb(S.rembs)); if (m) plusTot(m); }
   return from;
 }
 function ensureYearSub() {
@@ -3376,7 +3395,7 @@ function renderAnnee() {
     put('<p class="eyebrow">' + (neg ? 'Il manque sur l\'année' : 'Reste de l\'année') + '</p>' +
       '<p class="big ' + (ok ? (neg ? 'neg' : 'pos') : '') + '">' + (ok ? eur(Math.abs(T.reste)) : '…') + '</p>' +
       '<p class="hero-sub"><span>' + (!ok ? 'Chargement…' : n === 0 ? 'L\'année ' + y + ' n\'a pas encore commencé.' : 'soit <b>' + esc(eur(yd.avg)) + '</b> par mois en moyenne, sur ' + n + ' mois') + '</span></p>' + minis);
-    if (ok) { fitBig($('#kpis .big'), Math.abs(T.reste)); rollNumber($('#kpis .big'), 'annee', Math.abs(T.reste)); }
+    if (ok) { fitBig($('#kpis .big'), Math.abs(T.reste)); rollNumber($('#kpis .big'), 'annee', Math.abs(T.reste)); } else rollNumber(null, 'annee', null);
   }
   // Patch 12 : barres ou courbe, pour le compte comme pour le reste de chaque mois (même choix) ; rien sans aucune donnée.
   const gt = $('#y-chart-type'), courbe = GR.annee === 'courbe';
@@ -3875,7 +3894,10 @@ function exportCsv() {
   const n = v => String(r2(v)).replace('.', ',');
   // Patch 13 : dernière colonne « Qui » quand le foyer a plusieurs personnes.
   const fy = foyer().multi, who = it => { const m = foyer().par.get(quiOf(it)); return fy ? ';' + (m ? q(m.nom) : 'Commun') : ''; };
-  const lines = ['Date;Mois;Type;Libellé;Montant;Soumis URSSAF;URSSAF;Fixe' + (fy ? ';Qui' : '')];
+  // Patch 17 : « Payé par » quand quelqu'un a avancé une dépense commune.
+  const av = fy && S.avances.length > 0, nomDe = id => { const m = foyer().par.get(id); return m ? m.nom : '?'; };
+  const paye = (it, m) => { if (!av) return ''; const p = it.type === 'depense' && !isDette(it) && !quiOf(it) ? payeur(trouve(S.avances, it.id), m) : null; return ';' + (p ? q(nomDe(p.membre)) : ''); };
+  const lines = ['Date;Mois;Type;Libellé;Montant;Soumis URSSAF;URSSAF;Fixe' + (fy ? ';Qui' : '') + (av ? ';Payé par' : '')];
   for (let i = 1; i <= 12; i++) {
     const d = monthData(ym(y, i)); if (d.m > CUR) break;
     // Patch 7 (point 9) : URSSAF payée notée → le montant réel, réparti selon chaque revenu (le dernier prend l'arrondi).
@@ -3887,20 +3909,21 @@ function exportCsv() {
     }
     for (const it of d.items) {
       const rev = it.type === 'revenu', u = rev && it.urssaf && isPro();
-      lines.push([it.kind === 'entry' || isDette(it) ? it.date : it.kind === 'heb' ? it.dates[0] : d.m + '-01', d.m, rev ? 'Revenu' : 'Dépense', q(it.label), n(it.amount), u ? 'oui' : 'non', n(!u ? 0 : share.has(it) ? share.get(it) : est(it)), it.kind === 'entry' ? 'non' : it.kind === 'det' ? 'dette' : it.kind === 'detv' ? 'dette (en plus)' : it.kind === 'rec' ? 'oui' : it.kind === 'heb' ? 'chaque ' + WDAYS[it.wday - 1] + ' (' + it.n + ' fois)' : FREQ_LABEL[it.freq]].join(';') + who(it));
+      lines.push([it.kind === 'entry' || isDette(it) ? it.date : it.kind === 'heb' ? it.dates[0] : fixeDate(it, d.m), d.m, rev ? 'Revenu' : 'Dépense', q(it.label), n(it.amount), u ? 'oui' : 'non', n(!u ? 0 : share.has(it) ? share.get(it) : est(it)), it.kind === 'entry' ? 'non' : it.kind === 'det' ? 'dette' : it.kind === 'detv' ? 'dette (en plus)' : it.kind === 'rec' ? 'oui' : it.kind === 'heb' ? 'chaque ' + WDAYS[it.wday - 1] + ' (' + it.n + ' fois)' : FREQ_LABEL[it.freq]].join(';') + who(it) + paye(it, d.m));
     }
     for (const it of d.eps.concat(d.autos)) {
-      lines.push([it.kind === 'ep' ? it.date : d.m + '-01', d.m, it.op === 'retrait' ? 'Épargne reprise' : 'Épargne', q(it.label), n(it.amount), 'non', '0', it.kind === 'auto' ? FREQ_LABEL[it.freq] : 'non'].join(';') + who(it));
+      lines.push([it.kind === 'ep' ? it.date : fixeDate(it, d.m), d.m, it.op === 'retrait' ? 'Épargne reprise' : 'Épargne', q(it.label), n(it.amount), 'non', '0', it.kind === 'auto' ? FREQ_LABEL[it.freq] : 'non'].join(';') + who(it) + (av ? ';' : ''));
     }
   }
   // Patch 12 : budgets, notes et buts en fin de fichier, sans date (jamais pris pour des opérations si on réimporte le fichier).
-  const plus = (m, type, label, v) => lines.push(['', m, type, q(label), v == null ? '' : n(v), '', '', ''].join(';') + (fy ? ';' : ''));
+  const plus = (m, type, label, v) => lines.push(['', m, type, q(label), v == null ? '' : n(v), '', '', ''].join(';') + (fy ? ';' : '') + (av ? ';' : ''));
   for (let i = 1; i <= 12; i++) {
     const m = ym(y, i); if (m > CUR) break;
     for (const [k] of CATS) { const b = budgetOf(k, m); if (b) plus(m, 'Budget', CAT_LABEL[k], b.max); }
     const t = noteOf(m); if (t) plus(m, 'Note', t.replace(/\s+/g, ' '), null);
   }
   for (const c of epOn() ? comptes() : []) { const b = butOf(c.key); if (b) plus(b.date || '', 'But d\'épargne', c.label, b.montant); }
+  if (fy) for (const r of S.rembs.filter(r => rembOk(r) && r.date.slice(0, 4) === String(y)).sort((a, b) => a.date.localeCompare(b.date))) r.lignes.forEach(l => plus(r.date.slice(0, 7), 'Remboursement entre vous', nomDe(l.de) + ' à ' + nomDe(l.a) + ', le ' + dShort(r.date), l.montant));
   // Patch 6 : aussi sur Android, avec « Enregistrer sous » (module natif).
   if (isNative) {
     PFlowNative.saveFile({ name: 'pofly-' + y + '.csv', data: '﻿' + lines.join('\r\n'), mime: 'text/csv' })
@@ -5569,8 +5592,9 @@ if (!isNative) { window.addEventListener('focus', checkDay); setTimeout(checkDay
 // Format 7 (patch 12) : ajoute `budgets`, `buts` et `notes`, ignorées de même par les versions d'avant.
 // Format 8 (patch 13) : ajoute `qui` (à qui est chaque opération), ignorée de même ; les personnes du foyer sont dans `settings`,
 // remises seulement si le compte n'en a pas encore.
+// Format 9 (patch 17) : ajoute `avances`, `remboursements` et `abonnements`, ignorées de même par les versions d'avant.
 const BK = { busy: false, status: '', err: false, due: false, triedAuto: false, list: null, plan: null, link: null };
-const BK_COLS = ['entries', 'recurring', 'periodiques', 'epargne', 'jours', 'soldes', 'pointages', 'urssaf', 'hebdo', 'categories', 'dettes', 'dettes-versements', 'budgets', 'buts', 'notes', 'qui'];
+const BK_COLS = ['entries', 'recurring', 'periodiques', 'epargne', 'jours', 'soldes', 'pointages', 'urssaf', 'hebdo', 'categories', 'dettes', 'dettes-versements', 'budgets', 'buts', 'notes', 'qui', 'avances', 'remboursements', 'abonnements'];
 // Déconnexion / changement de compte : on oublie tout (jeton Google, restauration en attente…).
 function resetBackupState() {
   Object.assign(BK, { busy: false, status: '', err: false, due: false, triedAuto: false, list: null, plan: null, link: null });
@@ -5603,7 +5627,7 @@ function backupFrom(acc) {
   const dv = st.exists() ? Math.max(1, Math.min(DATA_VERSION, Number(st.data().dataVersion) || 1)) : 1;
   // `app` garde l'ancien nom, jamais affiché : les versions d'avant le patch 15 refusent un fichier qui en porte un autre.
   // La lecture accepte déjà les deux ; à écrire « Pofly » quand plus personne n'a une version d'avant la 0.2.3.
-  const o = { app: 'P-Flow', format: 8, dataVersion: dv, appVersion: RAW_VERSION, exportedAt: new Date().toISOString(), settings: st.exists() ? cleanDoc(st.data()) : null };
+  const o = { app: 'P-Flow', format: 9, dataVersion: dv, appVersion: RAW_VERSION, exportedAt: new Date().toISOString(), settings: st.exists() ? cleanDoc(st.data()) : null };
   BK_COLS.forEach(c => { o[c] = acc.cols[c].map(d => Object.assign({ id: d.id }, cleanDoc(d.data()))); });
   return o;
 }
@@ -5623,6 +5647,9 @@ function validItem(it, kind) {
   if (kind === 'buts') return butOk(it);
   if (kind === 'notes') return noteOk(it);
   if (kind === 'qui') return typeof it.membre === 'string' && ID_RE.test(it.membre);
+  if (kind === 'avances') return avanceOk(it);
+  if (kind === 'remboursements') return rembOk(it);
+  if (kind === 'abonnements') return abOk(it);
   if (kind === 'urssaf') return /^\d{4}-(\d{2}|T[1-4])$/.test(it.id) && (it.payee === false || (it.payee === true && typeof it.montant === 'number' && isFinite(it.montant) && it.montant >= 0 && DATE_RE.test(it.date)));
   // Patch 9 (sécurité) : montant et libellé dans des bornes raisonnables (fichier piégé ou abîmé).
   const amt = typeof it.amount === 'number' && isFinite(it.amount) && Math.abs(it.amount) <= 1e9;
@@ -5664,8 +5691,8 @@ function countTxt(n) {
   const parts = [plural(n.entries, 'opération'), plural(n.recurring + n.periodiques, 'fixe')];
   if (n.epargne) parts.push(plural(n.epargne, 'opération') + ' d\'épargne');
   if (n.soldes) parts.push(plural(n.soldes, 'solde') + ' du compte');
-  const det = (n.jours || 0) + (n.pointages || 0) + (n.qui || 0);
-  if (det) parts.push(plural(det, 'détail') + ' (jours des fixes, opérations pointées' + (n.qui ? ', à qui elles sont' : '') + ')');
+  const det = (n.jours || 0) + (n.pointages || 0) + (n.qui || 0) + (n.avances || 0) + (n.abonnements || 0);
+  if (det) parts.push(plural(det, 'détail') + ' (jours des fixes, opérations pointées' + (n.qui ? ', à qui elles sont' : '') + (n.avances ? ', qui a payé' : '') + (n.abonnements ? ', abonnements' : '') + ')');
   if (n.urssaf) parts.push(plural(n.urssaf, 'paiement') + ' de l\'URSSAF');
   if (n.hebdo) parts.push(plural(n.hebdo, 'fixe') + ' chaque semaine');
   if (n.categories) parts.push(plural(n.categories, 'catégorie') + ' corrigée' + (n.categories > 1 ? 's' : ''));
@@ -5673,6 +5700,7 @@ function countTxt(n) {
   if (n.budgets) parts.push(plural(n.budgets, 'budget'));
   if (n.buts) parts.push(plural(n.buts, 'but') + ' d\'épargne');
   if (n.notes) parts.push(plural(n.notes, 'note'));
+  if (n.remboursements) parts.push(plural(n.remboursements, 'remboursement') + ' entre vous');
   return joinFr(parts);
 }
 function applyRestore(plan) {
@@ -6730,7 +6758,7 @@ $('#imp-bank').addEventListener('change', e => impFile(e.target, 'bank'));
 // - Une copie complète du compte est faite avant (Google Drive si activé, sinon fichier) ; si elle échoue, rien n'est effacé.
 // - Une période : opérations (`entries`), épargne (`epargne`), remboursements en plus d'une dette (`dettes-versements`,
 //   patch 10 ; les dettes restent, comme les fixes) et soldes notés (`soldes`) datés dedans, leurs `pointages`
-//   et `qui` (patch 13), paiements URSSAF (`urssaf`) des périodes entièrement comprises et notes (`notes`, patch 12) des mois compris. Jamais les
+//   `qui` (patch 13) et `avances` (patch 17), `remboursements` entre vous datés dedans, paiements URSSAF (`urssaf`) des périodes entièrement comprises et notes (`notes`, patch 12) des mois compris. Jamais les
 //   fixes (`recurring`, `periodiques`, `hebdo`, `jours`), les catégories corrigées, les budgets ni les buts d'épargne. « Annuler » réécrit les documents tels qu'ils étaient (gardés en mémoire).
 // - Tout remettre à zéro : toutes les collections de `users/{uid}`, puis `meta/settings` en dernier (→ premier démarrage
 //   guidé) ; jamais `allowlist`, `admins` ni `demandes`. « SUPPRIMER » à taper. Retour possible par « Remettre une copie ».
@@ -6766,6 +6794,7 @@ function erPlan(acc, kind, v) {
   const ops = new Set(del.filter(([c]) => c === 'entries' || c === 'epargne' || c === 'dettes-versements').map(([, d]) => d.id));
   pick('pointages', (o, id) => ops.has(id));
   pick('qui', (o, id) => ops.has(id)); // patch 13 ; les personnes du foyer restent
+  pick('avances', (o, id) => ops.has(id)); pick('remboursements', o => inP(o.date)); // patch 17 ; les abonnements restent, comme les fixes
   // Dette finie grâce à un remboursement effacé : ses mensualités reprendraient, on le dit avant.
   const gone = new Set(del.filter(([c]) => c === 'dettes-versements').map(([, d]) => d.id)), rep = [];
   if (gone.size) {
@@ -6785,6 +6814,7 @@ function erTxt(del, tout) {
   if (n.soldes) p.push(plural(n.soldes, 'solde') + ' noté' + (n.soldes > 1 ? 's' : ''));
   if (n.urssaf) p.push(plural(n.urssaf, 'paiement') + ' URSSAF');
   if (n.notes) p.push(plural(n.notes, 'note'));
+  if (n.remboursements) p.push(plural(n.remboursements, 'remboursement') + ' entre vous');
   if (tout && n.budgets) p.push(plural(n.budgets, 'budget'));
   if (tout && n.buts) p.push(plural(n.buts, 'but') + ' d\'épargne');
   if (tout) p.push('tes réglages');

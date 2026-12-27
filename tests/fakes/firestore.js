@@ -99,7 +99,8 @@ export function onSnapshot(ref, opts, next, err) {
   const l = { ref, next, err, prev: null };
   listeners.add(l);
   if (interdit(ref.path)) { setTimeout(() => { if (listeners.delete(l) && err) err(REFUS()); }, 0); return () => { listeners.delete(l); }; }
-  setTimeout(() => { if (listeners.has(l)) next(snapForListener(l)); }, 0);
+  // `__PFLOW_LENT__` : réponse du serveur lente (ms) pour une recherche (les opérations d'une année).
+  setTimeout(() => { if (listeners.has(l)) next(snapForListener(l)); }, (ref.filters && window.__PFLOW_LENT__) || 0);
   return () => { listeners.delete(l); };
 }
 function notify() {

@@ -35,6 +35,8 @@ export function closePop(silent) {
   window.removeEventListener('resize', onResize);
   const done = () => { p.scrim.remove(); p.box.remove(); };
   // Patch 14 : la fenêtre retourne dans le bouton d'où elle est sortie.
+  // Son fond est peut-être sur un calque à part (hauteur changée) : il le reprend, sinon le fondu de fermeture enlèverait le flou d'un coup.
+  if (p.box.classList.contains('mv-sansdos')) { p.box.classList.remove('mv-sansdos'); p.box.querySelectorAll('.mv-dos').forEach(e => e.remove()); }
   const mv = cfg.mv && cfg.mv() && p.orig;
   if (mv) p.box.style.transformOrigin = p.orig;
   const a = mv ? anim(p.box, [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'scale(.62)', offset: 0.55 }, { opacity: 0, transform: 'scale(.24)' }], { duration: 200, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }) : anim(p.box, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(' + (p.below ? -6 : 6) + 'px) scale(.97)' }], { duration: 160, easing: EASE_IN, fill: 'forwards' });

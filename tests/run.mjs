@@ -30,6 +30,8 @@ execFileSync(process.execPath, ['tests/icones.mjs'], { cwd: ROOT, stdio: 'inheri
 execFileSync(process.execPath, ['tests/foyer.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : calcul du foyer
 execFileSync(process.execPath, ['tests/commu.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : idées et suivi
 execFileSync(process.execPath, ['tests/sw.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : cache de l'appli web
+execFileSync(process.execPath, ['tests/avances.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : qui doit combien à qui
+execFileSync(process.execPath, ['tests/abonnements.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : abonnements
 execFileSync(process.execPath, ['tests/calcul.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : arrondi commun
 execFileSync(process.execPath, ['tests/textes.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 15 : textes légaux
 
@@ -526,7 +528,7 @@ async function scenarioSauvegardes(cfg, fx, tag) {
   const file = join(OUT, tag.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '-sauvegarde.json');
   await dl.saveAs(file);
   const bk = JSON.parse(readFileSync(file, 'utf8'));
-  check(bk.app === 'P-Flow' && bk.format === 8 && bk.dataVersion === (Number(fx.docs['users/uid-test/meta/settings'].dataVersion) || 1) && bk.entries.length === NB.entries && bk.recurring.length === NB.recurring, 'export : toutes les opérations et tous les fixes');
+  check(bk.app === 'P-Flow' && bk.format === 9 && bk.dataVersion === (Number(fx.docs['users/uid-test/meta/settings'].dataVersion) || 1) && bk.entries.length === NB.entries && bk.recurring.length === NB.recurring, 'export : toutes les opérations et tous les fixes');
   // Patch 4 : format 4, avec les paiements de l'URSSAF (liste vide s'il n'y en a pas).
   check(Array.isArray(bk.urssaf) && bk.urssaf.length === (NB.urssaf || 0), 'export : paiements de l\'URSSAF (' + (NB.urssaf || 0) + ')');
   check(bk.periodiques.length === (NB.periodiques || 0) && bk.epargne.length === (NB.epargne || 0), 'export : fixes non mensuels et épargne (' + bk.periodiques.length + ', ' + bk.epargne.length + ')');
@@ -2317,7 +2319,7 @@ async function scenarioPatch8(cfg, fx, tag) {
   const w0 = await page.evaluate(() => window.__PFLOW_DB__.writes());
   await page.waitForTimeout(400);
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === w0, 'rien n\'est effacé avant « Effacer »');
-  const avecQui = ks => ks.concat(userKeys.filter(k => k.startsWith(U + 'qui/') && ks.some(x => /\/(entries|epargne|dettes-versements)\//.test(x) && x.split('/').pop() === k.split('/').pop()))); // patch 13 : « Qui ? » part avec l'opération
+  const avecQui = ks => ks.concat(userKeys.filter(k => (k.startsWith(U + 'qui/') || k.startsWith(U + 'avances/')) && ks.some(x => /\/(entries|epargne|dettes-versements)\//.test(x) && x.split('/').pop() === k.split('/').pop()))); // patch 13 : « Qui ? » part avec l'opération ; patch 17 : qui l'a payée aussi
   const MARS = avecQui(['entries/e1', 'entries/e2', 'entries/e3', 'epargne/ep2', 'epargne/ep3', 'epargne/ep5', 'epargne/ep6', 'soldes/s1', 'soldes/s2', 'pointages/e3'].concat(DVT ? ['dettes-versements/dv1'] : [], userKeys.some(k => k.includes('/notes/')) ? ['notes/2026-03'] : []).map(k => U + k));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, MARS, 'mars effacé');
@@ -2348,8 +2350,8 @@ async function scenarioPatch8(cfg, fx, tag) {
   await page.click('#ctx [data-act="er-menu"]');
   await page.click('.pop [role="option"][data-v="er"]');
   await until(page, () => /Seront effacés/.test((document.getElementById('er-body') || {}).textContent || ''), null, 'Effacer 2026 : récapitulatif');
-  check(clean(await page.locator('#er-body').innerText()).includes('6opérations,' + DVT + '6mouvementsd\'épargne,2soldesnotés' + (NVT.includes('note') && NVT.includes('1note') ? ',2paiementsURSSAFet1note' : 'et2paiementsURSSAF')), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
-  const Y = avecQui(userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements|notes)\//.test(k)));
+  check(clean(await page.locator('#er-body').innerText()).includes('6opérations,' + DVT + '6mouvementsd\'épargne,2soldesnotés' + (NVT.includes('note') && NVT.includes('1note') ? ',2paiementsURSSAF' + (userKeys.some(k => k.includes('/remboursements/')) ? ',1noteet1remboursemententrevous' : 'et1note') : 'et2paiementsURSSAF')), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
+  const Y = avecQui(userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements|notes|remboursements)\//.test(k)));
   await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, Y, '2026 effacée');
   db = await dump(page);
@@ -2402,7 +2404,7 @@ async function scenarioPatch8(cfg, fx, tag) {
   await page.click('[data-act="er-do"]');
   await until(page, k => !(k in window.__PFLOW_DB__.dump()), U + 'entries/e4', 'le 12 février effacé');
   db = await dump(page);
-  check(userKeys.filter(k => k !== U + 'entries/e4' && k !== S0).every(k => JSON.stringify(db[k]) === JSON.stringify(fx.docs[k])), 'jour : rien d\'autre ne bouge (e5 du 3 février gardée)');
+  check(userKeys.filter(k => k !== U + 'entries/e4' && k !== U + 'avances/e4' && k !== S0).every(k => JSON.stringify(db[k]) === JSON.stringify(fx.docs[k])), 'jour : rien d\'autre ne bouge (e5 du 3 février gardée)');
   const up = (opts.drive && opts.drive.files || []).filter(f => !f.folder);
   check(up.length === 1 && JSON.parse(up[0].content).entries.length === 6, 'jour : copie complète envoyée sur Google Drive avant');
   noErr(errors, 'effacer un jour');
@@ -2998,7 +3000,7 @@ async function scenarioPatch13(cfg, fx, tag) {
   ({ ctx, page, errors } = await open(cfg, fx.docs, D)); await waitApp(page); await reglages(page, 'donnees');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="backup-export"]')]);
   const file = join(OUT, tag.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '-patch13.json'); await dl.saveAs(file);
-  const bk = JSON.parse(readFileSync(file, 'utf8')); check(bk.format === 8 && bk.qui.length === E.nb.qui && bk.settings.foyer.membres.mB.nom === 'Bob', 'copie : personnes et attributions dedans');
+  const bk = JSON.parse(readFileSync(file, 'utf8')); check(bk.format === 9 && bk.qui.length === E.nb.qui && bk.settings.foyer.membres.mB.nom === 'Bob', 'copie : personnes et attributions dedans');
   // Effacer mars : les attributions des opérations effacées partent avec elles, celles des fixes et les personnes restent
   await vue(page, 'mois'); await page.click('#ctx [data-act="er-menu"]'); await page.locator('.pop [role="option"]', { hasText: 'Effacer' }).click();
   await until(page, () => !!document.querySelector('[data-act="er-do"]'), null, 'effacer mars : récapitulatif');

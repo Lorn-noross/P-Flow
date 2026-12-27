@@ -392,7 +392,9 @@ export function passage(el, dir, fait, vite, change) {
   const N = (change ? el.parentElement : el).getBoundingClientRect(), g = G.style; g.left = R.left - x - N.left + 'px'; g.top = R.top - N.top + 'px'; if (!change) { g.width = R.width + 'px'; el.appendChild(G); }
   const b = H.anim(G, [{ transform: 'translateX(' + x + 'px)', opacity: op }, { transform: 'translateX(' + (x - dir * loin) + 'px)', opacity: 0 }], { duration: vite ? 220 : 170, easing: 'cubic-bezier(.3,.2,.5,1)', fill: 'forwards' });
   if (b) b.finished.then(() => { ote(); b.cancel(); }, ote); else ote();
-  PAS++; const fp = () => { PAS--; }; new Promise(ok => quandPose(ok)).then(fp, fp);
+  // Une fois posé, la photo de l'ancien écran est jetée. Avant, elle servait encore pendant près d'une seconde : des données arrivées à ce moment-là
+  // (année pas encore chargée) refaisaient voir l'ancienne année d'un coup, montant en double (vidéo du 27/12/2026).
+  PAS++; const fp = () => { if (!--PAS) memorise(false); }; if (MVT) FILE.push(fp); else Promise.resolve().then(fp);
 }
 // Le nouvel écran se dessine un bloc par image, encore invisible : jamais tout d'un coup, ce qui figerait la goutte en route. Ce qui est sous l'écran
 // attend que tout soit posé. `mv-attend` : découpé à rien (mouvement.css), donc rien à dessiner, mais toujours là pour le reste du code (didacticiel,
