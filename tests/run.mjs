@@ -164,6 +164,7 @@ async function open(cfg, docs, opts = {}) {
   if (opts.refuse && !opts.android) await page.addInitScript(r => { window.__PFLOW_REFUSE__ = r; }, opts.refuse); // patch 13 : règles d'avant
   if (opts.vide) await page.addInitScript(() => { window.__PFLOW_VIDE__ = f => f.some(x => x.op === '<=' && x.value < '2025-10'); });
   if (opts.lance || opts.verrou) await page.addInitScript(([l, v]) => { window.__LANCE__ = l; if (v) window.__VERROU__ = v; }, [opts.lance, opts.verrou]); // patch 17 : ouverte depuis un raccourci ; réponse du verrou
+  if (opts.perm) await page.addInitScript(v => { window.__AUTOR__ = v; }, opts.perm); // notifications déjà autorisées
   // Patch 10 : appli Android simulée (vrai @capacitor/core, pont natif factice) ; window.__NATIF__ = appels reçus.
   if (opts.android) await page.addInitScript(refuse => {
     const m = (names, rtype = 'promise') => names.map(name => ({ name, rtype }));
@@ -172,7 +173,7 @@ async function open(cfg, docs, opts = {}) {
     window.__PREVUES__ = []; window.__AUTOR__ = window.__AUTOR__ || 'prompt';
     const notif = (f, o) => { if (f === 'requestPermissions') window.__AUTOR__ = window.__PERM__ || 'granted'; if (f === 'schedule') window.__PREVUES__.push(...o.notifications); if (f === 'cancel') window.__PREVUES__ = window.__PREVUES__.filter(x => !x.schedule || !o.notifications.some(y => y.id === x.id)); return f === 'getPending' ? { notifications: window.__PREVUES__.filter(x => x.schedule).map(x => ({ id: x.id })) } : /Permissions/.test(f) ? { display: window.__AUTOR__ } : {}; };
     const call = (p, f, o) => { window.__NATIF__.push({ p, f, o }); return refuse.includes(f) ? Promise.reject(new Error('refusé')) : Promise.resolve(f === 'setSystemBars' ? { top: 24 } : f === 'authenticate' && window.__VERROU__ ? window.__VERROU__ : p === 'LocalNotifications' ? notif(f, o) : f === 'getLaunchUrl' ? { url: window.__LANCE__ } : {}); };
-    window.Capacitor = { nativePromise: call, nativeCallback: (p, f, o) => { call(p, f, o); return Promise.resolve('cb'); }, PluginHeaders: [
+    window.Capacitor = { nativePromise: call, nativeCallback: (p, f, o, cb) => { if (f === 'addListener' && o) (window.__ECOUTE__ = window.__ECOUTE__ || {})[o.eventName] = cb; call(p, f, o); return Promise.resolve('cb'); }, PluginHeaders: [
       { name: 'PFlowNative', methods: m(['authorizeDrive', 'saveFile', 'openUpdatePage', 'setSystemBars', 'authenticate', 'setPrivacy']) },
       ...['App', 'Keyboard'].map(name => ({ name, methods: [...m(['addListener'], 'callback'), ...m(['removeListener', 'exitApp', 'getInfo', 'getLaunchUrl'])] })),
       { name: 'LocalNotifications', methods: [...m(['addListener'], 'callback'), ...m(['removeListener', 'schedule', 'cancel', 'getPending', 'checkPermissions', 'requestPermissions', 'createChannel'])] } ] }; // patch 17
@@ -2357,8 +2358,8 @@ async function scenarioPatch8(cfg, fx, tag) {
   await page.click('#ctx [data-act="er-menu"]');
   await page.click('.pop [role="option"][data-v="er"]');
   await until(page, () => /Seront effacés/.test((document.getElementById('er-body') || {}).textContent || ''), null, 'Effacer 2026 : récapitulatif');
-  check(clean(await page.locator('#er-body').innerText()).includes('6opérations,' + DVT + '6mouvementsd\'épargne,2soldesnotés' + (NVT.includes('note') && NVT.includes('1note') ? ',2paiementsURSSAF' + (userKeys.some(k => k.includes('/remboursements/')) ? ',1noteet1remboursemententrevous' : 'et1note') : 'et2paiementsURSSAF')), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
-  const Y = avecQui(userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements|notes|remboursements)\//.test(k)));
+  check(clean(await page.locator('#er-body').innerText()).includes('6opérations,' + DVT + '6mouvementsd\'épargne,2soldesnotés' + (NVT.includes('note') && NVT.includes('1note') ? ',2paiementsURSSAFet1note' : 'et2paiementsURSSAF')), 'année : 6 opérations, 6 mouvements d\'épargne, 2 soldes, 2 paiements URSSAF');
+  const Y = avecQui(userKeys.filter(k => /\/(entries|epargne|soldes|pointages|urssaf|dettes-versements|notes)\//.test(k))); // patch 17 : le dernier « C'est remboursé » reste, il a réglé le loyer (un fixe, qui reste)
   await Promise.all([page.waitForEvent('download'), page.click('[data-act="er-do"]')]);
   await until(page, ks => { const d = window.__PFLOW_DB__.dump(); return ks.every(k => !(k in d)); }, Y, '2026 effacée');
   db = await dump(page);

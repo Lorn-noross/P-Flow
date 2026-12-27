@@ -32,14 +32,17 @@ export function normFoyer(f, couleurs) {
 }
 // À qui va un revenu sans « Qui ? », noté le `c` (ms) : la première personne présente ce jour-là ; soumis à l'URSSAF : le premier
 // auto-entrepreneur de ce jour-là. '' = personne (commun).
+const la = (m, c) => (m.off ? c < (m.retire || Infinity) : !(m.retire && c >= m.retire && c < m.retour));
 export function parDefaut(membres, c, urssaf) {
-  const la = m => (m.off ? c < (m.retire || Infinity) : !(m.retire && c >= m.retire && c < m.retour));
   // Auto-entrepreneur à la date c : depuis `proDebut`, ou avant `proFin` (arrêté, puis peut-être repris plus tard).
   const pro = m => { const d = m.proDebut || 0, f = m.proFin || 0; return m.pro ? c >= d || c < f : c < f && (c >= d || d > f); };
-  const L = membres.filter(la);
+  const L = membres.filter(m => la(m, c));
   if (!L.length) return '';
   return ((urssaf && L.find(pro)) || L[0]).id;
 }
+// Personnes du foyer à la date c (ms) : déjà ajoutées, pas encore parties (patch 17). Une dépense avancée se partage entre celles-là : ajouter ou
+// retirer quelqu'un ne change jamais ce qui était déjà dû.
+export const presents = (membres, c) => membres.filter(m => la(m, c) && m.createdAt <= c).map(m => m.id);
 // Taux propre à une personne pour l'année y (repris de la dernière année réglée avant, sinon de la première), ou null.
 export function tauxPropre(m, y) {
   const ks = Object.keys((m && m.taux) || {}).map(Number).sort((a, b) => a - b);

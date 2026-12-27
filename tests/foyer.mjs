@@ -1,5 +1,5 @@
 // Calcul du foyer (patch 13), sans navigateur : node tests/foyer.mjs
-import { normFoyer, nomPropre, tauxPropre, parDefaut, repartir, partsMois, partsTotal } from '../src/foyer.js';
+import { normFoyer, nomPropre, tauxPropre, parDefaut, presents, repartir, partsMois, partsTotal } from '../src/foyer.js';
 let ok = 0, ko = 0;
 const eq = (a, b, msg) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x === y) ok++; else { ko++; console.log('ÉCHEC', msg, '\n  obtenu  ' + x + '\n  attendu ' + y); } };
 const COUL = ['bleu', 'rose', 'turquoise'], sum = (P, k) => Math.round(P.reduce((a, p) => a + p[k], 0) * 100) / 100;
@@ -63,6 +63,10 @@ const P3 = [{ id: 'a', pro: true, proFin: 10, proDebut: 20 }, { id: 'b', pro: tr
 eq([5, 15, 25].map(c => qui(P3, c, true)), ['a', 'b', 'a'], 'arrêtée puis reprise');
 eq([5, 15, 25].map(c => qui(P4, c, true)), ['b', 'a', 'b'], 'commencée puis arrêtée');
 eq(normFoyer({ membres: { a: { nom: 'A', proDebut: 7 } } }, COUL).membres[0].proDebut, 7, 'date gardée à la lecture');
+
+// Personnes présentes à une date (patch 17, « Entre vous ») : ajoutée le 50, partie le 80, revenue le 90
+const G = normFoyer({ membres: { a: { nom: 'A', createdAt: 1 }, b: { nom: 'B', createdAt: 2 }, s: { nom: 'S', createdAt: 50 }, p: { nom: 'P', createdAt: 3, off: true, retire: 80 }, r: { nom: 'R', createdAt: 4, retire: 80, retour: 90 } } }, COUL).membres;
+eq([10, 60, 85, 95].map(c => presents(G, c).join('')), ['abpr', 'abprs', 'abs', 'abrs'], 'présents à une date'); eq(presents(G, 0), [], 'personne encore');
 
 console.log(ko ? ko + ' échec(s), ' + ok + ' réussies' : ok + ' vérifications du foyer réussies');
 process.exit(ko ? 1 : 0);

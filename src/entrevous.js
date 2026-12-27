@@ -2,27 +2,32 @@
 // avances.js. Trois morceaux : « Payé par » dans la fenêtre du +, la carte de l'écran Mois (mois en cours), et son détail.
 import { COMMUN } from './foyer.js';
 import { trouve } from './calcul.js';
-import { payeur, avecPalier, avanceOk, rembOk, dernierRemb, depuisMois, quittes } from './avances.js';
+import { payeur, avecPalier, avanceOk, rembOk, dernierRemb, depuisMois, regle, quittes } from './avances.js';
 
 const NB = '\u00a0';
 // o : ce que main.js prête (état, base, petites fonctions d'affichage).
 export function creer(o) {
-  const { $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, dShort, MONTHS, pYM, foyer, foyerOn, quiOf, monthData, partsDuMois, isDette, fixeDate, entCovered, avatar, infoBtn, infoBubble, openPanel, closePanel, blocked, write, toastUndo, plain, ucol, doc, setDoc, deleteDoc, fold, clair, r2, ROW_ACT } = o;
+  const { $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, dShort, MONTHS, pYM, foyer, foyerOn, quiOf, monthData, partsDuMois, presents, isDette, fixeDate, entCovered, avatar, infoBtn, infoBubble, openPanel, closePanel, blocked, write, toastUndo, plain, ucol, doc, setDoc, deleteDoc, fold, clair, r2, ROW_ACT } = o;
   const nom = id => { const m = foyer().par.get(id); return m ? m.nom : '?'; };
 
   /* ----- le compte ----- */
+  const datesDe = (it, m) => (it.kind === 'entry' ? [it.date] : it.kind === 'heb' ? it.dates : [fixeDate(it, m)]);
+  // Part de chacun pour une dépense du jour d, notée le `at` : entre les personnes du foyer à ce moment-là, celle qui a payé toujours comprise.
+  function poidsDe(m, d, at, qui) {
+    const c = Math.max(Number(at) || 0, new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1).getTime()), ids = presents(foyer().all, c);
+    if (!ids.includes(qui)) ids.push(qui);
+    return Object.fromEntries((partsDuMois(m, true, ids) || []).map(p => [p.id, p.part]));
+  }
   // Dépenses communes avancées depuis le dernier « C'est remboursé », et ce que chacun doit. null : personne n'a rien avancé.
   function etat() {
     if (!foyerOn() || !S.avances.length && !S.rembs.length) return null;
     const R = dernierRemb(S.rembs), L = [], debut = depuisMois(S.avances, R);
     for (let m = debut; m && m <= CUR; m = addM(m, 1)) {
       if (!entCovered(m)) return null; // pas encore chargé : on n'affiche rien plutôt qu'un compte faux
-      const P = partsDuMois(m, true) || [], poids = Object.fromEntries(P.map(p => [p.id, p.part]));
       for (const it of monthData(m).items) {
         if (it.type !== 'depense' || isDette(it) || quiOf(it)) continue;
         const p = payeur(trouve(S.avances, it.id), m); if (!p || !foyer().par.has(p.membre)) continue;
-        const dates = it.kind === 'entry' ? [it.date] : it.kind === 'heb' ? it.dates : [fixeDate(it, m)];
-        for (const d of dates) L.push({ it, date: d, amount: Number(it.kind === 'heb' ? it.unit : it.amount) || 0, membre: p.membre, at: p.at, poids });
+        for (const d of datesDe(it, m)) L.push({ it, date: d, amount: Number(it.kind === 'heb' ? it.unit : it.amount) || 0, membre: p.membre, at: p.at, poids: poidsDe(m, d, p.at, p.membre) });
       }
     }
     const Q = quittes(L, R, TODAY); return R || Q.ops.length ? Object.assign({ R }, Q) : null;
@@ -31,16 +36,16 @@ export function creer(o) {
   const depuis = E => (E.R ? 'Depuis le ' + dShort(E.R.date) : E.ops.length ? 'Depuis le ' + dShort(E.ops.map(l => l.date).sort()[0]) : '');
 
   /* ----- la carte (Mois) ----- */
-  let vue = false;
+  let vu = null; // mois affiché la dernière fois : elle n'apparaît d'elle-même que si l'écran était déjà là (sinon elle arrive avec lui)
   function carte(m, ok) {
-    const el = $('#ev-card'); if (!ok && !el.hidden) return; // données en route : la carte garde sa place
-    const E = ok && m === CUR ? etat() : null; el.hidden = !E; if (!E) { vue = false; return; }
+    const el = $('#ev-card'), was = !el.hidden; if (!ok && was) return; // données en route : la carte garde sa place
+    const E = ok && m === CUR ? etat() : null, la = vu === m; el.hidden = !E; if (ok) vu = m; if (!E) return;
     pose(el, '<div class="ep-head"><span class="eh-l"><h3>Entre vous</h3>' + infoBtn('ev', 'Entre vous') + '</span></div>' +
       infoBubble('ev', 'Les dépenses communes que l\'un de vous a payées, partagées comme dans « Part de chacun ». Dans le +, choisis « Payé par ».') +
       (E.du.length ? E.du.map(d => '<div class="row static">' + avatar(d.de) + '<span class="row-main"><span class="row-label">' + phrase(d) + '</span><span class="row-meta">' + esc(depuis(E)) + '</span></span><span class="ep-total">' + eur(d.montant) + '</span></div>').join('')
         : '<p class="hint">' + 'Vous êtes quittes.' + (E.R ? ' Dernier remboursement le ' + esc(dShort(E.R.date)) + '.' : '') + '</p>') +
       '<div class="btn-row">' + (E.du.length && !S.readOnly ? '<button type="button" class="btn primary sm" data-act="ev-regle">C\'est remboursé</button>' : '') + '<button type="button" class="btn ghost sm" data-act="ev-detail">Détail</button></div>');
-    if (!vue) riseIn(el); vue = true;
+    if (!was && la) riseIn(el);
   }
   /* ----- le détail ----- */
   const DT = { armed: false };
@@ -71,16 +76,20 @@ export function creer(o) {
   /* ----- « Payé par » dans la fenêtre du + ----- */
   // F.pp : '' = argent commun (rien à rendre), id = cette personne, null = sans objet (pas de foyer, ou dépense de quelqu'un).
   const concerne = () => F.type === 'depense' && F.qui === '' && foyerOn();
-  // Mois à partir duquel ça compte : celui de l'opération ; pour un fixe, ce mois-ci (ou son départ, s'il est plus tard) : le passé ne change pas.
+  // Mois à partir duquel ça compte : celui de l'opération ; pour un fixe, ce mois-ci (ou son départ, s'il est plus tard) : le passé ne change pas,
+  // et ce mois-ci non plus s'il est déjà remboursé (sinon il serait dû une deuxième fois).
   function moisOp() {
-    const m = (F.freq === 'once' || F.freq === 'semaine' ? $('#f-date') : $('#f-start')).value.slice(0, 7);
-    return F.freq === 'once' || (F.mode === 'new' && m > CUR) ? m : CUR;
+    if (F.freq === 'once') return $('#f-date').value.slice(0, 7);
+    const neuf = F.mode === 'new', dep = String(neuf ? (F.freq === 'semaine' ? $('#f-date') : $('#f-start')).value : F.orig.start || '').slice(0, 7), m = dep > CUR ? dep : CUR;
+    if (neuf) return m;
+    const R = dernierRemb(S.rembs), p = R && payeur(trouve(S.avances, F.orig.id), m), it = p && monthData(m).items.find(x => x.id === F.orig.id);
+    return it && datesDe(it, m).some(d => regle({ date: d, at: p.at }, R)) ? addM(m, 1) : m;
   }
   function devine() {
     if (!concerne()) { F.pp = null; return; }
     if (F.ppTouched && F.pp != null) return;
     let p = null;
-    if (F.mode !== 'new') p = payeur(trouve(S.avances, F.orig.id), F.mode === 'edit-entry' ? F.orig.month : CUR);
+    if (F.mode !== 'new') p = payeur(trouve(S.avances, F.orig.id), F.mode === 'edit-entry' ? F.orig.month : moisOp());
     else { // comme la dernière dépense du même libellé
       const l = fold($('#f-label').value); let best = null;
       if (l) for (const L of [S.entries, S.recurring, S.periodiques, S.hebdo]) for (const it of L) if (it.type === 'depense' && fold(it.label) === l && (!best || (Number(it.createdAt) || 0) >= (Number(best.createdAt) || 0))) best = it;
@@ -98,7 +107,8 @@ export function creer(o) {
   function apercu(a) { const t = texte(a), p = $('#f-pp-txt'); p.hidden = !t; if (t) p.innerHTML = t; }
   function texte(a) {
     if (!F.pp || F.type !== 'depense') return null;
-    const m = moisOp(), autres = (partsDuMois(m > CUR ? CUR : m, true) || []).filter(p => p.id !== F.pp && p.part > 0), quand = F.freq === 'once' ? '' : ', à chaque fois, dès ' + MONTHS[pYM(m).m - 1];
+    const m = moisOp(), la = F.mode === 'new' ? null : payeur(trouve(S.avances, F.orig.id), m), W = poidsDe(m > CUR ? CUR : m, F.freq === 'once' ? $('#f-date').value : m + '-01', la ? la.at : Date.now(), F.pp);
+    const s = Object.values(W).reduce((x, y) => x + y, 0) || 1, autres = Object.keys(W).filter(id => id !== F.pp && W[id] > 0).map(id => ({ id, part: W[id] / s })), quand = F.freq === 'once' ? '' : ', à chaque fois, dès ' + MONTHS[pYM(m).m - 1];
     if (!autres.length) return null;
     if (autres.length === 1) return esc(nom(autres[0].id)) + ' devra ' + (a > 0 ? '<b>' + esc(clair(() => eur(r2(a * autres[0].part)))) + '</b>' : 'sa part') + ' à ' + esc(nom(F.pp)) + quand + '.';
     return 'Chacun devra sa part à ' + esc(nom(F.pp)) + quand + '.';

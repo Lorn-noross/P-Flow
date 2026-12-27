@@ -10,12 +10,12 @@ import {
   sendPasswordResetEmail, signOut, GoogleAuthProvider, signInWithPopup, signInWithCredential, reload,
 } from 'firebase/auth';
 import {
-  collection, doc, query, where, onSnapshot, setDoc, addDoc, deleteDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch,
+  collection, doc, query, where, onSnapshot, setDoc, addDoc, deleteDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
 import { r2, trouve, calcule, phrase } from './calcul.js';
 import { DETTE_MAX, detteOk, versementOk, mensAt, mensPour, echeancier, payeAu, resteAu } from './dettes.js';
 import { calculeReperes, choisitRepere, niveaux, couleursAnneau, parMois } from './reperes.js';
-import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, parDefaut, partsMois, partsTotal } from './foyer.js';
+import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, parDefaut, presents, partsMois, partsTotal } from './foyer.js';
 import { avanceOk, rembOk, payeur, dernierRemb, depuisMois } from './avances.js';
 import { creer as creerEntreVous } from './entrevous.js';
 import { abOk } from './abonnements.js';
@@ -722,12 +722,12 @@ function rateQui(id, y) { const t = foyer().propre && id ? tauxPropre(foyer().pa
 const rateIt = (it, y) => rateQui(foyer().qui.get(it.id), y);
 // Part de chacun pour le mois m (null : une seule personne). Une personne retirée ne compte que les mois où elle a des opérations.
 // seul : aussi les mois où une seule personne est présente (cumul de l'écran Année : sinon ils manqueraient au total).
-function partsDuMois(m, seul) {
+function partsDuMois(m, seul, gens) { // gens : partager entre ces personnes-là (« Entre vous ») ; sinon, celles d'aujourd'hui
   const f = foyer(); if (!f.multi) return null;
   const d = monthData(m), y = pYM(m).y, L = [];
   for (const it of d.items) { const a = Number(it.amount) || 0, rev = it.type === 'revenu'; L.push({ t: rev ? 'rev' : 'dep', a, qui: quiOf(it), u: rev && it.urssaf && isPro() ? a * rateIt(it, y) / 100 : 0 }); }
   for (const e of d.eps.concat(d.autos)) L.push({ t: 'ep', a: (e.op === 'retrait' ? -1 : 1) * (Number(e.amount) || 0), qui: quiOf(e) });
-  const ids = f.all.filter(x => !x.off || L.some(l => l.qui === x.id)).map(x => x.id);
+  const ids = gens || f.all.filter(x => !x.off || L.some(l => l.qui === x.id)).map(x => x.id);
   return ids.length > (seul ? 0 : 1) ? partsMois(ids, S.settings.foyer.partage, L, d.urssaf) : null;
 }
 // Date jusqu'à laquelle on compte ce qui est payé : aujourd'hui pour le mois en cours, sinon la fin du mois m.
@@ -1200,7 +1200,10 @@ function ajoutDepuis(u) { const m = /^(?:pofly:|\?ajout=)(depense|revenu)$/.exec
 function ajoutPret() {
   if (!AJ.t || !S.ready) return;
   if (isLocked() || document.hidden || $('#app').hidden || !$('#s-onboard').hidden) { if (++AJ.n < 900) setTimeout(ajoutPret, 400); else AJ.t = null; return; }
-  const type = AJ.t; AJ.t = null; if (S.view !== 'mois') setView('mois'); openSheet({ mode: 'new', type });
+  const type = AJ.t; if (layerOpen(bg) && F.mode === 'new' && F.type === type) { AJ.t = null; return; } // déjà ouverte : on continue
+  // Autre chose est ouvert : on le ferme d'abord ; ce qui était tapé attend en brouillon.
+  if (layerOpen(bg) || layerOpen(pbg) || popOpen()) { if (popOpen()) closePop(true); if (layerOpen(pbg)) closePanel(); if (layerOpen(bg)) closeSheet(true); setTimeout(ajoutPret, 500); return; }
+  AJ.t = null; if (S.view !== 'mois') setView('mois'); openSheet({ mode: 'new', type });
 }
 if (isNative) {
   CapApp.addListener('appUrlOpen', e => ajoutDepuis(e && e.url));
@@ -4337,7 +4340,7 @@ function syncSheet(muet) {
   const del = $('#f-delete'); del.hidden = isNew; del.classList.remove('armed'); F.armed = false;
   del.textContent = hist ? 'Supprimer aussi des mois passés' : 'Supprimer';
   const stop = $('#f-stop');
-  if (fixe) { stop.hidden = false; stop.textContent = F.orig.end ? 'Reprendre' : 'Arrêter après ' + MONTHS[pYM(F.ctx).m - 1]; }
+  if (fixe) { stop.hidden = !!F.orig.end && dejaRepris(F.orig); stop.textContent = F.orig.end ? 'Reprendre' : 'Arrêter après ' + MONTHS[pYM(F.ctx).m - 1]; }
   else stop.hidden = true;
   stop.classList.toggle('lead', hist);
   sheetHints();
@@ -4365,7 +4368,9 @@ function guessUrssaf() {
 }
 // Phrases sous le formulaire d'un fixe. « Ce changement compte à partir de… » seulement quand quelque chose qui compte a changé
 // (montant, type, URSSAF ou fréquence), pas dès qu'on ouvre le fixe pour le regarder (patch 3).
-const repriseTxt = o => 'Reprendre : compte de nouveau ' + aPartir(reprise()) + (o.end >= addM(reprise(), -1) ? '. ' : ', les mois d\'arrêt restent vides. ');
+// Déjà repris (ou remplacé par un nouveau montant) : le reprendre encore le compterait deux fois.
+const dejaRepris = o => [S.recurring, S.periodiques, S.hebdo].some(L => L.some(x => x.id !== o.id && x.type === o.type && fold(x.label) === fold(o.label) && (!x.end || x.end >= CUR) && String(x.start || '').slice(0, 7) > o.end));
+const repriseTxt = o => dejaRepris(o) ? 'Il a déjà repris\u00a0: un fixe du même nom compte aujourd\'hui. ' : 'Reprendre : compte de nouveau ' + aPartir(reprise()) + (o.end >= addM(reprise(), -1) ? '. ' : ', les mois d\'arrêt restent vides. ');
 function sheetHints() { clair(() => sheetHints0()); } // ce qu'on tape reste lisible
 function sheetHints0() {
   const hint = $('#f-hint'), hints = [];
@@ -4378,7 +4383,7 @@ function sheetHints0() {
     const changed = (a > 0 && a !== Number(o.amount)) || F.type !== o.type || urs !== !!o.urssaf;
     if (changed && st0 < F.ctx && (!o.end || o.end >= F.ctx) && nd === o.start) hints.push('Ce changement compte ' + aPartir(F.ctx) + '. Les mois d\'avant gardent ' + eur(o.amount) + ' par semaine.');
     if (DATE_RE.test(nd) && nd !== o.start) hints.push('Départ le ' + dShort(nd) + ' : les semaines d\'avant ' + (nd > o.start ? 'ne comptent plus.' : 'comptent aussi.'));
-    if (st0 < CUR && !o.end) hints.push('Arrêter : garde le passé. Supprimer : l\'efface aussi depuis ' + mShort(st0) + '.');
+    if (st0 < CUR && !o.end) hints.push('Arrêter : garde le passé. Supprimer : l\'efface aussi depuis ' + mShort(st0) + '.');
     if (o.end) hints.push(repriseTxt(o).trim());
   } else if (isFixe() && F.orig) {
     const o = F.orig, ended = !!o.end;
@@ -4392,7 +4397,7 @@ function sheetHints0() {
       const ns = F.mode === 'edit-rec' && F.freq === 'mois' ? F.ctx : firstDue(o.start, F.freq, F.ctx);
       hints.push('Ce changement compte ' + aPartir(ns) + '. Les mois d\'avant gardent ' + eur(o.amount) + '.');
     }
-    if (ended) hints.push(repriseTxt(o) + 'Pour changer sa fréquence, reprends-le d\'abord.');
+    if (ended) hints.push(repriseTxt(o) + (dejaRepris(o) ? '' : 'Pour changer sa fréquence, reprends-le d\'abord.'));
     // Le calendrier choisit le jour ET le mois de départ : prévenir si le mois de départ change (patch 3).
     const ns = $('#f-start').value;
     // Patch 4 : trimestriel ou annuel, c'est tout le cycle qui se décale (pas seulement le premier mois).
@@ -5655,6 +5660,7 @@ async function setVerrou(on) {
   if (on) lsSet('pf-verrou', '1'); else { try { localStorage.removeItem('pf-verrou'); } catch (e) { /* stockage indisponible */ } }
   PFlowNative.setPrivacy({ hide: on }).catch(() => {});
   toast(on ? 'Verrou activé' : 'Verrou désactivé');
+  RP.rend(); // patch 17 : les rappels déjà programmés perdent (ou retrouvent) leur montant
 }
 $('#verrou-toggle').addEventListener('change', e => setVerrou(e.target.checked));
 // Patch 7 (point 6) : NOW, CUR et TODAY sont pris au démarrage. Une appli restée en mémoire garderait l'ancienne date
@@ -6099,13 +6105,13 @@ function setAvecQui(ref, data, q) {
 }
 
 // « Entre vous » (patch 17) : src/entrevous.js.
-const EV = creerEntreVous({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, dShort, MONTHS, pYM, foyer, foyerOn, quiOf, monthData, partsDuMois, isDette, fixeDate, entCovered, avatar, segGens, infoBtn, infoBubble, openPanel, closePanel, blocked, write, toastUndo, plain, ucol, doc, setDoc, deleteDoc, fold, clair, r2, syncSheet: () => syncSheet(), ROW_ACT });
+const EV = creerEntreVous({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, dShort, MONTHS, pYM, foyer, foyerOn, quiOf, monthData, partsDuMois, presents, isDette, fixeDate, entCovered, avatar, segGens, infoBtn, infoBubble, openPanel, closePanel, blocked, write, toastUndo, plain, ucol, doc, setDoc, deleteDoc, fold, clair, r2, syncSheet: () => syncSheet(), ROW_ACT });
 
 // Abonnements (patch 17) : src/abos.js.
 const AB = creerAbos({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, addD, dShort, hebOk, hebDates, perNext, fixeDate, catFor, foyer, quiOf, quiBadge, infoBtn, infoBubble, openPanel, openCalendar, ucol, doc, ready, cap, ROW_ACT });
 
 // Plafonds et chiffres pour la CAF (patch 17) : src/caf.js.
-const CAF = creerCaf({ $, S, CUR, esc, eur0, eurC, cap, clair, ico, pose, mLabel, addM, infoBtn, infoBubble, openPanel, layerOpen: () => layerOpen(pbg), openChoice, openCalendar, blocked, write, toast, foyer, quiOf, monthItems, entCovered, ucol, uref, setDoc, query, where, getDocs, avatar });
+const CAF = creerCaf({ $, S, CUR, esc, eur0, eurC, cap, clair, ico, pose, mLabel, addM, infoBtn, infoBubble, openPanel, layerOpen: () => layerOpen(pbg), openChoice, openCalendar, blocked, write, toast, foyer, quiOf, monthItems, entCovered, ucol, uref, setDoc, query, where, getDocs: getDocsFromServer, avatar }); // lu sur le serveur : hors ligne, le téléphone pourrait n'avoir que la moitié du mois
 
 // Rappels (patch 17) : src/rappels.js.
 const RP = creerRappels({ $, S, LOCK, MASQUE, CUR, TODAY, esc, eur, eurC, sansMontant, clair, isNative, isPro, lsGet, lsSet, addM, addD, dShort, ymd, perId, perDeadline, paiementOf, urssafPeriod, entCovered, ready, monthItems, isDette, fixeDate, abos: () => AB.liste(), openPay: m => openPay(m), openChoice, toast, riseIn, setView: v => setView(v), joinFr, pose });
@@ -6447,13 +6453,13 @@ function tutoSteps(depuis) {
     { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes\u00a0: ce qui revient chaque semaine, mois ou année.' },
     { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], d: '0.2.5', t: 'Fixes → Abonnements\u00a0: ce qu\'ils coûtent par mois et par an. Pofly te prévient avant un renouvellement.' },
     { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année\u00a0: ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
-    isPro() ? { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.5', t: 'Année → Chiffres pour la CAF\u00a0: les montants à recopier dans ta déclaration.' } : null,
+    isPro() ? { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.5', t: 'Année\u00a0: choisis ton activité pour avoir les bons plafonds. «\u00a0Chiffres pour la CAF\u00a0» donne les montants à recopier.' } : null,
     { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages\u00a0: couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte\u00a0: verrouille Pofly avec ton empreinte.' },
     { el: regl, d: '0.2.5', t: 'Réglages → Mon compte → Rappels\u00a0: ' + (isNative ? 'une notification' : 'une ligne en haut de l\'écran') + ' avant ' + (isPro() ? 'l\'URSSAF et ' : '') + 'les gros prélèvements, avec le montant.' },
     { el: regl, d: '0.2.4', t: 'Change le style de Pofly dans Réglages → Apparence\u00a0: Verre, Relief, Bulle ou Calculette.' },
     mvOn('barre') ? { el: ['.tabbar .tab-bg', '.tabbar'], d: '0.2.4', t: 'Glisse le doigt sur la barre du bas\u00a0: la goutte te suit jusqu\'à l\'écran voulu.' } : null,
     foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer\u00a0: invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
-      : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne\u00a0: la part de chacun, et chacun sur son téléphone.' },
+      : { el: regl, d: '0.2.2', t: 'Vous êtes plusieurs\u00a0? Dans Réglages → Foyer, ajoute chaque personne\u00a0: la part de chacun, qui doit combien à qui, et chacun sur son téléphone.' },
     { el: regl, d: '0.2.2', t: 'Une idée\u00a0? Réglages → Tes idées\u00a0: propose-la et vote pour les prochaines nouveautés.' },
     { el: regl, d: '0.2.3', t: 'Un souci\u00a0? Écris-nous dans Réglages → «\u00a0Un problème\u00a0?\u00a0». Ton compte se supprime dans Mon compte. Confidentialité et conditions\u00a0: À propos.' },
     S.isAdmin ? { el: regl, d: '0.2.2', t: 'Réglages → Administration\u00a0: accès, problèmes, idées reçues, votes et suivi de l\'appli.' } : null,
@@ -6892,7 +6898,7 @@ $('#imp-bank').addEventListener('change', e => impFile(e.target, 'bank'));
 //   guidé) ; jamais `allowlist`, `admins` ni `demandes`. « SUPPRIMER » à taper. Retour possible par « Remettre une copie ».
 // Effacements par lots de 500 au plus (limite de writeBatch). Rien à changer dans firestore.rules.
 const ER = { mode: 'mois', jour: null, mois: null, annee: null, busy: false, plan: null, req: 0 };
-const ER_LOCAL = ['pf-urs-plus-tard', 'pf-solde-plus-tard', 'pf-offre-ep', 'pf-rappels-vus', 'pf-rappels-bandeau']; // + pf-import-<uid> ; l'apparence de l'appareil reste
+const ER_LOCAL = ['pf-urs-plus-tard', 'pf-solde-plus-tard', 'pf-offre-ep']; // + pf-import-<uid> ; l'apparence de l'appareil reste
 function erVal(mode) { return mode === 'jour' ? ER.jour || TODAY : mode === 'mois' ? ER.mois || CUR : String(ER.annee || NOW.getFullYear()); }
 function erLabel(kind, v) { return kind === 'jour' ? 'le ' + dShort(v) + ' ' + v.slice(0, 4) : kind === 'mois' ? mLabel(v) : v; }
 function renderEr() {
@@ -7013,7 +7019,7 @@ async function eraseRun(kind, v, tok, btn) {
     }
     if (kind === 'tout') {
       garde(); if (plan.settings) await deleteDoc(uref('meta', 'settings'));
-      ER_LOCAL.concat(impLogKey()).forEach(lsDel);
+      ER_LOCAL.concat(impLogKey(), 'pf-rappels-vus-' + cuid(), 'pf-rappels-bandeau-' + cuid()).forEach(lsDel);
     }
     ER.busy = false; ER.plan = null;
     closePanel();

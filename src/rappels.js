@@ -2,8 +2,8 @@
 // - Android, notifications autorisées : programmées à l'avance (module officiel @capacitor/local-notifications, chargé seulement là), à 9 h,
 //   sans alarme exacte ; refaites à chaque ouverture et à chaque changement, donc le montant est celui de la dernière fois que Pofly a été ouvert.
 // - PC, iPhone, ou notifications pas autorisées : une ligne en haut de l'appli, à partir du jour du rappel.
-// Réglages propres à l'appareil : `pf-rappels` = { urs, cfe, gros, abo (true / false), seuil } ; `pf-rappels-vus` = { id: jour prévu } (déjà programmés
-// ou montrés) ; `pf-rappels-bandeau` = { id: 'ok' | jour où l'on a touché « Plus tard » }.
+// Réglages propres à l'appareil : `pf-rappels` = { urs, cfe, gros, abo (true / false), seuil } ; `pf-rappels-vus-<compte>` = { id: 'AAAA-MM-JJ' (programmé
+// ce jour-là, à 9 h) | 'AAAA-MM-JJ vu' (montré tout de suite) } ; `pf-rappels-bandeau-<compte>` = { id: 'ok' | jour où l'on a touché « Plus tard » }.
 // Le montant n'est jamais écrit dans une notification quand le verrou de l'appli ou « Masquer les montants » est activé.
 import { AB_AVANT } from './abonnements.js';
 
@@ -21,12 +21,13 @@ export const numero = id => { let h = 7; for (let i = 0; i < id.length; i++) h =
 // Que faire de chaque rappel ? L : [{ id, q (jour du rappel), d (jour de l'échéance) }], vus : { id: jour }, T : aujourd'hui, h : l'heure.
 // Renvoie { poser: [[rappel, 'q' | 'maintenant']], vus } : pas encore passé → le jour dit ; déjà passé mais jamais montré (réglage activé en retard) →
 // maintenant ; déjà montré → rien.
+// Déjà partis : montrés, ou programmés pour un moment passé. On s'en souvient deux ans.
+export const partis = (vus, T, h) => Object.fromEntries(Object.entries(vus).filter(([, j]) => typeof j === 'string' && (j.length > 10 || j < T || (j === T && h >= HEURE)) && +j.slice(0, 4) >= +T.slice(0, 4) - 1));
 export function planning(L, vus, T, h) {
-  const poser = [], neuf = {};
-  for (const [id, j] of Object.entries(vus)) if ((j < T || (j === T && h >= HEURE)) && +j.slice(0, 4) >= +T.slice(0, 4) - 1) neuf[id] = j; // déjà partis : on s'en souvient (deux ans)
+  const poser = [], neuf = partis(vus, T, h);
   for (const r of L) {
     if (neuf[r.id] || r.d < T) continue;
-    if (r.q > T || (r.q === T && h < HEURE)) { poser.push([r, 'q']); neuf[r.id] = r.q; } else { poser.push([r, 'maintenant']); neuf[r.id] = T; }
+    if (r.q > T || (r.q === T && h < HEURE)) { poser.push([r, 'q']); neuf[r.id] = r.q; } else { poser.push([r, 'maintenant']); neuf[r.id] = T + ' vu'; }
   }
   return { poser, vus: neuf };
 }
@@ -36,6 +37,9 @@ export function creer(o) {
   let R = lisReglage(lsGet('pf-rappels')), perm = isNative ? '' : 'non', LN = null, sig = '', file = null, minut = 0;
   const lis = k => { try { const v = JSON.parse(lsGet(k) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
   const notif = () => isNative && perm === 'granted';
+  // Une liste par compte : ce qu'on a vu avec un compte ne cache rien dans un autre, sur le même téléphone.
+  const cle = k => k + '-' + (S.compte || (S.user ? S.user.uid : '')), heure = () => new Date().getHours();
+  const nettoie = k => lsSet(k, JSON.stringify(partis(lis(k), TODAY, heure()))); // retirés du téléphone avant d'être partis : à refaire au retour
 
   /* ----- ce dont il faut prévenir ----- */
   // { id, q (jour du rappel), d (jour de l'échéance), k (sorte), t (titre), x (texte), m } ; `net` : sans aucun montant.
@@ -84,35 +88,37 @@ export function creer(o) {
     clearTimeout(minut); if (!isNative) return;
     minut = setTimeout(() => {
       if (!notif() || !pret()) return;
-      const net = LOCK.on || MASQUE.on, L = liste(net), s = JSON.stringify([L, TODAY]); if (s === sig) return; sig = s;
+      const net = LOCK.on || MASQUE.on, L = liste(net), k = cle('pf-rappels-vus'), s = JSON.stringify([L, TODAY, k]); if (s === sig) return; sig = s;
       file = (file || Promise.resolve()).then(async () => {
-        const { n } = await charge(), P = planning(L, lis('pf-rappels-vus'), TODAY, new Date().getHours());
+        const { n } = await charge(), h = heure(), vus = lis(k), P = planning(L, vus, TODAY, h);
+        try { Object.keys(localStorage).filter(x => x.startsWith('pf-rappels-vus-') && x !== k).forEach(nettoie); } catch (e) { /* stockage indisponible */ }
         await n.createChannel({ id: 'rappels', name: 'Rappels', description: 'URSSAF, prélèvements et abonnements', importance: 3, visibility: 0 }); // contenu caché sur l'écran verrouillé si le téléphone est réglé ainsi
-        await tout(n);
+        // Celui de ce matin peut arriver avec un peu de retard (alarme pas exacte) : on le laisse partir.
+        await tout(n, new Set(Object.keys(vus).filter(id => vus[id] === TODAY && h >= HEURE).map(numero)));
         if (P.poser.length) await n.schedule({ notifications: P.poser.map(([r, quand]) => ({ id: numero(r.id), title: r.t, body: r.x, largeBody: r.x, channelId: 'rappels', isExactNotification: false, autoCancel: true, extra: { vue: r.k === 'abo' ? 'fixes' : 'mois' },
           // « maintenant » : montrée tout de suite, jamais programmée à quelques secondes (un autre réglage touché entre-temps l'aurait annulée).
           ...(quand === 'q' ? { schedule: { at: new Date(+r.q.slice(0, 4), +r.q.slice(5, 7) - 1, +r.q.slice(8, 10), HEURE), allowWhileIdle: true } } : {}) })) });
-        lsSet('pf-rappels-vus', JSON.stringify(P.vus));
+        lsSet(k, JSON.stringify(P.vus));
       }).catch(() => { sig = ''; });
     }, 1500);
   }
-  const tout = n => n.getPending().then(p => (p.notifications.length ? n.cancel({ notifications: p.notifications.map(x => ({ id: x.id })) }) : null));
+  const tout = (n, garde) => n.getPending().then(p => { const L = p.notifications.filter(x => !(garde && garde.has(x.id))).map(x => ({ id: x.id })); return L.length ? n.cancel({ notifications: L }) : null; });
   // Déconnexion : plus rien au nom de ce compte sur le téléphone. Les rappels déjà partis restent notés (sinon ils reviendraient).
-  function vide() { clearTimeout(minut); sig = ''; if (notif()) file = (file || Promise.resolve()).then(() => charge()).then(({ n }) => tout(n)).catch(() => {}); return file || Promise.resolve(); }
+  function vide() { const k = cle('pf-rappels-vus'); clearTimeout(minut); sig = ''; if (notif()) file = (file || Promise.resolve()).then(() => charge()).then(({ n }) => tout(n)).then(() => nettoie(k)).catch(() => {}); return file || Promise.resolve(); }
   const etatPerm = () => (isNative ? charge().then(({ n }) => n.checkPermissions()).then(p => { const v = p.display === 'granted' ? 'granted' : p.display === 'denied' ? 'denied' : 'prompt', neuf = v !== perm; perm = v; if (neuf) { carte(); bandeau(); planifie(); } }, () => { perm = 'non'; }) : Promise.resolve());
   function demande() { return charge().then(({ n }) => n.requestPermissions()).then(p => { perm = p.display === 'granted' ? 'granted' : 'denied'; sig = ''; carte(); bandeau(); planifie(); toast(perm === 'granted' ? 'Notifications activées' : 'Autorise Pofly dans les notifications du téléphone.', perm !== 'granted'); }, () => { /* fenêtre fermée */ }); }
 
   /* ----- une ligne en haut de l'appli (PC, iPhone, ou sans notifications) ----- */
   let vu = '';
   function bandeau() {
-    const el = $('#rap-banner'), B = lis('pf-rappels-bandeau'), r = !notif() && perm !== '' && pret() ? liste(MASQUE.on).find(x => x.q <= TODAY && x.d >= TODAY && B[x.id] !== 'ok' && B[x.id] !== TODAY) : null;
+    const el = $('#rap-banner'), B = lis(cle('pf-rappels-bandeau')), r = !notif() && perm !== '' && pret() ? liste(MASQUE.on).find(x => x.q <= TODAY && x.d >= TODAY && B[x.id] !== 'ok' && B[x.id] !== TODAY) : null;
     if (!pret() && !el.hidden) return; // données en route : la ligne garde sa place
     el.hidden = !r; if (!r) { vu = ''; return; }
     o.pose(el, '<span><b>' + esc(r.t) + '</b><br>' + esc(r.x) + '</span><span class="acts"><button type="button" class="link" data-act="rap-tard" data-id="' + esc(r.id) + '">Plus tard</button>' +
       (r.k === 'urs' ? '<button type="button" class="link" data-act="rap-paye" data-m="' + esc(r.m) + '">Je l\'ai payée</button>' : '<button type="button" class="link" data-act="rap-ok" data-id="' + esc(r.id) + '">OK</button>') + '</span>');
     if (vu !== r.id) riseIn(el); vu = r.id;
   }
-  function range(id, v) { const B = lis('pf-rappels-bandeau'), lim = addD(TODAY, -400); for (const k of Object.keys(B)) { const j = (k.match(/\d{4}-\d{2}-\d{2}$/) || [])[0]; if (j && j < lim) delete B[k]; } B[id] = v; lsSet('pf-rappels-bandeau', JSON.stringify(B)); bandeau(); }
+  function range(id, v) { const B = lis(cle('pf-rappels-bandeau')), lim = addD(TODAY, -400); for (const k of Object.keys(B)) { const j = (k.match(/\d{4}-\d{2}-\d{2}$/) || [])[0]; if (j && j < lim) delete B[k]; } B[id] = v; lsSet(cle('pf-rappels-bandeau'), JSON.stringify(B)); bandeau(); }
 
   /* ----- Réglages → Mon compte → Rappels ----- */
   function carte() {

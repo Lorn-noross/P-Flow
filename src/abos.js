@@ -34,16 +34,16 @@ export function creer(o) {
   const parDate = (a, b) => String(a.alerte.d).localeCompare(b.alerte.d);
 
   /* ----- la carte (Fixes) ----- */
-  let vue = false;
+  let vue = false; // écran déjà affiché : la carte n'apparaît d'elle-même que là (sinon elle arrive avec lui)
   function carte() {
-    const el = $('#ab-card'), ok = ready(); if (!ok && !el.hidden) return;
-    const L = ok ? liste() : [], C = L.filter(enCours); el.hidden = !L.length; if (!L.length) { vue = false; return; }
+    const el = $('#ab-card'), ok = ready(), was = !el.hidden, la = vue; if (!ok && was) return;
+    const L = ok ? liste() : [], C = L.filter(enCours); el.hidden = !L.length; vue = ok; if (!L.length) return;
     const T = totaux(C.map(x => x.it)), bientot = L.filter(x => x.alerte && x.alerte.d <= addD(TODAY, BIENTOT)).sort(parDate).slice(0, 3);
     pose(el, '<div class="ep-head"><span class="eh-l"><h3>Abonnements</h3>' + infoBtn('abo', 'Abonnements') + '</span><span class="ep-total">' + eur(T.mois) + '<small>/mois</small></span></div>' +
       infoBubble('abo', 'Tes fixes de la catégorie «' + NB + 'Abonnements' + NB + '». Il en manque un' + NB + '? Ouvre-le et change sa catégorie.') +
       '<p class="hint">' + C.length + ' abonnement' + (C.length > 1 ? 's' : '') + ' · ' + esc(eur(T.an)) + ' par an</p>' + bientot.map(x => ligne(x)).join('') +
       '<div><button type="button" class="btn ghost sm" data-act="ab-tout">Voir tout</button></div>');
-    if (!vue) riseIn(el); vue = true;
+    if (!was && la) riseIn(el);
   }
   /* ----- le détail ----- */
   function detail() {

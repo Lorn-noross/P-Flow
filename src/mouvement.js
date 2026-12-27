@@ -496,7 +496,7 @@ function doigtInit() {
 // juste avant et juste après tout changement (MutationObserver : avant l'affichage). Une carte ou une fenêtre s'agrandit ou se réduit
 // progressivement, ce qui apparaît grossit en douceur, ce qui part rétrécit, le reste glisse à sa nouvelle place. Transform et opacité seulement.
 const BLOC = '.hero,.card,.page-intro,.set-list,.set-foot,.mini';
-const PIECE = '.row,.group-head,.card-head,.seg,.field,.check,.btn-row,.sheet-head,.sheet-actions,.bg-row,.top-row,.ring-row,.color-head,.uc-line,.uc-ask,.hint,.error,.preview,.stack-s,.chart-wrap,.ring-wrap,.tbl-wrap,.hero-top,.hero-sub,.big,.quick,.minis,.fonds,.accents,.cal-head,.cal-grid,.cal-months,.days-grid,.mini-legend,.chart-legend,.chart-head,.pc-row,.rp-line,.rp-bar,.fix-main,.an-leg,.btn,h3,p,label,dl>div,.set-list>button';
+const PIECE = '.row,.group-head,.card-head,.seg,.field,.check,.btn-row,.sheet-head,.sheet-actions,.bg-row,.top-row,.ring-row,.color-head,.uc-line,.uc-ask,.hint,.error,.preview,.stack-s,.chart-wrap,.ring-wrap,.tbl-wrap,.hero-top,.hero-sub,.big,.quick,.minis,.fonds,.accents,.cal-head,.cal-grid,.cal-months,.days-grid,.mini-legend,.chart-legend,.chart-head,.pc-row,.caf-r,.qt .r,.rp-line,.rp-bar,.fix-main,.an-leg,.btn,h3,p,label,dl>div,.set-list>button';
 const VIF = { memo: new Map(), mo: null, cle: '', saisie: -1e6, saute: false, t: -1e6, t0: -1e6, pre: [] };
 const gros = e => e.matches('.chart-wrap,.ring-wrap,.tbl-wrap,.cal-grid,.days-grid'); // un graphique : fondu enchaîné, l'ancien tient jusqu'à ce que le nouveau soit là
 const montre = e => e.offsetHeight > 0 && e.offsetWidth > 0;

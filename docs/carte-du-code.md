@@ -39,7 +39,7 @@ Dans une carte (choix, dépliant) : `prepare()` pose pendant l'appui une copie i
 - `segMO`, `segRO` (`main.js`) : fond des boutons à choix.
 - `LG` (`main.js`) : éléments en verre qui arrivent. Ignore les animations.
 - Tailles : barre du bas, graphique Année, colonnes de Mois sur PC, fenêtres (`cadre()`).
-- Une seule minuterie : pause des fonds animés.
+- Minuteries : pause des fonds animés ; sur PC seulement, un rendez-vous à minuit (`checkDay`, la date du jour change dans une fenêtre restée ouverte) ; rappels : programmés 1,5 s après le dernier changement (`planifie`, `rappels.js`), jamais à chaque affichage.
 
 ## Avant une nouveauté : les questions à se poser
 

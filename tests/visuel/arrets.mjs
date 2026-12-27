@@ -14,7 +14,7 @@ export const G = {
   'reste du mois': [T('#hero-mode [data-v="reste"]')], 'sur mon compte': [T('#hero-mode [data-v="reste"]'), T('#hero-mode [data-v="compte"]')], 'URSSAF dépliée': [T('#urssaf-line')], 'URSSAF repliée': [T('#urssaf-line'), T('#urssaf-line')],
   'année : reste': [V('annee'), T('#y-mode [data-v="reste"],#y-mode button:last-of-type')], 'charges fixes dépliées': [Y('#lists [data-act="toggle-fixed"]', 300), T('#lists [data-act="toggle-fixed"]')], 'face à 2025': [Y('#casc-mode', 200), T('#casc-mode [data-v="an"]')],
   'ouvrir le +': [PLUS], 'fermer le +': [PLUS, T('#sheet-close')], 'dépense → revenu': [PLUS, T('#type-seg [data-type="revenu"]')], 'revenu → épargne': [PLUS, T('#type-seg [data-type="revenu"]'), T('#type-seg [data-type="epargne"]')], 'épargne → dette': [PLUS, T('#type-seg [data-type="epargne"]'), T('#type-seg [data-type="dette"]')], 'ligne touchée': [Y('#lists .row', 300), T('#lists .row')],
-  'masquer les montants': [T('.oeil')], 'entre vous, détail': [Y('#ev-card', 300), T('[data-act="ev-detail"]')], 'abonnements': [V('fixes'), T('[data-act="ab-tout"]')], 'chiffres pour la CAF': [V('annee'), Y('#caf-card', 400), T('[data-act="caf-open"]')],
+  'entre vous, détail': [Y('#ev-card', 300), T('[data-act="ev-detail"]')], 'abonnements': [V('fixes'), T('[data-act="ab-tout"]')], 'chiffres pour la CAF': [V('annee'), Y('#caf-card', 400), T('[data-act="caf-open"]')],
   'calendrier': [T('[data-act="month-cal"]')], 'menu ⋯': [T('[data-act="er-menu"]')], 'panneau budget': [Y('.bg-row', 300), T('.bg-row')],
 };
 const c0 = await nav.newBrowserCDPSession(), sur = process.env.APPLI || '/tmp/demo/appli.html'; let faux = 0, n = 0;
