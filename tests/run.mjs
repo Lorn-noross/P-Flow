@@ -3027,7 +3027,7 @@ async function scenarioPatch13(cfg, fx, tag) {
   check(same(await parts(page), E.foyer.egal), 'restauration : mêmes parts'); noErr(errors, 'patch 13, restauration'); await ctx.close();
 
   // 5. Didacticiel complet et mini-visite : chaque nouveauté a son étape, rien n'est écrit
-  const visite = async p => { const out = []; await until(p, () => !document.getElementById('tuto').hidden, null, 'visite ouverte'); for (let k = 1; k < 20; k++) { // une étape à la fois : le texte change une fois le trou arrivé
+  const visite = async p => { const out = []; await until(p, () => !document.getElementById('tuto').hidden, null, 'visite ouverte'); for (let k = 1; k < 40; k++) { // une étape à la fois : le texte change une fois le trou arrivé
     await until(p, k => document.getElementById('tuto').hidden || document.getElementById('tuto-n').textContent.startsWith(k + ' sur '), k, 'visite : étape ' + k); await p.waitForTimeout(250);
     const t = await p.evaluate(() => (document.getElementById('tuto').hidden ? null : document.getElementById('tuto-t').textContent)); if (!t) break; out.push(t); await p.click('[data-tuto="next"]'); } return out.join('\n'); };
   ({ ctx, page, errors } = await open(cfg, avant, D)); await waitApp(page); await reglages(page, 'compte'); await page.click('#sub-compte [data-act="tuto-start"]');
@@ -3038,7 +3038,7 @@ async function scenarioPatch13(cfg, fx, tag) {
   await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, 'nouveautés : mini-visite proposée'); await page.waitForTimeout(500);
   await page.screenshot({ path: join(OUT, tag + '-p13-nouveautes.png') }); await page.click('[data-act="tuto-news"]');
   v = await visite(page);
-  check(v.includes('Qui') && v.includes('prénom') && v.includes('budget') && !v.includes('dette') && !v.includes('URSSAF') && !v.includes('chaque semaine'), 'mini-visite : seulement ce qui est arrivé depuis la version vue ici (' + v + ')');
+  check(v.includes('Qui') && v.includes('prénom') && v.includes('budget') && !v.includes('dette') && !v.includes('Ton URSSAF') && !v.includes('chaque semaine'), 'mini-visite : seulement ce qui est arrivé depuis la version vue ici (' + v + ')');
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'mini-visite : rien d\'écrit'); noErr(errors, 'mini-visite'); await ctx.close();
 }
 
@@ -3288,9 +3288,10 @@ async function scenarioPatch14(cfg, fx, tag) {
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Calculette, grand texte : rien ne dépasse');
   await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, '0.2.4 : mini-visite proposée'); await page.waitForTimeout(500);
   await page.click('[data-act="tuto-news"]');
+  for (let k = 0; k < 9 && !/Apparence/.test(await page.locator('#tuto .tuto-bub').innerText()); k++) { await page.click('[data-tuto="next"]'); await page.waitForTimeout(150); }
   await until(page, () => /Apparence/.test(document.querySelector('#tuto .tuto-bub').innerText), null, 'mini-visite : le choix du style');
   check(/Verre,Relief,BulleouCalculette/.test(await txt(page, '#tuto .tuto-bub')), 'mini-visite : les quatre styles sont nommés');
-  check(await page.evaluate(() => !document.documentElement.className.includes('mv-')), 'effets réduits : aucun mouvement');
+  check(await page.evaluate(() => !/mv-(?!h\b)/.test(document.documentElement.className)), 'effets réduits : aucun mouvement');
   noErr(errors, 'styles, grand texte'); await ctx.close();
   // Verre refait : posé avant même le chargement de l'appli, goutte de la barre, montant rangé en haut, fenêtre sans clavier au doigt.
   ({ ctx, page, errors } = await open(cfg, fx.docs, { date: fx.expect._date, news: true, ls: { 'pf-nouveautes': '0.2.3-beta' } }));
@@ -3299,7 +3300,7 @@ async function scenarioPatch14(cfg, fx, tag) {
   check(await page.evaluate(() => { const a = document.querySelector('#hero-amount'), s = a.querySelector('small'); return s && /^,\d\d/.test(s.textContent) && parseFloat(getComputedStyle(s).fontSize) < parseFloat(getComputedStyle(a).fontSize) * 0.7; }), 'gros montant : centimes en petit');
   const barre = await page.locator('.tabbar').isVisible();
   await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, 'nouveautés : mini-visite'); await page.waitForTimeout(500); await page.click('[data-act="tuto-news"]');
-  const vues = []; for (let k = 1; k < 9; k++) { await until(page, k => document.getElementById('tuto').hidden || document.getElementById('tuto-n').textContent.startsWith(k + ' sur '), k, 'visite : étape ' + k); await page.waitForTimeout(300); if (await page.evaluate(() => document.getElementById('tuto').hidden)) break; vues.push(await txt(page, '#tuto-t')); if (/goutte/.test(vues[vues.length - 1])) await page.screenshot({ path: join(OUT, tag + '-p14-tuto-goutte.png') }); await page.click('[data-tuto="next"]'); await page.waitForTimeout(200); }
+  const vues = []; for (let k = 1; k < 13; k++) { await until(page, k => document.getElementById('tuto').hidden || document.getElementById('tuto-n').textContent.startsWith(k + ' sur '), k, 'visite : étape ' + k); await page.waitForTimeout(300); if (await page.evaluate(() => document.getElementById('tuto').hidden)) break; vues.push(await txt(page, '#tuto-t')); if (/goutte/.test(vues[vues.length - 1])) await page.screenshot({ path: join(OUT, tag + '-p14-tuto-goutte.png') }); await page.click('[data-tuto="next"]'); await page.waitForTimeout(200); }
   check(vues.some(t => t.includes('lagouttetesuit')) === barre, 'didacticiel : la goutte, seulement avec la barre du bas (' + vues.length + ' étapes)');
   await until(page, () => document.getElementById('tuto').hidden, null, 'visite finie'); await page.waitForTimeout(400);
   if (barre) {

@@ -5,7 +5,7 @@
 // EDITEUR (nom affiché en public) et REGION (emplacement de Firestore, écrit dans la console) : donnés par le propriétaire avant
 // la sortie publique (sa réponse, 23/12/2026). En attendant, les textes de la bêta s'en passent sans rien dire de faux ;
 // `node tests/textes.mjs --complet` les exige, à lancer avant d'ouvrir l'inscription à tous.
-export const CONTACT = 'contact@pofly.fr', MAJ = '23 décembre 2026', EDITEUR = '', REGION = '';
+export const CONTACT = 'contact@pofly.fr', MAJ = '27 décembre 2026', EDITEUR = '', REGION = '';
 
 const MAIL = '<a href="mailto:' + CONTACT + '">' + CONTACT + '</a>';
 const lien = (u, t) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>';
@@ -18,7 +18,7 @@ export const TEXTES = {
     f: [
       ['Ce qui est gardé',
         '<b>Ton compte</b> : ton email et, avec Google, ton nom et ta photo de profil. Ton mot de passe est géré par Google, on ne le voit jamais.',
-        '<b>Ce que tu notes</b> ou importes : opérations, fixes, soldes, épargne, dettes, budgets, notes, personnes du foyer et réglages.',
+        '<b>Ce que tu notes</b> ou importes : opérations, fixes, soldes, épargne, dettes, budgets, notes, personnes du foyer, remboursements entre elles et réglages.', '<b>Les rappels</b> : calculés et gardés sur ton appareil, rien n\'est envoyé.',
         '<b>Tes messages</b> : demande d\'accès, idées, votes et problèmes signalés, avec ta version et ton type d\'appareil. Et les emails que tu envoies à ' + CONTACT + '.',
         '<b>Le suivi</b> : version, type d\'appareil, mois d\'inscription, dernier jour d\'ouverture. Il se coupe dans À propos.',
         '<b>La sécurité</b> : Google, GitHub et OVH notent l\'adresse internet (IP) de ton appareil quand tu te connectes, télécharges l\'appli ou ouvres notre site.',

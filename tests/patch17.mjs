@@ -260,3 +260,15 @@ export async function rappels(O, cfg, fx, tag) {
   ({ ctx, page, errors } = await open(cfg, fx.docs, Object.assign({ android: true, ls: { 'pf-verrou': '1' }, lance: 'pofly:depense', verrou: { ok: false, reason: 'cancel' } }, D))); await page.waitForTimeout(2500); check(await page.isHidden('#sheet-bg') && await page.evaluate(() => document.documentElement.classList.contains('locked')), 'verrouillée : la fenêtre du + attend');
   await page.evaluate(() => { window.__VERROU__ = { ok: true }; document.querySelector('#lk-btn').click(); }); await until(page, () => !document.documentElement.classList.contains('locked') && !document.getElementById('sheet-bg').hidden && document.querySelector('#type-seg [data-type="depense"]').getAttribute('aria-pressed') === 'true', null, 'déverrouillée : Dépense s\'ouvre'); noErr(errors, 'appui long'); await ctx.close();
 }
+
+// Étape 8 : chaque nouveauté a son étape dans la mini-visite, et rien ne déborde.
+export async function visite(O, cfg, fx, tag) {
+  const { open, waitApp, check, until, noErr, txt, OUT } = O, D = { date: fx.expect._date, news: true, ls: { 'pf-nouveautes': '0.2.4-beta' }, android: !!cfg.isMobile };
+  const { ctx, page, errors } = await open(cfg, fx.docs, D); await waitApp(page); await until(page, () => !!document.querySelector('#panel-body [data-act="tuto-news"]'), null, 'nouveautés 0.2.5'); await page.waitForTimeout(600); await page.screenshot({ path: join(OUT, tag + '-p17-nouveautes.png') }); await page.click('[data-act="tuto-news"]');
+  const V = []; for (let k = 1; k < 12; k++) {
+    await until(page, k => document.getElementById('tuto').hidden || document.getElementById('tuto-n').textContent.startsWith(k + ' sur '), k, 'visite : étape ' + k); await page.waitForTimeout(500); if (await page.evaluate(() => document.getElementById('tuto').hidden)) break;
+    V.push(await txt(page, '#tuto-t')); check(await page.evaluate(() => { const r = document.querySelector('.tuto-bub').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'étape ' + k + ' : la bulle tient à l\'écran'); if (k === 1) await page.screenshot({ path: join(OUT, tag + '-p17-visite.png') }); await page.click('[data-tuto="next"]');
+  }
+  const T = V.join(' / '); for (const m of ['l\'œil', 'courses45', 'Payépar', 'Abonnements', 'CAF', 'Rappels']) check(T.includes(m), 'mini-visite : ' + m + ' (' + V.length + ' étapes)'); check(T.includes('Appuielongtemps') === !!cfg.isMobile && T.includes('unenotification') === !!cfg.isMobile, 'téléphone et PC : chacun ses mots'); check(!T.includes('Verre,Relief'), 'seulement ce qui est nouveau');
+  check(await page.evaluate(() => window.__PFLOW_DB__.writes()) === 0, 'rien d\'écrit'); noErr(errors, 'mini-visite 0.2.5'); await ctx.close();
+}

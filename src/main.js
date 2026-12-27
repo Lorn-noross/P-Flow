@@ -6429,8 +6429,11 @@ function tutoSteps(depuis) {
   const plus = ['.side-add', '.tabbar .fab'], regl = ['.nav [data-view="reglages"]', '.tabbar [data-view="reglages"]'];
   const st = [
     { el: ['#v-mois .hero'], t: $('#hero-mode').hidden ? 'Ici, ce qu\'il te reste ce mois-ci.' : 'Ici, ce qu\'il te reste ce mois-ci. L\'interrupteur montre ton compte en banque ou le reste du mois.' },
+    { el: ['#hero-oeil .oeil'], d: '0.2.5', t: 'Touche l\'œil pour cacher tous les montants. Touche-le encore pour les revoir.' },
     { el: plus, d: '0.2.0', t: 'Le +\u00a0: note une dépense, un revenu ou une dette. Glisse la fenêtre vers le bas pour voir un autre écran\u00a0: elle t\'attend en brouillon.', n: 'Une dette\u00a0? Touche + puis «\u00a0Dette\u00a0»\u00a0: Pofly compte les mensualités et te dit quand elle est finie.' },
+    { el: plus, d: '0.2.5', t: 'Dans le montant, tape un calcul\u00a0: 12,50\u00a0+\u00a08. Ou écris «\u00a0courses 45\u00a0» dans le libellé.' + (isNative ? ' Appuie longtemps sur l\'icône de Pofly pour ouvrir Dépense ou Revenu.' : '') },
     foyerOn() ? { el: plus, d: '0.2.2', t: 'Dans le +, «\u00a0Qui\u00a0?\u00a0» dit à qui c\'est\u00a0: une personne, ou commun.' } : null,
+    foyerOn() ? { el: ['#ev-card'].concat(plus), d: '0.2.5', t: 'Une dépense commune\u00a0? Dans le +, «\u00a0Payé par\u00a0» dit qui l\'a avancée. «\u00a0Entre vous\u00a0» compte combien rendre.' } : null,
     { el: ['#ctx .pill'], d: '0.2.1', t: 'Change de mois avec les flèches. Touche le nom du mois\u00a0: son calendrier montre aussi tes dépenses jour par jour.', n: 'Touche le nom du mois\u00a0: son calendrier montre aussi tes dépenses jour par jour.' },
     { el: ['#ctx [data-act="er-menu"]'], d: '0.2.1', t: 'Les trois points\u00a0: ajoute un budget ou une note, ou efface le mois.', n: 'Les trois points\u00a0: ajoute un budget ou une note du mois.' },
     // Retour sur l'APK 90 : étapes dans l'ordre de la page (URSSAF, puis le calcul), la visite ne fait que descendre.
@@ -6440,8 +6443,11 @@ function tutoSteps(depuis) {
     { el: ['#ep-card'], d: '0.2.1', t: 'Ton épargne. Touche un compte pour lui donner un but.' },
     { el: ['#lists'], t: 'Tes opérations, avec leur catégorie. Touche-en une pour la modifier.' },
     { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], t: 'Fixes\u00a0: ce qui revient chaque semaine, mois ou année.' },
+    { el: ['.nav [data-view="fixes"]', '.tabbar [data-view="fixes"]'], d: '0.2.5', t: 'Fixes → Abonnements\u00a0: ce qu\'ils coûtent par mois et par an. Pofly te prévient avant un renouvellement.' },
     { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.1', t: 'Année\u00a0: ton bilan, et où part ton argent, en barres, en courbe ou en anneau.' },
+    isPro() ? { el: ['.nav [data-view="annee"]', '.tabbar [data-view="annee"]'], d: '0.2.5', t: 'Année → Chiffres pour la CAF\u00a0: les montants à recopier dans ta déclaration.' } : null,
     { el: regl, d: isNative ? '0.1.9' : null, t: 'Réglages\u00a0: couleurs, rappel du solde, sauvegarde, import, ' + (isNative ? 'verrou ' : '') + 'et partage.', n: 'Réglages → Mon compte\u00a0: verrouille Pofly avec ton empreinte.' },
+    { el: regl, d: '0.2.5', t: 'Réglages → Mon compte → Rappels\u00a0: ' + (isNative ? 'une notification' : 'une ligne en haut de l\'écran') + ' avant ' + (isPro() ? 'l\'URSSAF et ' : '') + 'les gros prélèvements, avec le montant.' },
     { el: regl, d: '0.2.4', t: 'Change le style de Pofly dans Réglages → Apparence\u00a0: Verre, Relief, Bulle ou Calculette.' },
     mvOn('barre') ? { el: ['.tabbar .tab-bg', '.tabbar'], d: '0.2.4', t: 'Glisse le doigt sur la barre du bas\u00a0: la goutte te suit jusqu\'à l\'écran voulu.' } : null,
     foyerOn() ? (chezMoi() ? { el: regl, d: '0.2.2', t: 'Réglages → Foyer\u00a0: invite les autres, vous modifiez le même compte, chacun sur son téléphone.' } : null)
@@ -6456,7 +6462,7 @@ function tutoSteps(depuis) {
 // Mini-visite après une mise à jour (accord du propriétaire, 23/12/2026) : seulement ce qui est arrivé depuis la dernière
 // version vue sur cet appareil. Rouverte depuis « À propos » : les nouveautés de cette version.
 const verNum = v => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? m[1] * 1e6 + m[2] * 1e3 + +m[3] : 0; };
-const TUTO_NEWS = ['0.1.9', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4']; // versions qui ont au moins une étape (0.1.9 : Android seulement)
+const TUTO_NEWS = ['0.1.9', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.2.4', '0.2.5']; // versions qui ont au moins une étape (0.1.9 : Android seulement)
 let newsFrom = 0;
 function tutoStart(depuis) {
   if (!S.ready || TUTO.on) return;
