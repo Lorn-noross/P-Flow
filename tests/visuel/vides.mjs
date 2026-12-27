@@ -10,6 +10,7 @@ const type = (a, b) => [...(a ? [PLUS, T('#type-seg [data-type="' + a + '"]')] :
 const G = { // [préparation…, geste mesuré]
   'ouvrir le +': [PLUS], 'fermer le +': [PLUS, T('#sheet-close')], 'dépense → revenu': type(null, 'revenu'), 'revenu → épargne': type('revenu', 'epargne'), 'épargne → dette': type('epargne', 'dette'), 'dette → dépense': type('dette', 'depense'), 'épargne : repris': [...type(null, 'epargne'), T('#ep-seg button:nth-of-type(2),#sheet .seg [data-op="retrait"]')],
   'ligne touchée': [Y('#lists .row', 300), T('#lists .row')], 'onglet Année': [V('annee')], 'onglet Réglages': [V('reglages')], 'onglet Fixes': [V('fixes')], 'retour à Mois': [V('annee'), V('mois')], 'mois suivant': [T('[data-act="next-month"]')], 'année précédente': [V('annee'), T('[data-act="prev-year"]')], 'sous-page Apparence': [V('reglages'), T('[data-act="sub"][data-sub="apparence"]')],
+  'sous-page puis onglet Réglages': [V('reglages'), T('[data-act="sub"][data-sub="apparence"]'), V('reglages')], // même écran, réécrit : il s'effaçait puis revenait d'un coup (relecture du 27/12/2026)
   'Mois : reste': [T('#hero-mode button:last-of-type')], 'Année : reste': [V('annee'), T('#y-mode button:last-of-type')], 'URSSAF dépliée': [T('#uc-card [aria-expanded],.uc-line')], 'calendrier': [T('[data-act="month-cal"]')], 'panneau budget': [Y('.bg-row', 200), T('.bg-row')]
 };
 let faux = 0, n = 0; const dit = (ok, t) => { n++; if (!ok) faux++; console.log((ok ? '✓ ' : '✗ ') + t); };

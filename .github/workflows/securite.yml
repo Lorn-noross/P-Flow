@@ -29,7 +29,7 @@ jobs:
         run: node tests/dettes.mjs && node tests/foyer.mjs && node tests/commu.mjs
 
       - name: "Code dans le cadre (docs/carte-du-code.md) : une seule façon de dessiner et d'animer"
-        run: node tests/proprete.mjs
+        run: npm ci --ignore-scripts --no-audit --no-fund && node tests/proprete.mjs
 
       - uses: actions/setup-java@v6
         with:

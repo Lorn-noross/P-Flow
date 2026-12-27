@@ -1900,7 +1900,7 @@ function renderCtx() {
   let h;
   // Pilules en verre : le titre (avec ses flèches) et, dans une sous-page des réglages, le retour.
   if (S.view === 'mois') {
-    h = '<div class="pill"><button class="icon-btn" data-act="prev-month" aria-label="Mois précédent">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="month-cal" aria-haspopup="dialog" aria-expanded="' + (CAL.open ? 'true' : 'false') + '" aria-label="' + esc(cap(mLabel(S.month))) + ', ouvrir le calendrier du mois" data-court="' + esc(cap(mShort(S.month))) + '"><span>' + esc(cap(mLabel(S.month))) + '</span>' + (MV.haut ? '<i class="mt2" aria-hidden="true"><small data-c="' + esc(cap(mLabel(S.month))) + '"></small><b></b></i>' : '') + '</button></h1><button class="icon-btn" data-act="next-month" aria-label="Mois suivant">' + ico('right') + '</button>' + ER_MORE + '</div>';
+    h = '<div class="pill"><button class="icon-btn" data-act="prev-month" aria-label="Mois précédent">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="month-cal" aria-haspopup="dialog" aria-expanded="' + (CAL.open ? 'true' : 'false') + '" aria-label="' + esc(cap(mLabel(S.month))) + ', ouvrir le calendrier du mois" data-court="' + esc(cap(mShort(S.month))) + '"><span>' + esc(cap(mLabel(S.month))) + '</span>' + '<i class="mt2" aria-hidden="true"><small data-c="' + esc(cap(mLabel(S.month))) + '"></small><b></b></i>' + '</button></h1><button class="icon-btn" data-act="next-month" aria-label="Mois suivant">' + ico('right') + '</button>' + ER_MORE + '</div>';
   } else if (S.view === 'annee') {
     h = '<div class="pill"><button class="icon-btn" data-act="prev-year" aria-label="Année précédente">' + ico('left') + '</button><h1><button type="button" class="mtitle" data-act="year-pick" aria-haspopup="dialog" aria-expanded="' + (YP.open ? 'true' : 'false') + '" aria-label="' + S.year + ', choisir une autre année">' + S.year + '</button></h1><button class="icon-btn" data-act="next-year" aria-label="Année suivante">' + ico('right') + '</button>' + ER_MORE + '</div>';
   } else if (S.view === 'reglages' && S.sub && !setWide()) {
@@ -5019,7 +5019,7 @@ function setView(v) {
     ensureYearSub(); render(); window.scrollTo(0, 0);
     if (mv) arrive($('#v-' + v), dv);
     barres2(v);
-  }, false, true);
+  }, false, de !== $('#v-' + v)); // d'une sous-page vers la liste des Réglages : c'est le même écran, réécrit
 }
 // Patch 4 : à l'ouverture de l'appli, les blocs arrivent en cascade et les barres poussent.
 function viewIn(v) {
