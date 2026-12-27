@@ -1416,3 +1416,18 @@ body.invite .own-only{display:none!important}
 .oeil::after{content:"";position:absolute;inset:-6px}
 .oeil svg.i{width:19px;height:19px}
 .oeil[aria-pressed="true"]{color:var(--accent)}
+/* Patch 17 : calcul sous le montant ; « courses 45 » proposé dans les libellés */
+.calc-row{display:flex;align-items:center;gap:8px;margin-top:-6px}
+.calc-row .acc-chips{margin:0;gap:8px;flex-wrap:nowrap}
+.calc-row .acc-chips button{width:46px;height:40px;padding:0;font-size:calc(19*var(--u));font-weight:640;line-height:1}
+.calc-row output{margin-left:auto;font-family:var(--f-display);font-size:calc(20*var(--u));font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.suggest li .r{margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums;font-weight:640;white-space:nowrap}
+.suggest li small{display:block;color:var(--muted);font-weight:400;font-size:calc(12.5*var(--u))}
+/* Patch 17 : « Entre vous » (carte et détail) */
+.ev-card{display:grid;gap:8px}
+.ev-card .row{width:calc(100% + 16px);margin-inline:-8px}
+.ev-card .row-label b,.dt-top .eyebrow b{font-weight:inherit}
+.qt{display:grid;gap:10px}
+.qt .r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.qt .r small{display:block;color:var(--muted);font-size:calc(12.5*var(--u))}
+.qt .r b{font-weight:620}

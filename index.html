@@ -283,6 +283,7 @@
           </article>
           <!-- Patch 13 : part de chacun (rempli par renderParts) -->
           <article class="card pc-card" id="pc-card" hidden></article>
+          <article class="card ev-card" id="ev-card" hidden></article>
           <!-- Patch 12 : budgets par catégorie (rempli par renderBudgetCard) -->
           <article class="card dt-card" id="bg-card" hidden></article>
           </div>
@@ -747,6 +748,8 @@
     <label class="field"><span id="f-amount-label">Montant</span>
       <div class="amount-wrap"><input id="f-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Montant en euros"><span>€</span></div>
     </label>
+    <!-- Patch 17 : un calcul dans le montant (12,50 + 8) -->
+    <div class="calc-row"><div class="acc-chips" id="f-signes" role="group" aria-label="Calculer"><button type="button" data-s="+" aria-label="Plus">+</button><button type="button" data-s="−" aria-label="Moins">−</button><button type="button" data-s="×" aria-label="Multiplié par">×</button><button type="button" data-s="÷" aria-label="Divisé par">÷</button></div><output id="f-calc" for="f-amount"></output></div>
     <div class="field">
       <label for="f-label" id="f-label-label">À quoi ça correspond</label>
       <input class="input" id="f-label" autocomplete="off" maxlength="80" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="f-suggest">
@@ -757,6 +760,12 @@
     <div class="field" id="f-qui-field" hidden>
       <span class="field-label" id="f-qui-label">Qui&nbsp;?</span>
       <div class="seg qui" id="qui-seg" role="group" aria-labelledby="f-qui-label"></div>
+    </div>
+    <!-- Patch 17 : qui a payé une dépense commune (rempli par entrevous.js) -->
+    <div class="field" id="f-pp-field" hidden>
+      <span class="field-label" id="f-pp-label">Payé par</span>
+      <div class="seg qui" id="pp-seg" role="group" aria-labelledby="f-pp-label"></div>
+      <p class="preview" id="f-pp-txt" hidden></p>
     </div>
     <!-- Patch 6 : catégorie de la dépense, devinée d'après le libellé ; la changer la retient pour ce libellé. -->
     <div class="field" id="f-cat-field" hidden>

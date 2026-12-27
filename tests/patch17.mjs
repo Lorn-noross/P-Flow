@@ -81,3 +81,76 @@ export async function masque(O, cfg, fx, tag) {
   await reglages(page, 'apparence'); await page.locator('[data-act="style"][data-v="calculette"], [data-style-v="calculette"], .st-calculette').first().click(); await page.waitForTimeout(600); await va('mois'); check(/^-----/.test((await page.locator('#hero-amount').innerText()).trim()), 'Calculette : des tirets sur l\'écran'); await page.screenshot({ path: join(OUT, tag + '-p17-masque-calculette.png') });
   noErr(errors, 'masquer les montants'); await ctx.close();
 }
+
+// Étape 4 : la fenêtre du + (calcul, « courses 45 », brouillon d'une autre année, « Payé par ») et la carte « Entre vous ».
+export async function saisie(O, cfg, fx, tag) {
+  const { open, waitApp, check, until, noErr, dump, txt, clean, calme, OUT } = O, D = { date: fx.expect._date }, U = 'users/uid-test/';
+  let { ctx, page, errors } = await open(cfg, fx.docs, D); await waitApp(page);
+  const ouvre = async t => { await page.click('.quick [data-type="' + (t || 'depense') + '"]'); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre ouverte'); await page.waitForTimeout(450); };
+  const ferme = async () => { await page.fill('#f-amount', ''); await page.fill('#f-label', ''); await page.click('#sheet-close'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fenêtre fermée'); };
+  const nouveau = async (avant, col) => { const d = await dump(page); return Object.entries(d).filter(([k]) => k.startsWith(U + col + '/') && !(k in avant)); };
+  // Calcul dans le montant, avec les touches
+  let avant = await dump(page); await ouvre();
+  await page.fill('#f-amount', '12,50'); await page.click('#f-signes [data-s="+"]'); check(await page.inputValue('#f-amount') === '12,50 + ' && await page.evaluate(() => document.activeElement.id === 'f-amount'), 'touche + : signe ajouté, curseur dans le montant');
+  await page.keyboard.type('8'); await until(page, () => document.getElementById('f-calc').textContent.replace(/\s/g, '') === '=20,50€', null, 'résultat affiché');
+  await page.click('#f-signes [data-s="×"]'); await page.click('#f-signes [data-s="−"]'); check(await page.inputValue('#f-amount') === '12,50 + 8 − ', 'deux signes de suite : le dernier gagne'); await page.screenshot({ path: join(OUT, tag + '-p17-calcul.png') });
+  await page.fill('#f-label', 'Marché'); await page.click('#f-save'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'enregistré'); let n = await nouveau(avant, 'entries'); check(n.length === 1 && n[0][1].amount === 20.5, 'le résultat est enregistré, pas le calcul (' + JSON.stringify(n.map(x => x[1].amount)) + ')');
+  // « 1.250 » : mille deux cent cinquante
+  avant = await dump(page); await ouvre(); await page.fill('#f-amount', '1.250'); await page.fill('#f-label', 'Ordinateur'); await page.click('#f-save'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'enregistré'); n = await nouveau(avant, 'entries'); check(n.length === 1 && n[0][1].amount === 1250, '« 1.250 » = 1 250 €');
+  // « courses 45 » : proposé, puis rempli d'un toucher, avec l'orthographe et la catégorie déjà connues
+  await ouvre(); await page.click('#f-label'); await page.fill('#f-label', 'courses 45'); await until(page, () => /Touche pour remplir/.test(document.querySelector('#f-suggest li').textContent), null, 'phrase proposée'); await page.screenshot({ path: join(OUT, tag + '-p17-phrase.png') });
+  await page.click('#f-suggest li'); check(await page.inputValue('#f-label') === 'Courses' && await page.inputValue('#f-amount') === '45' && /^Courses/.test(await page.locator('#f-cat-txt').innerText()) && await page.isHidden('#f-suggest'), 'montant, libellé et catégorie remplis');
+  await page.fill('#f-amount', ''); await page.fill('#f-label', 'boulangerie 3,20'); await page.click('#f-save'); check(await page.inputValue('#f-amount') === '3,20' && /Vérifie le montant/.test(await page.locator('#f-error').innerText()) && await page.isVisible('#sheet'), 'Enregistrer directement : rempli, à vérifier, pas enregistré'); await ferme();
+  // Brouillon d'une opération, puis on change d'année : il se rouvre tel quel
+  await page.locator('[data-act="edit-entry"][data-id="e2"]').first().click(); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'modifier'); await page.waitForTimeout(450); await page.fill('#f-amount', '99');
+  await page.evaluate(() => document.getElementById('sheet-bg').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))); await until(page, () => !document.getElementById('draft').hidden, null, 'brouillon');
+  await page.locator('[data-act="view"][data-view="annee"]:visible').click(); for (let i = 0; i < 2; i++) { await page.click('#ctx [data-act="prev-year"]'); await page.waitForTimeout(500); }
+  await page.click('[data-act="draft-open"]'); await until(page, () => !document.getElementById('sheet-bg').hidden && document.getElementById('f-amount').value === '99' && document.getElementById('f-label').value === 'Courses', null, 'autre année : le brouillon se rouvre'); await page.waitForTimeout(450);
+  await page.click('#f-save'); await until(page, () => window.__PFLOW_DB__.dump()['users/uid-test/entries/e2'].amount === 99, null, 'et s\'enregistre'); check((await dump(page))[U + 'entries/e2'].champFutur === 'à conserver', 'rien d\'autre ne change');
+  // Supprimée ailleurs : dit, et la pilule part
+  await page.locator('[data-act="view"][data-view="mois"]:visible').click(); await calme(page); await page.waitForTimeout(500); await page.locator('[data-act="edit-entry"][data-id="e2"]').first().click(); await page.waitForTimeout(500); await page.fill('#f-amount', '98');
+  await page.evaluate(() => document.getElementById('sheet-bg').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))); await until(page, () => !document.getElementById('draft').hidden, null, 'brouillon'); await page.evaluate(() => window.__PFLOW_DB__.del('users/uid-test/entries/e2')); await page.waitForTimeout(200);
+  await page.click('[data-act="draft-open"]'); await until(page, () => document.getElementById('draft').hidden && /n'existe plus/.test(document.getElementById('toast').textContent), null, 'supprimée ailleurs : dit, plus de pilule');
+  noErr(errors, 'fenêtre du +'); await ctx.close();
+}
+
+export async function entreVous(O, cfg, fx, tag) {
+  const { open, waitApp, check, until, noErr, dump, txt, clean, calme, OUT } = O, D = { date: fx.expect._date }, U = 'users/uid-test/', EV = fx.expect.entreVous;
+  let { ctx, page, errors } = await open(cfg, fx.docs, D); await waitApp(page);
+  const carte = () => txt(page, '#ev-card'), sel = (s, v) => page.click('#' + s + '-seg [data-q="' + v + '"]');
+  const ouvre = async () => { await page.click('.quick [data-type="depense"]'); await until(page, () => !document.getElementById('sheet-bg').hidden, null, 'fenêtre ouverte'); await page.waitForTimeout(450); };
+  const garde = async () => { await page.click('#f-save'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'enregistré'); await page.waitForTimeout(250); };
+  await until(page, () => !document.getElementById('ev-card').hidden, null, 'carte affichée'); check((await carte()).includes(EV.de + 'doità' + EV.a) && (await carte()).includes(EV.montant + ',00€') && (await carte()).includes('Depuisle28février'), 'carte : ' + EV.de + ' doit ' + EV.montant + ' € depuis le remboursement (' + await carte() + ')'); await page.waitForTimeout(900);
+  await page.locator('#ev-card').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(OUT, tag + '-p17-entrevous.png') });
+  // Payé par : seulement pour une dépense commune
+  let avant = await dump(page); await ouvre(); await page.fill('#f-amount', '40'); await page.fill('#f-label', 'Pharmacie'); check(await page.isVisible('#f-pp-field'), 'dépense commune : « Payé par »');
+  await sel('qui', 'mB'); check(await page.isHidden('#f-pp-field'), 'dépense de Bob : pas de « Payé par »'); await sel('qui', ''); await sel('pp', 'mB');
+  await until(page, () => /Ana devra 20,00\s€ à Bob\./.test(document.getElementById('f-pp-txt').textContent), null, 'ce qui sera dû est dit'); await page.screenshot({ path: join(OUT, tag + '-p17-payepar.png') }); await garde();
+  const neuves = async (a, col) => Object.entries(await dump(page)).filter(([k]) => k.startsWith(U + col + '/') && !(k in a)); let n = await neuves(avant, 'avances'), e = await neuves(avant, 'entries');
+  check(n.length === 1 && e.length === 1 && n[0][0].split('/').pop() === e[0][0].split('/').pop() && n[0][1].membre === 'mB' && n[0][1].mois === '2026-03' && !('membre' in e[0][1]), 'rangé à part, jamais dans l\'opération (' + JSON.stringify(n) + ')');
+  await until(page, () => /230,00/.test(document.getElementById('ev-card').textContent), null, 'Bob doit 230 €');
+  // Comme la dernière fois pour ce libellé ; argent commun : rien d'écrit
+  avant = await dump(page); await ouvre(); await page.fill('#f-label', 'pharmacie'); await until(page, () => document.querySelector('#pp-seg [data-q="mB"]').getAttribute('aria-pressed') === 'true', null, 'même libellé : même personne proposée'); await page.fill('#f-label', 'Cinéma'); await page.fill('#f-amount', '10'); await until(page, () => document.querySelector('#pp-seg [data-q=""]').getAttribute('aria-pressed') === 'true', null, 'autre libellé : commun'); await garde();
+  check((await neuves(avant, 'avances')).length === 0 && (await neuves(avant, 'entries')).length === 1, 'argent commun : rien à rendre, rien d\'écrit');
+  // Fixe : à partir de maintenant, le passé ne change pas ; un nouveau montant garde la personne
+  await page.locator('[data-act="view"][data-view="fixes"]:visible').click(); await calme(page); await page.waitForTimeout(500); await page.locator('[data-act="edit-rec"][data-id="r1"]').click(); await page.waitForTimeout(500);
+  check(await page.locator('#pp-seg [data-q="mA"]').getAttribute('aria-pressed') === 'true', 'loyer : payé par Ana'); avant = await dump(page); await page.fill('#f-amount', '520'); await garde();
+  let db = await dump(page), nr = (await neuves(avant, 'recurring'))[0], id = nr[0].split('/').pop(); check(JSON.stringify(db[U + 'avances/r1']) === JSON.stringify(fx.docs[U + 'avances/r1']) && db[U + 'avances/' + id].paliers.length === 1 && db[U + 'avances/' + id].paliers[0].membre === 'mA', 'nouveau montant : le nouveau fixe garde Ana, l\'ancien reste intact');
+  await page.locator('[data-act="edit-rec"][data-id="' + id + '"]').click(); await page.waitForTimeout(500); await sel('pp', 'mB'); await garde(); db = await dump(page); check(db[U + 'avances/' + id].paliers.map(p => p.des + p.membre).join() === '2026-02mA,2026-03mB', 'changer de personne ce mois-ci (' + JSON.stringify(db[U + 'avances/' + id]) + ')');
+  await page.locator('[data-act="edit-rec"][data-id="' + id + '"]').click(); await page.waitForTimeout(500); await sel('pp', 'mA'); await garde();
+  // Détail, puis « C'est remboursé », annulé, refait, retiré
+  await page.locator('[data-act="view"][data-view="mois"]:visible').click(); await calme(page); await until(page, () => /240,00/.test(document.getElementById('ev-card').textContent), null, 'loyer à 520 : 240 €'); await page.click('[data-act="ev-detail"]'); await until(page, () => /Dépenses avancées/.test(document.getElementById('panel-body').textContent), null, 'détail'); await page.waitForTimeout(700);
+  const dt = await txt(page, '#panel-body'); check(dt.includes('Ana') && dt.includes('520,00€') && /déjàremboursé/i.test(dt) && dt.includes('220,00€') && dt.includes('Sapart:280,00€'), 'détail : payé, part et déjà remboursé (' + dt.slice(0, 160) + ')'); await page.screenshot({ path: join(OUT, tag + '-p17-entrevous-detail.png') });
+  avant = await dump(page); await page.click('#panel-body [data-act="ev-regle"]'); await until(page, () => /quittes/.test(document.getElementById('ev-card').textContent), null, 'réglé : quittes'); n = await neuves(avant, 'remboursements'); check(n.length === 1 && n[0][1].date === D.date && n[0][1].lignes[0].montant === 240 && n[0][1].lignes[0].de === 'mB', 'remboursement écrit');
+  await page.click('#toast .toast-undo'); await until(page, () => /240,00/.test(document.getElementById('ev-card').textContent), null, 'Annuler : remis'); await page.waitForTimeout(400); await page.click('#ev-card [data-act="ev-regle"]'); await until(page, () => /quittes/.test(document.getElementById('ev-card').textContent), null, 'réglé à nouveau');
+  // Notée après, datée d'avant : elle compte encore
+  await page.clock.setFixedTime(new Date(D.date + 'T12:05:00+01:00')); await page.waitForTimeout(300); await ouvre(); await page.fill('#f-amount', '30'); await page.fill('#f-label', 'Oubli'); await sel('pp', 'mA'); await garde(); await until(page, () => /15,00/.test(document.getElementById('ev-card').textContent), null, 'dépense oubliée notée après : 15 €');
+  await page.click('[data-act="ev-detail"]'); await page.waitForTimeout(700); await page.click('[data-act="ev-retire"]'); await page.click('[data-act="ev-retire"].armed'); await until(page, () => /255,00/.test(document.getElementById('ev-card').textContent), null, 'remboursement retiré : tout recompte');
+  db = await dump(page); check(Object.keys(fx.docs).filter(k => /\/(entries|avances|remboursements|qui)\//.test(k)).every(k => JSON.stringify(db[k]) === JSON.stringify(fx.docs[k])), 'rien d\'autre n\'a bougé');
+  // Montants masqués ici aussi ; un autre mois : pas de carte
+  await page.click('#hero-oeil .oeil'); await page.waitForTimeout(600); check(!/\d,\d\d/.test(await page.locator('#ev-card').innerText()), 'masqué'); await page.click('#hero-oeil .oeil'); await page.waitForTimeout(600);
+  await page.click('#ctx [data-act="prev-month"]'); await page.waitForTimeout(700); check(await page.isHidden('#ev-card'), 'seulement le mois en cours');
+  noErr(errors, 'entre vous'); await ctx.close();
+  // Seul : ni champ, ni carte
+  const seul = JSON.parse(JSON.stringify(fx.docs)); delete seul[U + 'meta/settings'].foyer; ({ ctx, page, errors } = await open(cfg, seul, D)); await waitApp(page); check(await page.isHidden('#ev-card'), 'sans foyer : pas de carte'); await page.click('.quick [data-type="depense"]'); await page.waitForTimeout(400); check(await page.isHidden('#f-pp-field'), 'sans foyer : pas de champ'); noErr(errors, 'sans foyer'); await ctx.close();
+}

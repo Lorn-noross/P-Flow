@@ -12,11 +12,12 @@ import {
 import {
   collection, doc, query, where, onSnapshot, setDoc, addDoc, deleteDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
-import { r2, trouve } from './calcul.js';
+import { r2, trouve, calcule, phrase } from './calcul.js';
 import { DETTE_MAX, detteOk, versementOk, mensAt, mensPour, echeancier, payeAu, resteAu } from './dettes.js';
 import { calculeReperes, choisitRepere, niveaux, couleursAnneau, parMois } from './reperes.js';
 import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, parDefaut, partsMois, partsTotal } from './foyer.js';
-import { avanceOk, rembOk, payeur, avecPalier, dernierRemb, depuisMois, quittes } from './avances.js';
+import { avanceOk, rembOk, payeur, dernierRemb, depuisMois } from './avances.js';
+import { creer as creerEntreVous } from './entrevous.js';
 import { AB_AVANT, abOk, abDefaut, surUnAn, totaux } from './abonnements.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
@@ -154,11 +155,8 @@ const joinFr = parts => parts.length <= 1 ? parts.join('') : parts.slice(0, -1).
 MASQUE.on = lsGet('pf-masque') === '1';
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/, YM_RE = /^\d{4}-\d{2}$/, DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function parseAmount(s) {
-  s = String(s == null ? '' : s).replace(/[\s\u00a0\u202f€%]/g, '').replace(',', '.');
-  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
-  return r2(parseFloat(s));
-}
+// Montant tapé dans un champ, calcul compris (« 12,50 + 8 ») : voir calcul.js.
+const parseAmount = s => calcule(s).v;
 // Patch 5 (point 15) : montant pré-rempli avec deux décimales s'il en a (« 190,80 », pas « 190,8 ») ; entier tel quel.
 const NUM2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const amountStr = v => (Number.isInteger(r2(v)) ? NUM : NUM2).format(v).replace(/[\s\u00a0\u202f]/g, '');
@@ -2297,6 +2295,7 @@ function renderMois() {
   pose($('#hero-oeil'), oeil()); // patch 17
   renderCascade(m, d, ok, pro, on); // patch 12 : cascade, ou face à l'an dernier
   renderParts($('#pc-card'), m, ok ? partsDuMois(m) : null, ok); // patch 13
+  EV.carte(m, ok); // patch 17
   // Patch 4 : l'offre d'épargne perd son « Nouveau » au bout d'un mois, puis se range après quelques ouvertures
   // (le choix reste dans Réglages → Mon compte).
   const eo = epOffer();
@@ -4106,7 +4105,7 @@ function maybeNews() {
 }
 
 /* ---------- feuille d'ajout / modification ---------- */
-const F = { mode: 'new', type: 'depense', op: 'depot', freq: 'once', orig: null, ctx: CUR, armed: false, uTouched: false, jour: null, datePicked: false, cat: null, sig0: '', know: 'mens', memo: null, freq0: 'once', qui: null, qui0: null, quiTouched: false };
+const F = { mode: 'new', type: 'depense', op: 'depot', freq: 'once', orig: null, ctx: CUR, armed: false, uTouched: false, jour: null, datePicked: false, cat: null, sig0: '', know: 'mens', memo: null, freq0: 'once', qui: null, qui0: null, quiTouched: false, pp: null, ppTouched: false };
 const bg = $('#sheet-bg'), form = $('#sheet');
 const COL = { 'edit-entry': 'entries', 'edit-rec': 'recurring', 'edit-per': 'periodiques', 'edit-ep': 'epargne', 'edit-heb': 'hebdo', 'edit-dette': 'dettes' };
 let lastFocus = null;
@@ -4131,8 +4130,8 @@ function openSheet(o) {
   lastFocus = document.activeElement;
   // Patch 6 : brouillon réduit en pilule (point 8) : tout ce qui était tapé revient tel quel.
   if (o.restore) {
-    const d = o.restore, orig = d.F.mode === 'new' ? null : LISTS()[d.F.mode].find(x => x.id === d.F.orig.id);
-    if (d.F.mode !== 'new' && !orig) { toast('Cette opération n\'existe plus : brouillon abandonné.'); return; }
+    const d = o.restore, orig = d.F.mode === 'new' ? null : o.orig || LISTS()[d.F.mode].find(x => x.id === d.F.orig.id);
+    if (d.F.mode !== 'new' && !orig) { DRAFT = null; draftUi(true); toast('Cette opération n\'existe plus : brouillon abandonné.'); return; }
     Object.assign(F, d.F, { orig, armed: false });
     DRAFT = null; // repris : s'il est réduit à nouveau, c'est un nouveau brouillon
     $('#f-amount').value = d.v.amount; $('#f-label').value = d.v.label; $('#f-date').value = d.v.date; $('#f-start').value = d.v.start;
@@ -4145,7 +4144,7 @@ function openSheet(o) {
     if (op) op.finished.then(fa, () => {}); else setTimeout(fa, 60);
     return;
   }
-  F.mode = o.mode; F.armed = false; F.uTouched = false; F.jour = null; F.datePicked = false; F.cat = null; F.know = 'mens'; F.memo = null; F.qui = F.qui0 = null; F.quiTouched = false; $('#f-mens').value = ''; F.ctx = o.date && DATE_RE.test(o.date) ? o.date.slice(0, 7) : S.view === 'mois' ? S.month : CUR;
+  F.mode = o.mode; F.armed = false; F.uTouched = false; F.jour = null; F.datePicked = false; F.cat = null; F.know = 'mens'; F.memo = null; F.qui = F.qui0 = null; F.quiTouched = false; F.pp = null; F.ppTouched = false; $('#f-mens').value = ''; F.ctx = o.date && DATE_RE.test(o.date) ? o.date.slice(0, 7) : S.view === 'mois' ? S.month : CUR;
   $('#f-error').textContent = '';
   let start = F.ctx;
   if (o.mode === 'new') {
@@ -4191,7 +4190,7 @@ function closeSheet(soft, fromY) {
   closeSuggest();
   if (soft === true && layerOpen(bg) && sheetTyped()) {
     if (DRAFT) toast('Brouillon précédent remplacé');
-    DRAFT = { F: Object.assign({}, F, { orig: F.orig ? { id: F.orig.id } : null }), v: sheetVals() };
+    DRAFT = { F: Object.assign({}, F, { orig: F.orig ? { id: F.orig.id, month: F.orig.month || null } : null }), v: sheetVals() };
   }
   closeLayer(bg, form, fromY);
   if (!layerOpen(pbg)) fige(false);
@@ -4202,7 +4201,7 @@ function closeSheet(soft, fromY) {
 // Un seul brouillon, gardé en mémoire (rien dans Firestore) : une pilule au-dessus de la barre du bas le rouvre.
 let DRAFT = null;
 const sheetVals = () => ({ amount: $('#f-amount').value, label: $('#f-label').value, date: $('#f-date').value, start: $('#f-start').value, urssaf: $('#f-urssaf').checked, epstart: $('#f-epstart').value, mens: $('#f-mens').value });
-const sheetSig = () => JSON.stringify([F.type, F.op, F.freq, F.jour, F.cat, F.know, F.qui, sheetVals()]);
+const sheetSig = () => JSON.stringify([F.type, F.op, F.freq, F.jour, F.cat, F.know, F.qui, F.pp, sheetVals()]);
 function sheetTyped() {
   if (F.mode === 'new') return !!($('#f-amount').value.trim() || $('#f-label').value.trim() || (F.type === 'dette' && $('#f-mens').value.trim()));
   return sheetSig() !== F.sig0;
@@ -4214,6 +4213,14 @@ function draftUi(animate) {
   const a = parseAmount(DRAFT.v.amount), l = DRAFT.v.label.trim();
   $('#draft-txt').textContent = ['Brouillon', a > 0 ? eur(a) : '', l].filter(Boolean).join(' · ');
   if (p.hidden) { p.hidden = false; if (animate) anim(p, [{ opacity: 0, transform: 'translateX(-50%) translateY(10px) scale(.98)' }, { opacity: 1, transform: 'translateX(-50%)' }], { duration: 380, easing: SPRING }); }
+}
+// Patch 17 : l'opération modifiée peut être d'une année qui n'est plus chargée (on a changé d'année entre-temps). Elle est alors relue, au lieu
+// de dire à tort qu'elle n'existe plus.
+function draftOpen() {
+  const d = DRAFT; if (!d) return;
+  const loin = d.F.mode === 'edit-entry' && !entCovered(d.F.orig.month || '') && !S.entries.some(x => x.id === d.F.orig.id);
+  if (!loin) { openSheet({ restore: d }); return; }
+  getDoc(doc(ucol('entries'), d.F.orig.id)).then(x => { if (DRAFT === d) openSheet({ restore: d, orig: x.exists() ? Object.assign({ id: x.id }, x.data()) : null }); }, () => toast('Pas de réseau : réessaie une fois connecté.', true));
 }
 function draftDrop() {
   const d = DRAFT; if (!d) return;
@@ -4263,7 +4270,8 @@ function saveCat(label) {
   write(setDoc(doc(ucol('categories'), k), { cat: F.cat, createdAt: Date.now() }, { merge: true }));
 }
 // Un champ qui apparaît ou part (choix du type, de la fréquence…) : mouvement.js s'en charge.
-function syncSheet() {
+// muet : ne pas rouvrir les libellés proposés (on vient d'en choisir un).
+function syncSheet(muet) {
   const t = F.type, isNew = F.mode === 'new', ep = t === 'epargne', rev = t === 'revenu', fixe = isFixe(), dt = t === 'dette';
   // Type : les trois en ajout (épargne si elle est suivie) ; en modification, on reste dans la même famille.
   const showEp = isNew && epOn();
@@ -4304,7 +4312,7 @@ function syncSheet() {
   $('#f-label-label').textContent = dt ? 'Nom' : ep ? 'Sur quel compte' : 'À quoi ça correspond';
   $('#f-label').placeholder = dt ? 'Crédit voiture, canapé en 10 fois…' : ep ? 'Livret A, PEL, tirelire…' : rev ? 'Salaire, facture client, CAF…' : 'Loyer, courses, plein d\'essence…';
   $('#f-amount-label').textContent = dt ? 'Total à rembourser' : ep && F.op === 'solde' ? 'Montant actuellement sur le compte' : 'Montant';
-  guessQui(); quiUi(); // patch 13 : « Qui ? »
+  guessQui(); quiUi(); EV.champ(); // patch 13 : « Qui ? » ; patch 17 : « Payé par »
   $('#f-urssaf-row').hidden = !rev || !quiPro();
   $('#f-cat-field').hidden = t !== 'depense';
   accountsUi();
@@ -4323,7 +4331,7 @@ function syncSheet() {
   sheetHints();
   updatePreview();
   // Les suggestions dépendent du type (dépense, revenu ou compte d'épargne).
-  if (document.activeElement === $('#f-label')) suggest(); else closeSuggest();
+  if (!muet && document.activeElement === $('#f-label')) suggest(); else closeSuggest();
 }
 // Patch 3 : « Soumis à l'URSSAF » reprend le choix du dernier revenu de même libellé (une CAF reste « sans URSSAF »).
 // null = libellé jamais utilisé pour un revenu (la case reste cochée d'office). Rien de nouveau n'est enregistré.
@@ -4469,6 +4477,7 @@ $('#know-seg').addEventListener('click', e => {
 });
 function updatePreview() { clair(() => updatePreview0()); } // ce qu'on tape reste lisible
 function updatePreview0() {
+  calcUi(); EV.apercu(parseAmount($('#f-amount').value)); // patch 17
   const p = $('#f-preview'), a = parseAmount($('#f-amount').value);
   if (F.type === 'dette') {
     const f = detteForm();
@@ -4496,6 +4505,18 @@ function updatePreview0() {
     say(esc(fixeTxt(m)));
   } else p.hidden = true;
 }
+/* ----- calcul dans le montant (patch 17) ----- */
+// « 12,50 + 8 » : le résultat s'affiche à droite des touches, c'est lui qui est enregistré. Les touches sont là parce que le clavier des nombres
+// d'un téléphone n'a pas toujours les signes.
+function calcUi() { const c = calcule($('#f-amount').value), o = $('#f-calc'); o.textContent = c.calcul && !isNaN(c.v) ? '= ' + eur(c.v) : ''; }
+$('#f-signes').addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); }); // le clavier reste ouvert
+$('#f-signes').addEventListener('click', e => {
+  const b = e.target.closest('button[data-s]'), i = $('#f-amount'); if (!b) return;
+  const v = i.value, p = document.activeElement === i && i.selectionStart === i.selectionEnd && i.selectionEnd ? i.selectionEnd : v.length;
+  const avant = v.slice(0, p).replace(/[\s+\-\u2212*xX\u00d7/:\u00f7]+$/, ''), apres = v.slice(p).trimStart();
+  F.sel = false; i.focus({ preventScroll: true }); if (!avant) return;
+  i.value = avant + ' ' + b.dataset.s + ' ' + apres; i.setSelectionRange(avant.length + 3, avant.length + 3); i.dispatchEvent(new Event('input', { bubbles: true }));
+});
 $('#type-seg').addEventListener('click', e => { const b = e.target.closest('button[data-type]'); if (!b) return;
   // Patch 5 (point 17) : « Facture » tapé en Revenu ne devient pas un compte d'épargne « Facture » (et inversement).
   if ((F.type === 'epargne') !== (b.dataset.type === 'epargne')) $('#f-label').value = '';
@@ -4592,6 +4613,8 @@ form.addEventListener('submit', e => {
   const known = ep && label ? comptes().find(c => fold(c.label) === fold(label)) : null;
   if (known && F.mode === 'new') label = known.label;
   const date = $('#f-date').value, startSel = $('#f-start').value, week = F.freq === 'semaine';
+  // « courses 45 » dans le libellé, montant vide : on remplit, sans enregistrer (la personne voit le montant avant).
+  const ph = phraseDe(); if (ph) { rempli(ph); if (!F.cat) catUi(); syncSheet(true); return err('Vérifie le montant, puis enregistre.'); }
   if (!(amount > 0 || (ep && F.op === 'solde' && amount === 0))) return err('Indique un montant supérieur à 0, par exemple 12,50.');
   if (F.type === 'dette') { // patch 10
     if (!label) return err('Donne-lui un nom, par exemple Crédit voiture.');
@@ -4599,7 +4622,7 @@ form.addEventListener('submit', e => {
     if (!YM_RE.test($('#f-start').value)) return err('Choisis la première mensualité.');
     const f = detteForm();
     if (!f || f.trop || !detteOk(f.d)) return err(f && f.trop ? 'Plus de 50 ans : vérifie le total et la mensualité.' : 'Vérifie les montants.');
-    const o = F.mode === 'edit-dette' ? F.orig : null, dref = o ? doc(ucol('dettes'), o.id) : doc(ucol('dettes')), dq = quiDoc(dref.id, { type: 'depense' }, F.qui);
+    const o = F.mode === 'edit-dette' ? F.orig : null, dref = o ? doc(ucol('dettes'), o.id) : doc(ucol('dettes')), dq = liens(dref.id, { type: 'dette' }, selF());
     closeSheet();
     // Document entier, reparti de celui qui a été lu (plain) : un champ ajouté par une version plus récente est gardé.
     write(setAvecQui(dref, Object.assign(f.d, { label, createdAt: (o && o.createdAt) || Date.now() }), dq), o ? 'Modifié' : 'Dette ajoutée');
@@ -4609,7 +4632,7 @@ form.addEventListener('submit', e => {
   if ((once || week) && !DATE_RE.test(date)) return err(week ? 'Choisis le jour du premier passage.' : 'Choisis une date.');
   if (!once && !week && !YM_RE.test(startSel)) return err('Choisis le mois de départ.');
   const type = F.type, urssaf = type === 'revenu' && quiPro() && $('#f-urssaf').checked;
-  const qs = F.qui; // patch 13 : à qui (null = pas de foyer)
+  const qs = selF(); // patch 13 : à qui ; patch 17 : payé par
   const mode = F.mode, o = F.orig, cm = F.ctx, f = F.freq, jour = once ? null : F.jour;
   const month = once || week ? date.slice(0, 7) : startSel;
   if (type === 'depense') saveCat(label); // patch 6 : catégorie corrigée pour ce libellé
@@ -4624,16 +4647,16 @@ form.addEventListener('submit', e => {
     }
     if (ep && once) {
       const ref = doc(ucol('epargne')), data = { op: F.op, label, amount, date, month, createdAt: Date.now() };
-      const q = F.op === 'solde' ? null : quiDoc(ref.id, { op: F.op, type: 'epargne' }, qs);
+      const q = F.op === 'solde' ? [] : liens(ref.id, { op: F.op, type: 'epargne' }, qs);
       const msg = F.op === 'solde' ? 'Solde enregistré' : F.op === 'retrait' ? 'Retrait noté' : 'Mis de côté';
-      if (pre.length) { const b = writeBatch(db); pre.forEach(([r, d]) => b.set(r, d)); b.set(ref, data); if (q) b.set(q[0], q[1], { merge: true }); write(b.commit(), msg); }
+      if (pre.length) { const b = writeBatch(db); pre.forEach(([r, d]) => b.set(r, d)); b.set(ref, data); lie(b, q); write(b.commit(), msg); }
       else write(setAvecQui(ref, data, q), msg);
       if (F.op !== 'solde' && epOn()) askPassed({ id: ref.id, op: F.op, label, amount, date, createdAt: Date.now() });
     }
     else if (ep) addFixe('periodiques', { type: 'epargne', label, amount, urssaf: false, freq: f, start: month, end: null, createdAt: Date.now() }, jour, 'Versement automatique ajouté ' + aPartir(month), pre, qs);
     else if (once) {
       const ref = doc(ucol('entries'));
-      write(setAvecQui(ref, { type, label, amount, urssaf, date, month, createdAt: Date.now() }, quiDoc(ref.id, { type, urssaf }, qs)), (S.view === 'mois' && month !== S.month) ? 'Enregistré en ' + mLabel(month) : 'Enregistré');
+      write(setAvecQui(ref, { type, label, amount, urssaf, date, month, createdAt: Date.now() }, liens(ref.id, { type, urssaf }, qs)), (S.view === 'mois' && month !== S.month) ? 'Enregistré en ' + mLabel(month) : 'Enregistré');
       askPassed({ id: ref.id, kind: 'entry', type, label, amount, date, createdAt: Date.now() });
     }
     else if (week) addHebdo({ type, label, amount, urssaf, wday: wdayOf(date), start: date, end: null, createdAt: Date.now() }, 'Fixe ajouté : chaque ' + WDAYS[wdayOf(date) - 1] + ' dès le ' + dShort(date), qs);
@@ -4641,12 +4664,12 @@ form.addEventListener('submit', e => {
     else addFixe('periodiques', { type, label, amount, urssaf, freq: f, start: month, end: null, createdAt: Date.now() }, jour, 'Fixe ajouté : ' + FREQ_LABEL[f] + ' ' + aPartir(month), null, qs);
   } else if (mode === 'edit-entry') {
     // Repartir du document lu : un champ ajouté par une version plus récente n'est jamais effacé.
-    write(setAvecQui(doc(ucol('entries'), o.id), Object.assign(plain(o), { type, label, amount, urssaf, date, month, createdAt: o.createdAt || Date.now() }), quiDoc(o.id, { type, urssaf }, qs)), 'Modifié');
+    write(setAvecQui(doc(ucol('entries'), o.id), Object.assign(plain(o), { type, label, amount, urssaf, date, month, createdAt: o.createdAt || Date.now() }), liens(o.id, { type, urssaf }, qs)), 'Modifié');
     // Déplacée à une autre date : si elle tombe avant le dernier solde noté, demander si elle était déjà passée.
     if (date !== o.date) askPassed({ id: o.id, kind: 'entry', type, label, amount, date, createdAt: o.createdAt || 0, moved: true });
   } else if (mode === 'edit-ep') {
     butSuit(o, label);
-    write(setAvecQui(doc(ucol('epargne'), o.id), Object.assign(plain(o), { op: F.op, label, amount, date, month, createdAt: o.createdAt || Date.now() }), F.op === 'solde' ? null : quiDoc(o.id, { op: F.op, type: 'epargne' }, qs)), 'Modifié');
+    write(setAvecQui(doc(ucol('epargne'), o.id), Object.assign(plain(o), { op: F.op, label, amount, date, month, createdAt: o.createdAt || Date.now() }), F.op === 'solde' ? [] : liens(o.id, { op: F.op, type: 'epargne' }, qs)), 'Modifié');
     if (date !== o.date && F.op !== 'solde' && epOn()) askPassed({ id: o.id, op: F.op, label, amount, date, createdAt: o.createdAt || 0, moved: true });
   } else if (mode === 'edit-heb') {
     saveHebdo(o, { type, label, amount, urssaf, start: date }, cm, qs);
@@ -4657,9 +4680,9 @@ form.addEventListener('submit', e => {
 // Patch 6 : premier fixe hebdo → `dataVersion` 2 dans les réglages, dans la même écriture (les appareils pas à jour
 // passent en lecture seule au lieu d'oublier ces fixes ; accord du propriétaire du 29/10/2026).
 function addHebdo(data, msg, qs) {
-  const b = writeBatch(db), ref = doc(ucol('hebdo')), q = quiDoc(ref.id, data, qs);
+  const b = writeBatch(db), ref = doc(ucol('hebdo')), q = liens(ref.id, data, qs);
   b.set(ref, data);
-  if (q) b.set(q[0], q[1], { merge: true });
+  lie(b, q);
   if (S.dataVersion < 2) b.set(uref('meta', 'settings'), { dataVersion: 2 }, { merge: true });
   write(b.commit(), msg);
 }
@@ -4672,12 +4695,12 @@ function saveHebdo(o, vals, cm, qs) {
   const nd = Object.assign({}, vals, { wday: wdayOf(vals.start) });
   if (vals.start === o.start && valueChanged && started) {
     const ns = firstWday(cm, o.wday) || cm + '-01';
-    const b = writeBatch(db), nref = doc(ucol('hebdo')), q = quiDoc(nref.id, vals, qs, o.id);
+    const b = writeBatch(db), nref = doc(ucol('hebdo')), q = liens(nref.id, vals, qs, o.id);
     b.set(ref, Object.assign(plain(o), { label: vals.label, end: addM(cm, -1) }));
-    if (q) b.set(q[0], q[1], { merge: true }); // patch 13 : le nouveau fixe garde sa personne
+    lie(b, q); // patch 13 : le nouveau fixe garde sa personne
     b.set(nref, Object.assign(plain(o), nd, { start: ns, end: o.end || null, createdAt: Date.now() }));
     write(b.commit(), 'Nouveau montant dès le ' + dShort(ns));
-  } else write(setAvecQui(ref, Object.assign(plain(o), nd), quiDoc(o.id, vals, qs)), 'Modifié');
+  } else write(setAvecQui(ref, Object.assign(plain(o), nd), liens(o.id, vals, qs)), 'Modifié');
 }
 // Solde du compte (patch 3) : fenêtre pour noter ce qu'on a sur son compte, avec l'historique (jamais effacé).
 const SD = { neg: false, date: TODAY };
@@ -4749,13 +4772,13 @@ function setPointage(id, passee) {
 // Nouveau fixe (identifiant connu d'avance pour ranger son jour à part, collection `jours`, patch 3).
 // pre : écritures liées envoyées avec (solde de départ d'un nouveau compte d'épargne).
 function addFixe(col, data, jour, msg, pre, qs) {
-  const ref = doc(ucol(col)), linked = pre || [], q = quiDoc(ref.id, data, qs);
-  if (jour || q || linked.length) {
+  const ref = doc(ucol(col)), linked = pre || [], q = liens(ref.id, data, qs);
+  if (jour || q.length || linked.length) {
     const b = writeBatch(db);
     linked.forEach(([r, d]) => b.set(r, d));
     b.set(ref, data);
     if (jour) b.set(doc(ucol('jours'), ref.id), { jour, createdAt: Date.now() });
-    if (q) b.set(q[0], q[1], { merge: true });
+    lie(b, q);
     write(b.commit(), msg);
   } else write(setDoc(ref, data), msg);
 }
@@ -4769,7 +4792,7 @@ function saveFixe(o, src, f, vals, cm, jour, qs) {
   const j = jour || jourOf(o.id);
   // Fusion : un champ ajouté plus tard à `jours` par une version plus récente n'est jamais effacé.
   // Patch 13 : la personne aussi.
-  const setJour = (b, id) => { const q = quiDoc(id, vals, qs, o.id); if (q) b.set(q[0], q[1], { merge: true }); if (j && (id !== o.id || j !== jourOf(o.id))) b.set(doc(ucol('jours'), id), id === o.id && jourOf(o.id) ? { jour: j } : { jour: j, createdAt: Date.now() }, { merge: true }); };
+  const setJour = (b, id) => { lie(b, liens(id, vals, qs, o.id)); if (j && (id !== o.id || j !== jourOf(o.id))) b.set(doc(ucol('jours'), id), id === o.id && jourOf(o.id) ? { jour: j } : { jour: j, createdAt: Date.now() }, { merge: true }); };
   const dst = vals.type === 'epargne' || f !== 'mois' ? 'periodiques' : 'recurring';
   const moved = dst !== src;
   const past = o.start < cm;
@@ -4872,9 +4895,11 @@ function suggest() {
     for (const c of pool) { const k = fold(c.l); if (k === q) continue; if (k.startsWith(q)) starts.push(c); else if (k.includes(q)) has.push(c); }
     list = starts.concat(has).slice(0, 6);
   }
-  SG.items = list.map(c => c.l); SG.active = -1;
+  // Patch 17 : « courses 45 », écrit ou dicté avec le micro du clavier : proposé en premier tant que le montant est vide.
+  const ph = phraseDe(pool); if (ph) list = [ph].concat(list.slice(0, 3));
+  SG.items = list.map(c => (c.a ? c : c.l)); SG.active = -1;
   if (!list.length) { closeSuggest(); return; }
-  sug.innerHTML = list.map((c, i) => '<li role="option" id="sg-' + i + '" data-i="' + i + '" aria-selected="false">' + esc(c.l) + '</li>').join('');
+  sug.innerHTML = list.map((c, i) => '<li role="option" id="sg-' + i + '" data-i="' + i + '" aria-selected="false">' + (c.a ? '<span><b>' + esc(c.l) + '</b><small>Touche pour remplir le montant</small></span><span class="r">' + clair(() => eur(c.a)) + '</span>' : esc(c.l)) + '</li>').join('');
   sug.hidden = false;
   lab.setAttribute('aria-expanded', 'true'); lab.removeAttribute('aria-activedescendant');
   keepFocusVisible();
@@ -4893,8 +4918,16 @@ function moveSuggest(d) {
 }
 function pickSuggest(i) {
   const v = SG.items[i]; if (v == null) return;
-  lab.value = v; closeSuggest(); guessUrssaf();
+  if (v.a) rempli(v); else lab.value = v;
+  closeSuggest(); if (!F.cat) catUi(); guessUrssaf(); syncSheet(true); // comme si on l'avait tapé : catégorie, « Qui ? » et URSSAF suivent
 }
+// Libellé avec un montant dedans : { l, a }, avec l'orthographe déjà utilisée pour ce libellé. null : rien à proposer.
+function phraseDe(pool) {
+  if ($('#f-amount').value.trim() || F.type === 'epargne' || F.type === 'dette') return null;
+  const p = phrase(lab.value); if (!p) return null;
+  const k = fold(p.l), c = (pool || labelPool(F.type)).find(x => fold(x.l) === k); return { l: c ? c.l : cap(p.l), a: p.a };
+}
+function rempli(p) { lab.value = p.l; $('#f-amount').value = amountStr(p.a); updatePreview(); }
 lab.addEventListener('focus', suggest);
 lab.addEventListener('input', () => { suggest(); guessUrssaf(); });
 lab.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== lab) closeSuggest(); }, 150));
@@ -5152,6 +5185,9 @@ document.addEventListener('click', e => {
   else if (a === 'prev-month') setMonth(addM(S.month, -1), -1);
   else if (a === 'next-month') setMonth(addM(S.month, 1), 1);
   else if (a === 'masque') masquer(!MASQUE.on);
+  else if (a === 'ev-detail') EV.detail();
+  else if (a === 'ev-regle') EV.regler();
+  else if (a === 'ev-retire') EV.retirer(t);
   else if (a === 'today') setMonth(CUR, S.month < CUR ? 1 : -1);
   else if (a === 'prev-year') setYear(S.year - 1, -1);
   else if (a === 'next-year') setYear(S.year + 1, 1);
@@ -5294,7 +5330,7 @@ document.addEventListener('click', e => {
   else if (a === 'inv-voir') { const x = PT.recus.find(i => i.id === t.dataset.id); if (x) openInvit(x); }
   else if (a === 'compte') ouvrirCompte(t.dataset.v || null, t.dataset.v ? 'Foyer partagé ouvert' : 'Ton compte est ouvert');
   else if (a === 'fy-quitter') quitterFoyer(t);
-  else if (a === 'draft-open') { if (DRAFT) openSheet({ restore: DRAFT }); }
+  else if (a === 'draft-open') { draftOpen(); }
   else if (a === 'draft-del') draftDrop();
   else if (a === 'goto-month') { hideBubble(); S.month = t.dataset.month; S.year = pYM(S.month).y; setView('mois'); }
   else if (a === 'sub') setSub(t.dataset.sub, 1);
@@ -5983,20 +6019,24 @@ function guessQui() {
 }
 // Le revenu de cette personne peut être soumis à l'URSSAF. Une opération déjà soumise le reste tant qu'on ne change pas la personne.
 const quiPro = () => isPro() && (F.qui == null || foyer().pro.includes(F.qui) || (F.mode !== 'new' && !!F.orig && !!F.orig.urssaf && F.qui === F.qui0));
-function quiUi() {
-  const box = $('#f-qui-field'), seg = $('#qui-seg');
-  box.hidden = F.qui == null || (F.type === 'epargne' && F.op === 'solde');
-  if (box.hidden) return;
-  const ms = foyer().ms.slice(), cur = foyer().par.get(F.qui); if (cur && cur.off) ms.push(cur);
+// Choix d'une personne : « Commun », puis chacun (« Qui ? », « Payé par »).
+function segGens(seg, ms, v) {
   const sig = JSON.stringify(ms.map(m => [m.id, m.nom, m.couleur]));
   if (seg.dataset.sig !== sig) { // mêmes boutons gardés : le fond du choix glisse
     seg.dataset.sig = sig; seg.classList.remove('has-ind'); seg.classList.toggle('haut', ms.length > 2);
     seg.innerHTML = [['', 'Commun']].concat(ms.map(m => [m.id, m.nom])).map(([id, nom]) => '<button type="button" data-q="' + esc(id) + '">' + avatar(id, 's') + '<span>' + esc(nom) + '</span></button>').join('');
   }
-  $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === F.qui)));
+  $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === v)));
+}
+function quiUi() {
+  const box = $('#f-qui-field'), seg = $('#qui-seg');
+  box.hidden = F.qui == null || (F.type === 'epargne' && F.op === 'solde');
+  if (box.hidden) return;
+  const ms = foyer().ms.slice(), cur = foyer().par.get(F.qui); if (cur && cur.off) ms.push(cur);
+  segGens(seg, ms, F.qui);
 }
 $('#qui-seg').addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (!b) return; F.qui = b.dataset.q; F.quiTouched = true; syncSheet(); });
-$('#f-label').addEventListener('input', () => { if (F.mode !== 'new' || F.quiTouched || F.qui == null) return; const q = F.qui; guessQui(); if (F.qui !== q) syncSheet(); });
+$('#f-label').addEventListener('input', () => { if (F.mode !== 'new' || F.quiTouched || F.qui == null) return; const q = F.qui, p = F.pp; guessQui(); if (F.qui !== q) syncSheet(); else { EV.champ(); if (F.pp !== p) updatePreview(); } });
 // Attribution à écrire avec l'opération `id` ([référence, données], ou null si rien ne change). `it` : l'opération enregistrée ;
 // `from` : celle qu'elle remplace (un fixe coupé en deux garde sa personne, même si le foyer n'est plus affiché).
 function quiDoc(id, it, sel, from) {
@@ -6010,11 +6050,21 @@ function quiDoc(id, it, sel, from) {
   if (seul === sel && (had || !(m && Object.keys(m.taux).length))) return null; // déjà ce qui s'affiche
   return data(sel || COMMUN);
 }
-// Écrit un document avec son attribution, ensemble (jamais l'un sans l'autre).
-function setAvecQui(ref, data, q) {
-  if (!q) return setDoc(ref, data);
-  const b = writeBatch(db); b.set(ref, data); b.set(q[0], q[1], { merge: true }); return b.commit();
+// Patch 17 : tout ce qui est rangé à part et suit l'opération ou le fixe `id` : sa personne, qui l'a payé. [[référence, données], …]
+// `sel` : ce qui est choisi dans la fenêtre (selF, lu avant de la fermer) ; `from` : le fixe qu'il remplace.
+const selF = () => ({ qui: F.qui, pp: F.pp, once: F.freq === 'once', mois: EV.moisOp() });
+function liens(id, it, sel, from) {
+  return [quiDoc(id, it, sel.qui, from), it.type === 'depense' && EV.ecrit(id, sel.pp, from, sel.once, sel.mois)].filter(Boolean);
 }
+const lie = (b, L) => L.forEach(([r, d]) => b.set(r, d, { merge: true }));
+// Écrit un document avec ce qui le suit, ensemble (jamais l'un sans l'autre).
+function setAvecQui(ref, data, q) {
+  if (!q.length) return setDoc(ref, data);
+  const b = writeBatch(db); b.set(ref, data); lie(b, q); return b.commit();
+}
+
+// « Entre vous » (patch 17) : src/entrevous.js.
+const EV = creerEntreVous({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, dShort, MONTHS, pYM, foyer, foyerOn, quiOf, monthData, partsDuMois, isDette, fixeDate, entCovered, avatar, segGens, infoBtn, infoBubble, openPanel, closePanel, blocked, write, toastUndo, plain, ucol, doc, setDoc, deleteDoc, fold, clair, r2, syncSheet: () => syncSheet(), ROW_ACT });
 
 /* ----- Réglages → Foyer ----- */
 const COUL_ORDRE = ['rose', 'turquoise', 'ambre', 'violet', 'vert', 'orange', 'bleu', 'rouge', 'graphite'];
