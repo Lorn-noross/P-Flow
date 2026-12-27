@@ -10,7 +10,7 @@ import {
   sendPasswordResetEmail, signOut, GoogleAuthProvider, signInWithPopup, signInWithCredential, reload,
 } from 'firebase/auth';
 import {
-  collection, doc, query, where, onSnapshot, setDoc, addDoc, deleteDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch,
+  collection, doc, query, where, onSnapshot, setDoc, addDoc, deleteDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
 import { r2, trouve, calcule, phrase } from './calcul.js';
 import { DETTE_MAX, detteOk, versementOk, mensAt, mensPour, echeancier, payeAu, resteAu } from './dettes.js';
@@ -20,6 +20,8 @@ import { avanceOk, rembOk, payeur, dernierRemb, depuisMois } from './avances.js'
 import { creer as creerEntreVous } from './entrevous.js';
 import { abOk } from './abonnements.js';
 import { creer as creerAbos } from './abos.js';
+import { ACTIVITES } from './activite.js';
+import { creer as creerCaf } from './caf.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
@@ -78,8 +80,6 @@ const MINUS = '−';
 const RATE_HELP = 'Artisan (ex. électricien) : tape 21,98 %, sans le versement libératoire (réglé à part). Avec l\'ACRE la première année, le taux est réduit : regarde ton espace URSSAF.';
 // Patch 8 : taux du versement libératoire de l'impôt (art. 151-0 du CGI, vérifiés le 03/11/2026), payé avec l'URSSAF.
 const VL_OPTS = [{ v: '0', label: 'Non' }, { v: '1', label: '1 %', hint: 'Vente, hébergement' }, { v: '1.7', label: '1,7 %', hint: 'Services, artisans' }, { v: '2.2', label: '2,2 %', hint: 'Libéral' }];
-// Patch 17 : type d'activité (réglage facultatif `activite`). ab = abattement pour frais de la CAF et des impôts, en %.
-const ACTIVITES = { vente: { l: 'Vente, hébergement', ab: 71 }, services: { l: 'Services et artisanat', ab: 50 }, liberal: { l: 'Activité libérale', ab: 34 } };
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const MI = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -3485,17 +3485,7 @@ function renderAnneeBottom(yd, ok, pro, on) {
       '<span class="a">' + eur(g.total) + '<small>' + Math.round(g.total / ctot * 100) + ' %</small></span>' +
       '<span class="bar"><i class="p" style="width:' + Math.max(2, g.total / cmax * 100).toFixed(1) + '%"></i></span></button>').join('') : '<p class="empty">Aucune dépense sur cette période.</p>');
   } else pose($('#y-top'), !ok ? '<p class="empty">Chargement…</p>' : top.length ? top.map(topRow).join('') + (others ? topRow(others) : '') : '<p class="empty">Aucune dépense sur cette période.</p>');
-  if (pro) {
-    const meter = (label, v, lim) => {
-      const p = v / lim, cls = p >= 1 ? 'over' : p >= 0.8 ? 'warn' : '';
-      return '<div class="meter ' + cls + '"><div class="meter-top"><b>' + label + '</b><span>' + eurC(v) + ' / ' + eurC(lim) + '</span></div><div class="bar"><i style="width:' + Math.min(100, Math.max(p * 100, v > 0 ? 1.5 : 0)).toFixed(1) + '%"></i></div></div>';
-    };
-    pose($('#y-meters'), meter('Franchise de TVA', T.base, 37500) + meter('Plafond micro', T.base, +y >= 2026 ? 83600 : 77700));
-    // Patch 5 (point 24) : une ligne ; le détail dans un ⓘ. Montants revérifiés le 03/11/2026 (patch 8) : TVA 37 500 / 41 250 € inchangés
-    // (loi de finances 2026 : le seuil à 25 000 € des travaux immobiliers n'a pas été retenu) ; plafond micro 83 600 € pour 2026-2028.
-    pose($('#y-meters-note'), 'Au-delà de 37 500 €, la TVA s\'applique l\'année suivante.' + infoBtn('tva', 'Franchise de TVA') +
-      infoBubble('tva', 'Calculé sur les revenus marqués « soumis à l\'URSSAF ». Franchise de TVA (prestations de services) : au-delà de 37 500 € sur l\'année, la TVA s\'applique au 1er janvier suivant ; au-delà de 41 250 €, dès le dépassement.'));
-  }
+  if (pro) { CAF.plafonds(yd, y); CAF.rend(); } // patch 17 : selon l'activité
   renderRepAnnee(yd, ok); // patch 12
   const pm = ok && foyer().multi ? yd.counted.map(d => partsDuMois(d.m, true)).filter(Boolean) : [];
   renderParts($('#y-pc'), y, pm.some(P => P.length > 1) ? partsTotal(pm) : null, ok); // patch 13
@@ -5206,6 +5196,7 @@ document.addEventListener('click', e => {
   else if (a === 'next-month') setMonth(addM(S.month, 1), 1);
   else if (a === 'masque') masquer(!MASQUE.on);
   else if (a === 'ab-tout') AB.detail();
+  else if (a === 'activite' || a.startsWith('caf-')) CAF.geste(a, t);
   else if (a === 'ev-detail') EV.detail();
   else if (a === 'ev-regle') EV.regler();
   else if (a === 'ev-retire') EV.retirer(t);
@@ -6089,6 +6080,9 @@ const EV = creerEntreVous({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, rise
 
 // Abonnements (patch 17) : src/abos.js.
 const AB = creerAbos({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, addD, dShort, hebOk, hebDates, perNext, fixeDate, catFor, foyer, quiOf, quiBadge, infoBtn, infoBubble, openPanel, openCalendar, ucol, doc, ready, cap, ROW_ACT });
+
+// Plafonds et chiffres pour la CAF (patch 17) : src/caf.js.
+const CAF = creerCaf({ $, S, CUR, esc, eur0, eurC, cap, clair, ico, pose, mLabel, addM, infoBtn, infoBubble, openPanel, layerOpen: () => layerOpen(pbg), openChoice, openCalendar, blocked, write, toast, foyer, quiOf, monthItems, entCovered, ucol, uref, setDoc, query, where, getDocs, avatar });
 
 /* ----- Réglages → Foyer ----- */
 const COUL_ORDRE = ['rose', 'turquoise', 'ambre', 'violet', 'vert', 'orange', 'bleu', 'rouge', 'graphite'];

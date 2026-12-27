@@ -31,6 +31,7 @@ execFileSync(process.execPath, ['tests/foyer.mjs'], { cwd: ROOT, stdio: 'inherit
 execFileSync(process.execPath, ['tests/commu.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : idées et suivi
 execFileSync(process.execPath, ['tests/sw.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : cache de l'appli web
 execFileSync(process.execPath, ['tests/avances.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : qui doit combien à qui
+execFileSync(process.execPath, ['tests/activite.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : plafonds et CAF
 execFileSync(process.execPath, ['tests/abonnements.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : abonnements
 execFileSync(process.execPath, ['tests/calcul.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : arrondi commun
 execFileSync(process.execPath, ['tests/textes.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 15 : textes légaux

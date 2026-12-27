@@ -1,0 +1,7 @@
+// Activité, plafonds et mois de la CAF (src/activite.js). node tests/activite.mjs (aussi lancé par tests/run.mjs)
+import { ACTIVITES, seuils, moisCaf, netCaf } from '../src/activite.js';
+let ko = 0, n = 0; const J = JSON.stringify, ok = (a, b, t) => { n++; if (J(a) !== J(b)) { ko++; console.log('✗ ' + t + ' : ' + J(a) + ' au lieu de ' + J(b)); } };
+ok(seuils('services', 2026), { tva: 37500, majore: 41250, micro: 83600 }, 'services 2026'); ok(seuils('liberal', 2027), seuils('services', 2027), 'libéral : mêmes seuils'); ok(seuils('vente', 2026), { tva: 85000, majore: 93500, micro: 203100 }, 'vente 2026'); ok([seuils('services', 2025).micro, seuils('vente', 2025).micro, seuils('services', 2024).tva], [77700, 188700, 36800], 'années d\'avant');
+ok(moisCaf('2026-11'), ['2026-07', '2026-08', '2026-09'], 'déclaration de novembre : juillet, août, septembre'); ok(moisCaf('2027-04'), ['2026-12', '2027-01', '2027-02'], 'avril : décembre, janvier, février'); ok(moisCaf('2027-01'), ['2026-09', '2026-10', '2026-11'], 'janvier'); ok(moisCaf('2026-04')[0], '2025-12', 'à cheval sur deux années');
+ok([netCaf(1000, 'services'), netCaf(1000, 'vente'), netCaf(1000, 'liberal'), netCaf(1235.5, 'services'), netCaf(0, 'vente')], [500, 290, 660, 618, 0], 'net après abattement'); ok(Object.keys(ACTIVITES), ['vente', 'services', 'liberal'], 'trois activités');
+console.log(ko ? '✗ Activité et CAF : ' + ko + ' échec(s)' : '✓ Activité et CAF : ' + n + ' vérifications réussies'); process.exit(ko ? 1 : 0);

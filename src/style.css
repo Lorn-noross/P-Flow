@@ -1410,7 +1410,7 @@ body.invite .own-only{display:none!important}
 .lg-lic{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:calc(12*var(--u))/1.5 var(--f-body);color:var(--muted)}
 .lg-ok{text-align:center} .lg-ok .link{font-size:inherit}
 .lg-tete{display:flex;align-items:center;gap:12px} .lg-tete h2{margin:0} .lg-tete .back{flex:none;width:44px;padding:0;justify-content:center;color:var(--accent)}
-.panel-body .lg-bref{display:grid;gap:12px;margin:0;padding:0} .panel-body .lg-bref li{margin:0} .panel-body a.btn{text-decoration:none;color:var(--accent-ink)}
+.panel-body .lg-bref{display:grid;gap:12px;margin:0;padding:0} .panel-body .lg-bref li{margin:0} .panel-body a.btn{text-decoration:none} .panel-body a.btn.primary{color:var(--accent-ink)}
 /* Patch 17 : l'œil qui masque les montants, à côté du gros chiffre (la zone à toucher est plus grande que le dessin) */
 .oeil{position:relative;display:inline-grid;place-items:center;width:32px;height:32px;margin:-8px -6px -8px 2px;vertical-align:middle;border-radius:50%;color:var(--muted)}
 .oeil::after{content:"";position:absolute;inset:-6px}
@@ -1436,3 +1436,13 @@ body.invite .own-only{display:none!important}
 .ab-card .row{width:calc(100% + 16px);margin-inline:-8px}
 .ep-total small{margin-left:3px;font-family:var(--f-body);font-size:calc(13*var(--u));font-weight:450;color:var(--muted);letter-spacing:0}
 #ab-seg{grid-template-columns:.8fr 1fr 1.35fr} /* « Renouvellement » tient sur un téléphone étroit */
+/* Patch 17 : chiffres pour la CAF */
+.caf-card .row{width:calc(100% + 16px);margin:6px -8px 0} .caf-card .chev{width:18px;height:18px;color:var(--muted)}
+.caf-tab{display:grid}
+.caf-r{display:grid;grid-template-columns:minmax(0,1fr) 118px 118px;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.caf-r:first-child{border-top:0;padding-top:0;color:var(--muted);font-size:calc(12.5*var(--u))}
+.caf-r:first-child span+span{text-align:right;padding-right:6px}
+.caf-r b{font-weight:620} .caf-r small{font-weight:450;color:var(--muted)}
+.caf-r button{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-height:38px;padding:0 4px;font-variant-numeric:tabular-nums;font-weight:620;white-space:nowrap}
+.caf-r button svg.i{width:16px;height:16px;color:var(--accent)}
+@media (max-width:359px){.caf-r{grid-template-columns:minmax(0,1fr) 98px 98px}}

@@ -190,3 +190,28 @@ export async function fixes(O, cfg, fx, tag) {
   await page.locator('#fix-list [data-act="edit-rec"][data-id="r1"]').click(); await page.waitForTimeout(500); check(await page.isHidden('#f-ab-field'), 'loyer : pas de rappel d\'abonnement'); await page.click('#sheet-close'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fermée');
   noErr(errors, 'fixes et abonnements'); await ctx.close();
 }
+
+// Étape 6 : plafonds selon l'activité, chiffres pour la CAF.
+export async function caf(O, cfg, fx, tag) {
+  const { open, waitApp, check, until, noErr, dump, txt, calme, OUT } = O, U = 'users/uid-test/', D = { date: '2026-04-10' };
+  const vieux = { [U + 'entries/dec']: { type: 'revenu', label: 'Chantier d\'avant', amount: 1500, urssaf: true, date: '2025-12-18', month: '2025-12', createdAt: 1 }, [U + 'entries/sep']: { type: 'revenu', label: 'Vieux chantier', amount: 640, urssaf: true, date: '2025-09-18', month: '2025-09', createdAt: 1 } };
+  const docs = Object.assign(JSON.parse(JSON.stringify(fx.docs)), vieux); delete docs[U + 'meta/settings'].activite;
+  let { ctx, page, errors } = await open(cfg, docs, D); await waitApp(page);
+  const annee = async () => { await page.locator('[data-act="view"][data-view="annee"]:visible').click(); await calme(page); await page.waitForTimeout(900); }; await annee();
+  check((await txt(page, '#y-meters')).includes('/37500€') && (await txt(page, '#y-meters')).includes('/83600€') && (await txt(page, '#y-meters-note')).includes('Choisir'), 'activité pas choisie : seuils des services, comme avant, et « Choisir »');
+  await page.locator('#caf-card').scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.click('[data-act="caf-open"]'); await until(page, () => document.getElementById('caf-body'), null, 'fenêtre CAF'); await page.waitForTimeout(600);
+  check((await txt(page, '#caf-body')).includes('Avril2026') && !(await page.locator('.caf-tab').count()), 'sans activité : elle est demandée d\'abord');
+  await page.click('[data-act="caf-act"]'); await page.click('.pop [data-v="services"]'); await until(page, () => document.querySelectorAll('.caf-r').length === 4, null, 'trois mois'); await page.waitForTimeout(500); check((await dump(page))[U + 'meta/settings'].activite === 'services' && (await dump(page))[U + 'meta/settings'].dataVersion === 2, 'activité enregistrée, le reste des réglages intact');
+  const t = await txt(page, '.caf-tab'); check(/Décembre2025750€1500€/.test(t) && /Janvier100€200€/.test(t) && /Février250€500€/.test(t), 'décembre, janvier et février : net et brut (' + t + ')'); check(!/500€.*Mars/.test(t), 'sans les revenus hors URSSAF ni mars'); await page.screenshot({ path: join(OUT, tag + '-p17-caf.png') });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {}); await page.locator('.caf-r button').first().click(); await until(page, () => /Copié/.test(document.getElementById('toast').textContent), null, 'copié'); check(await page.evaluate(() => navigator.clipboard.readText()) === '750', 'le nombre seul est copié');
+  check(await page.getAttribute('#caf-body a.btn', 'href') === 'https://www.caf.fr/', 'lien vers le vrai site'); await page.click('#panel-close'); await until(page, () => document.getElementById('panel-bg').hidden, null, 'fermée');
+  await page.locator('#y-meters-note [data-act="activite"]').click(); await page.click('.pop [data-v="vente"]'); await until(page, () => /85\s?000/.test(document.getElementById('y-meters').textContent) && /203\s?100/.test(document.getElementById('y-meters').textContent), null, 'vente : seuils de la vente');
+  noErr(errors, 'CAF'); await ctx.close();
+  // En janvier : septembre de l'année d'avant n'est pas chargé, il est lu à part ; à deux auto-entrepreneurs, chacun le sien
+  const deux = JSON.parse(JSON.stringify(docs)); Object.assign(deux[U + 'meta/settings'], { activite: 'services' }); deux[U + 'meta/settings'].foyer.membres.mB.pro = true; deux[U + 'meta/settings'].foyer.membres.mB.activite = 'vente'; deux[U + 'qui/dec'] = { membre: 'mB', createdAt: 1 }; deux[U + 'qui/sep'] = { membre: 'mB', createdAt: 1 };
+  ({ ctx, page, errors } = await open(cfg, deux, { date: '2026-01-12' })); await waitApp(page); await annee(); check(/Ana.*37500.*Bob.*85000/.test(await txt(page, '#y-meters')), 'deux auto-entrepreneurs : un jeu de seuils chacun (' + await txt(page, '#y-meters') + ')');
+  await page.locator('#caf-card').scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.click('[data-act="caf-open"]'); await until(page, () => document.querySelector('#caf-qui'), null, 'pour qui'); await page.waitForTimeout(500); await page.click('#caf-qui [data-q="mB"]'); await until(page, () => /186/.test(document.querySelector('.caf-tab').textContent) && /640/.test(document.querySelector('.caf-tab').textContent), null, 'Bob, vente : 640 € de septembre, 186 € après 71 %');
+  await page.click('#caf-qui [data-q="mA"]'); await until(page, () => !/640/.test(document.querySelector('.caf-tab').textContent), null, 'Ana : pas les revenus de Bob'); noErr(errors, 'CAF à deux'); await ctx.close();
+  // Particulier : rien de tout ça
+  const part = JSON.parse(JSON.stringify(fx.docs)); part[U + 'meta/settings'].pro = false; ({ ctx, page, errors } = await open(cfg, part, D)); await waitApp(page); await annee(); check(await page.isHidden('#caf-card'), 'particulier : pas de carte CAF'); noErr(errors, 'particulier'); await ctx.close();
+}
