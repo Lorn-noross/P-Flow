@@ -105,7 +105,7 @@ L'appli garde les données financières de vraies personnes. La sécurité et le
    - **elle réexamine aussi les conseils donnés avant** (demande du propriétaire, 27/12/2026 : « réexaminer ce que ton ancien toi avait dit, pour voir si c'est toujours au goût du jour, si c'est toujours ce qu'il y a de mieux à faire ») : feuille de route, `docs/en-reflexion.md`, `docs/securite-conformite.md`, ses documents privés (offre payante, plan de lancement). Chaque conseil est relu en entier et revérifié en ligne (prix, concurrents, lois, règles de Google), puis classé : **tient**, **à changer** (dire ce qui était faux ou a vieilli), **manquait**. Ses décisions à lui ne changent pas sans son accord ; le résultat va à la place de l'ancien conseil, daté, pas à côté ;
    - **elle révise aussi le code** (demande du propriétaire, 27/12/2026 : « faire une révision du code pour voir les potentielles erreurs ou pour améliorer le code, pour le simplifier, pour l'optimiser ») : tout le code, zone par zone (`docs/carte-du-code.md`), en trois listes : **erreurs**, **à simplifier** (code en double, mort, trop compliqué), **à optimiser** (mesuré avant et après : `travail.mjs`, `perf.mjs`, poids, lectures Firestore). Les erreurs d'abord. La liste est montrée au propriétaire en mots simples avant de changer quoi que ce soit ; rien de visible ne change ; règle n°1 : ni les données, ni leurs chemins, ni les clés ne bougent. Une zone à la fois, avec ses contrôles, jamais mélangée à une nouveauté ; pas de réécriture pour le plaisir ;
    - après la revue, mettre à jour la ligne suivante.
-   - **Dernière revue : Claude Opus 5.6** : look et animations du thème Verre le 25/12/2026 (validés par le propriétaire le 26/12/2026, dans le patch 14) ; conseils sur l'offre payante et la sortie publique le 27/12/2026 ; code : affichage et animations seulement (26/12/2026), le reste de l'appli **pas encore révisé** (à proposer au début du patch 16).
+   - **Dernière revue : Claude Opus 5.6** : look et animations du thème Verre le 25/12/2026 (validés par le propriétaire le 26/12/2026, dans le patch 14) ; conseils sur l'offre payante et la sortie publique le 27/12/2026 ; code : affichage et animations seulement (26/12/2026), le reste de l'appli **pas encore révisé** (à proposer au début du patch 17).
 
 
 ## Erreurs déjà reprises par le propriétaire : à ne jamais refaire (demande du 25/12/2026)
@@ -155,7 +155,7 @@ L'appli garde les données financières de vraies personnes. La sécurité et le
 ## Feuille de route (tenue à jour à chaque idée du propriétaire)
 Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude choisit lui-même de la mettre au patch 3 ou au patch 4 (ou suivant) selon la charge de travail et la cohérence, et le lui dit. Organisation décidée le 23/10/2026 (à sa demande) : patch 3 = l'essentiel (calculs, nouvelles fonctions, plus de fenêtre native) ; patch 4 = visuel et finitions ; patch 5 = import. Changé le 25/10/2026 (à sa demande) : patch 5 = check-up complet de la 0.1.4 (simplifier et corriger ce qui n'est pas logique) ; l'import passe au patch 6 (« Import et petits plus »). Une nouvelle idée va dans le patch de sa catégorie. Chaque patch garde les exigences ci-dessus (règle n°1, tests, fluidité, APK de test validée avant publication).
 
-**Changé par le propriétaire le 25/12/2026 : « les thèmes d'abord, après on reprendra la mise en public »** : patch 14 (0.2.4, styles), puis patch 16 (0.2.5, ouverture). Le reste de l'ordre ci-dessous tient toujours.
+**Ordre en vigueur (27/12/2026)** : patch 14 (0.2.4, styles), **patch 17 (0.2.5, nouveautés tirées des applis concurrentes : « ajoute au prochain patch […] tous les trucs »)**, puis patch 16 (0.2.6, ouverture). La sortie publique passe donc après le patch 17. Avant, le 25/12/2026 : « les thèmes d'abord, après on reprendra la mise en public ». Le reste de l'ordre ci-dessous tient toujours.
 
 **Ordre validé par le propriétaire le 23/12/2026 (remplace le regroupement du 17/12/2026)** : seulement ce qui sert à la sortie publique, en 2 mises à jour : patch 15 (0.2.3, nom et confiance, publié), patch 16 (0.2.4, ouverture). Ensuite : contrôle complet de la sécurité, test fermé de Google Play (12 testeurs, 14 jours d'affilée), sortie gratuite. **Après la sortie** : patch 14 (styles), crédits avec les noms, dons, banques, version entreprise. Une nouvelle idée va dans le patch 16 seulement si elle sert à la sortie publique ; sinon, après la sortie.
 
@@ -192,7 +192,30 @@ Règle du propriétaire (23/10/2026) : quand il propose une nouveauté, Claude c
 
 ### Patch 15 (0.2.3 bêta) : publié le 24/12/2026 (détail : `docs/historique-patchs.md`)
 
-### Patch 16 (0.2.5) : ouverture au public (validé le 23/12/2026 ; après le patch 14)
+### Patch 17 (0.2.5) : aller plus vite et mieux prévoir (demande du propriétaire, 27/12/2026 ; après le patch 14, avant le 16)
+Les 11 idées retenues de la recherche sur les concurrents (résultats et sources : son document privé « Pofly : concurrents et idées à ajouter »). **Rien n'est codé.** Lesquelles seront gratuites à l'ouverture : document privé, jamais ici.
+- **Avant de coder** : proposer la révision du code (point 11 de « Qualité »), pour ne pas ajouter 11 fonctions sur du code pas relu ; puis les images de tout ce qui se voit (quatre styles, clair et sombre), validées par lui.
+- **Deux lots, une APK de test chacun** : lot 1 = points 1 à 6, lot 2 = points 7 à 11. S'il veut sortir plus vite, le lot 2 peut passer après l'ouverture : le lui proposer, ne pas décider seul.
+
+**Lot 1**
+1. **Saisie plus rapide** : calcul dans le montant (« 12,50 + 8 » ; petit calculateur maison, jamais `eval` ; le clavier des nombres d'Android n'a pas toujours le « + » : prévoir les touches dans la fenêtre) ; « courses 45 » écrit ou dicté avec le micro du clavier (lu sur l'appareil, sans micro ni permission pour Pofly) ; appui long sur l'icône : Dépense / Revenu (`shortcuts.xml`, et `shortcuts` du manifeste web), toujours après le verrou.
+2. **Rappels avec le montant** (Android) : avant l'URSSAF (somme à déclarer et somme à garder), la CFE (15 décembre) et les gros prélèvements. `@capacitor/local-notifications` 9, sans serveur ; permission demandée seulement quand on active ; pas d'alarme exacte (`SCHEDULE_EXACT_ALARM` inutile pour un rappel au jour près) ; reprogrammés à chaque ouverture ; montant caché si le verrou ou « Masquer les montants » est actif. Réglage propre à l'appareil. PC et iPhone : rappel dans l'appli seulement.
+3. **Abonnements** : total par mois et par an de la catégorie `abonnements` (déjà là), rappel avant un renouvellement ou une fin d'essai.
+4. **Masquer les montants** : un toucher cache tous les chiffres (graphiques, bulles, notifications et widget compris). Réglage propre à l'appareil.
+5. **Chiffres pour la CAF** : par trimestre, chiffre d'affaires brut et net après abattement (71, 50 ou 34 % selon l'activité), à recopier. **À revérifier sur caf.fr et service-public avant de coder** (des sites privés disent « brut seulement » en ligne) ; toujours avec « Vérifie sur caf.fr ».
+6. **Qui doit combien à qui** (foyer) : qui a avancé une dépense commune, montant pour être quitte, « C'est remboursé ». Part de chacun déjà calculée (`src/foyer.js`) ; `qui` dit à qui est l'opération, pas qui l'a avancée : rangée à part.
+
+**Lot 2**
+7. **Ton salaire lissé** : combien se verser chaque mois quand les revenus bougent (moyenne des mois passés, URSSAF et réserve déduites), et combien de mois on peut tenir. Calcul pur dans son fichier, testé seul ; mot « estimation » ; rien à dire avant 3 mois de données.
+8. **Widget Android** : solde prévu sur l'écran d'accueil. Natif (`AppWidgetProvider`), dernier chiffre écrit par l'appli sur le téléphone, aucun accès réseau ; caché si le verrou ou « Masquer les montants » est actif, effacé à la déconnexion.
+9. **On me doit, je dois** : une avance à un ami, notée jusqu'au remboursement. À part des dettes à mensualités (patch 10).
+10. **Une dépense, plusieurs catégories** : la répartition est rangée à part, l'opération reste entière dans `entries` (les anciennes versions comptent le bon total).
+11. **Bilan de l'année** : quelques écrans, des faits, jamais de jugement ni de comparaison avec les autres.
+
+- **Données (règle n°1)** : tout ce qui est nouveau va dans de nouvelles collections sous `users/{uid}/…`, jamais dans `entries` ni `recurring` ; sauvegarde (nouveau `format`), restauration, effacement, « Supprimer mon compte », export et registre dans le même lot ; nouveau jeu de données de test.
+- **Comme toujours** : une étape du didacticiel par nouveauté, un test par nouveauté, poids surveillé (chargé à la demande quand c'est possible).
+
+### Patch 16 (0.2.6) : ouverture au public (validé le 23/12/2026 ; après le patch 17)
 1. **Moins de lectures Firestore à l'ouverture** (à mesurer d'abord : une écoute par collection) ; offre Blaze : voir le point 10.
 2. **Protection contre les robots** : App Check (d'abord en surveillance), clé d'API restreinte.
 3. **Mode démo**, sans compte, avec des données fictives.
