@@ -17,6 +17,9 @@ for (const [id, qui] of Object.entries(QUI)) docs[U + 'qui/' + id] = { membre: q
 docs[U + 'soldes/b'] = { montant: 1386.4, date: '2026-10-20', createdAt: Date.parse('2026-10-20T19:00:00Z') };
 docs[U + 'buts/v'] = { compte: 'Vacances', montant: 1500, date: '2027-06', createdAt: T0 };
 docs[U + 'budgets/courses'] = { montant: 420, createdAt: T0 }; docs[U + 'budgets/transport'] = { montant: 180, createdAt: T0 };
+// Patch 17 : dépenses avancées, remboursement, abonnement à l'essai, activité.
+docs[U + 'meta/settings'].activite = 'services'; docs[U + 'recurring/vid'] = { type: 'depense', label: 'Abonnement vidéo', amount: 13.99, urssaf: false, start: '2026-11', end: null, createdAt: T0 }; docs[U + 'abonnements/vid'] = { rappel: 'essai', fin: '2026-11-02', createdAt: T0 }; docs[U + 'remboursements/r'] = { date: '2026-09-30', lignes: [{ de: 'alex', a: 'camille', montant: 64.2 }], createdAt: Date.parse('2026-09-30T18:00:00Z') };
+[['Courses', 112.4, '03', 'camille'], ['Restaurant', 62, '10', 'alex'], ['Courses', 96.3, '14', 'camille']].forEach(([label, amount, j, membre], i) => { const date = '2026-10-' + j, createdAt = Date.parse(date + 'T10:00:00Z'); docs[U + 'entries/av' + i] = { type: 'depense', label, amount, urssaf: false, date, month: '2026-10', createdAt }; docs[U + 'avances/av' + i] = { membre, mois: '2026-10', createdAt }; });
 docs[U + 'dettes/d'] = { label: 'Crédit voiture', total: 7200, mensualite: 200, start: '2025-06', jour: 10, createdAt: T0 };
 const LS = { 'pf-nouveautes': latestNotes().version, 'pf-tuto': 'vu', 'pf-solde-plus-tard': TODAY + '|fin', 'pf-copie-uid-test': '2027-01-01', 'pf-suivi': '0', 'pf-offre-ep': '2026-01-01|9', 'pf-effets': 'normal', 'pf-maj-auto': 'jamais' };
 const A = join(TMP, 'assets'), fs = readdirSync(A), js = lire(join(A, fs.find(f => f.endsWith('.js')))), css = lire(join(A, fs.find(f => f.endsWith('.css'))));
