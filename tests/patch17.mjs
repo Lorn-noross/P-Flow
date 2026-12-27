@@ -50,3 +50,34 @@ export async function base(O, cfg, fx) {
   const l = JSON.parse(readFileSync(join(DIST, 'sw.js'), 'utf8').match(/const FICHIERS = (\[.*?\]);/)[1]);
   check(l.length > 5 && ['importer', 'commu', 'textes', 'compte', 'index'].every(n => l.some(f => f.includes('/' + n + '-'))), 'sw.js : écrans chargés à la demande gardés d\'avance');
 }
+
+// Étape 3 : l'œil masque tous les montants, sur tous les écrans, et les remet à l'identique.
+export async function masque(O, cfg, fx, tag) {
+  const { open, waitApp, check, until, noErr, reglages, calme, OUT } = O, D = { date: fx.expect._date };
+  let { ctx, page, errors } = await open(cfg, fx.docs, D); await waitApp(page);
+  const texte = () => page.evaluate(() => { const v = document.querySelector('.view:not([hidden])'), w = document.createTreeWalker(v, NodeFilter.SHOW_TEXT), T = []; while (w.nextNode()) { const e = w.currentNode.parentElement; if (e.closest('.mv-ch,.mv-g,.mv-passe,script,style')) continue; T.push(w.currentNode.data); } return T.join('|').replace(/[\u00a0\u202f]/g, ' '); });
+  const visible = t => (t.replace(/Au-delà de 37 500 €/g, '').match(/\d[\d ]*(,\d+)? ?k?€/g) || []).join(' ; ');
+  const va = async v => { await page.locator('[data-act="view"][data-view="' + v + '"]:visible').click(); await calme(page); await page.waitForTimeout(900); };
+  const avant = {}; for (const v of ['fixes', 'annee', 'mois']) { await va(v); avant[v] = await texte(); }
+  check(/€/.test(visible(avant.mois)) && await page.getAttribute('#hero-oeil .oeil', 'aria-pressed') === 'false', 'montants visibles au départ');
+  await page.click('#hero-oeil .oeil'); await until(page, () => document.querySelector('#hero-oeil .oeil').getAttribute('aria-pressed') === 'true', null, 'œil fermé'); await page.waitForTimeout(700);
+  for (const v of ['mois', 'fixes', 'annee']) {
+    if (v !== 'mois') await va(v); const t = await texte();
+    check(!visible(t) && t.includes('••••'), v + ' : aucun montant lisible (' + visible(t).slice(0, 80) + ')'); await page.screenshot({ path: join(OUT, tag + '-p17-masque-' + v + '.png') });
+  }
+  check(await page.$$eval('#y-table tbody td', ds => ds.slice(1, 4).every(d => /^[−+]?•••$/.test(d.textContent.trim()))), 'tableau de l\'année : masqué aussi');
+  check(await page.$$eval('#chart rect, #chart .b-pos, #chart path', e => e.length > 3), 'graphique : toujours dessiné');
+  // Fenêtres et calendrier des dépenses
+  await va('mois'); await page.click('#ctx .mtitle'); await until(page, () => document.querySelector('.pop #mc-mode'), null, 'calendrier'); await page.click('#mc-mode [data-v="dep"]'); await page.waitForTimeout(500);
+  check(!visible((await page.locator('.pop').innerText()).replace(/[\u00a0\u202f]/g, ' ')) && /••/.test(await page.locator('.pop').innerText()), 'calendrier des dépenses : masqué'); await page.keyboard.press('Escape'); await until(page, () => !document.querySelector('.pop'), null, 'calendrier fermé');
+  // Ce qu'on tape reste lisible
+  await page.click('.quick [data-type="revenu"]'); await page.fill('#f-amount', '100'); await until(page, () => /78,80/.test(document.getElementById('f-preview').textContent), null, 'ce qu\'on tape reste lisible'); await page.fill('#f-amount', ''); await page.click('#sheet-close'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fermée');
+  // Gardé d'une ouverture à l'autre, et tout revient à l'identique
+  await page.reload(); await waitApp(page); await page.waitForTimeout(600); check(!visible(await texte()), 'gardé à la prochaine ouverture');
+  await page.click('#hero-oeil .oeil'); await until(page, () => document.querySelector('#hero-oeil .oeil').getAttribute('aria-pressed') === 'false', null, 'œil ouvert'); await page.waitForTimeout(700);
+  for (const v of ['mois', 'fixes', 'annee']) { if (v !== 'mois') await va(v); const t = await texte(); check(t === avant[v], v + ' : tout revient à l\'identique'); }
+  await page.locator('#kpis .oeil').click(); await until(page, () => document.querySelector('#kpis .oeil').getAttribute('aria-pressed') === 'true', null, 'œil de l\'écran Année');
+  // Calculette : son écran à barres n'a pas de points
+  await reglages(page, 'apparence'); await page.locator('[data-act="style"][data-v="calculette"], [data-style-v="calculette"], .st-calculette').first().click(); await page.waitForTimeout(600); await va('mois'); check(/^-----/.test((await page.locator('#hero-amount').innerText()).trim()), 'Calculette : des tirets sur l\'écran'); await page.screenshot({ path: join(OUT, tag + '-p17-masque-calculette.png') });
+  noErr(errors, 'masquer les montants'); await ctx.close();
+}

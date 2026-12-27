@@ -1411,3 +1411,8 @@ body.invite .own-only{display:none!important}
 .lg-ok{text-align:center} .lg-ok .link{font-size:inherit}
 .lg-tete{display:flex;align-items:center;gap:12px} .lg-tete h2{margin:0} .lg-tete .back{flex:none;width:44px;padding:0;justify-content:center;color:var(--accent)}
 .panel-body .lg-bref{display:grid;gap:12px;margin:0;padding:0} .panel-body .lg-bref li{margin:0} .panel-body a.btn{text-decoration:none;color:var(--accent-ink)}
+/* Patch 17 : l'œil qui masque les montants, à côté du gros chiffre (la zone à toucher est plus grande que le dessin) */
+.oeil{position:relative;display:inline-grid;place-items:center;width:32px;height:32px;margin:-8px -6px -8px 2px;vertical-align:middle;border-radius:50%;color:var(--muted)}
+.oeil::after{content:"";position:absolute;inset:-6px}
+.oeil svg.i{width:19px;height:19px}
+.oeil[aria-pressed="true"]{color:var(--accent)}

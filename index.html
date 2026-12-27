@@ -88,6 +88,8 @@
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-idee" viewBox="0 0 24 24"><path d="M9 17.5h6M10 20.5h4"/><path d="M12 3.5a6 6 0 0 0-3.6 10.8c.5.4.8 1 .8 1.7v.5h5.6V16c0-.7.3-1.3.8-1.7A6 6 0 0 0 12 3.5z"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></symbol>
+  <symbol id="i-oeil" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-oeil-non" viewBox="0 0 24 24"><path d="M9.6 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.2 7.3A16.4 16.4 0 0 0 2.5 12S6 18.5 12 18.5a9.3 9.3 0 0 0 4.2-1M4 4l16 16"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5h4"/></symbol>
   <symbol id="i-aide" viewBox="0 0 24 24"><path d="M4 6.8A2.8 2.8 0 0 1 6.8 4h10.4A2.8 2.8 0 0 1 20 6.8v6.9a2.8 2.8 0 0 1-2.8 2.8H11l-4.2 3.6v-3.6A2.8 2.8 0 0 1 4 13.7z"/><path d="M12 7.4v3.4M12 13.3v.1"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M10 16.5L5.5 12 10 7.5M5.5 12H15"/></symbol>
@@ -225,7 +227,7 @@
               <button type="button" data-act="hero-mode" data-v="reste">Reste du mois</button>
             </div>
             <div class="hero-top">
-              <p class="eyebrow" id="hero-label">Reste du mois</p>
+              <p class="eyebrow"><span id="hero-label">Reste du mois</span><span id="hero-oeil"></span></p>
               <button class="chip" data-act="today" id="back-today" hidden></button>
             </div>
             <p class="big" id="hero-amount">…</p>
