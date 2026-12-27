@@ -306,6 +306,7 @@
     <section class="view" id="v-fixes" hidden>
       <p class="page-intro">Loyer, abonnements, salaire… comptés tout seuls, chaque semaine, mois, trimestre ou année.</p>
       <article class="card fix-totals" id="fix-totals"></article>
+      <article class="card ab-card" id="ab-card" hidden></article>
       <article class="card lists" id="fix-list"></article>
     </section>
 
@@ -771,6 +772,16 @@
     <div class="field" id="f-cat-field" hidden>
       <span class="field-label" id="f-cat-label">Catégorie</span>
       <button type="button" class="input pick" id="f-cat" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="f-cat-label f-cat-txt"><span id="f-cat-txt"></span><svg class="i"><use href="#i-down"/></svg></button>
+    </div>
+    <!-- Patch 17 : fixe de la catégorie « Abonnements » (rempli par abos.js) -->
+    <div class="field" id="f-ab-field" hidden>
+      <span class="field-label" id="f-ab-label">Me prévenir avant</span>
+      <div class="seg seg3" id="ab-seg" role="group" aria-labelledby="f-ab-label"><button type="button" data-v="non">Non</button><button type="button" data-v="essai">Fin d'essai</button><button type="button" data-v="renouv">Renouvellement</button></div>
+    </div>
+    <div class="field" id="f-abfin-field" hidden>
+      <span class="field-label" id="f-abfin-label">Fin de l'essai</span>
+      <button type="button" class="input pick" id="f-abfin" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="f-abfin-label f-abfin-txt"><span id="f-abfin-txt"></span><svg class="i"><use href="#i-mois"/></svg></button>
+      <p class="hint" id="f-ab-hint" hidden></p>
     </div>
     <label class="field" id="f-epstart-field" hidden><span>Nouveau compte : combien as-tu déjà dessus ? (facultatif)</span>
       <div class="amount-wrap small"><input id="f-epstart" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Montant déjà sur ce compte, en euros"><span>€</span></div>

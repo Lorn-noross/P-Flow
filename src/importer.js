@@ -377,8 +377,12 @@ export function lineIds(ops, prefix) {
   });
 }
 // Fixes repérés dans un relevé : même libellé nettoyé, même sens, même montant (à 1 € près), au moins 2 mois différents.
+// Patch 17 : et seulement s'il revient vraiment chaque mois (un mois manquant sur quatre au plus, toujours vers le même jour) et tourne encore à la
+// fin du relevé (`fin` : sa dernière date). Avant, deux courses au même prix à cinq mois d'écart, ou un abonnement arrêté, étaient proposés cochés.
 // lines : [{ i, date, amount, key, label }] → [{ key, label, amount, type, day, start, months, idx: [i…] }]
-export function detectFixes(lines) {
+const nMois = d => +d.slice(0, 4) * 12 + +d.slice(5, 7), jours = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+export function detectFixes(lines, fin) {
+  fin = fin || lines.reduce((a, l) => (l.date > a ? l.date : a), '');
   const groups = new Map();
   for (const l of lines) {
     if (!l.key) continue;
@@ -397,7 +401,9 @@ export function detectFixes(lines) {
       cl.forEach(x => used.add(x));
       const days = {}; cl.forEach(x => { const d = +x.date.slice(8, 10); days[d] = (days[d] || 0) + 1; });
       const day = +Object.keys(days).sort((a, b) => days[b] - days[a] || a - b)[0];
-      const last = cl[cl.length - 1];
+      const last = cl[cl.length - 1], trous = nMois(last.date) - nMois(cl[0].date) + 1 - months.size;
+      const proche = cl.filter(x => { const e = Math.abs(+x.date.slice(8, 10) - day); return Math.min(e, 30 - e) <= 5; }).length; // un jour férié ou un week-end décale de quelques jours
+      if (trous > Math.floor(months.size / 4) || proche < cl.length * 0.7 || jours(last.date, fin) > 40) continue;
       out.push({ key: ref.key, label: last.label, amount: Math.abs(last.amount), type: last.amount > 0 ? 'revenu' : 'depense', day, start: cl[0].date.slice(0, 7), months: months.size, idx: cl.map(x => x.i) });
     }
   }

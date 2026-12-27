@@ -154,3 +154,39 @@ export async function entreVous(O, cfg, fx, tag) {
   // Seul : ni champ, ni carte
   const seul = JSON.parse(JSON.stringify(fx.docs)); delete seul[U + 'meta/settings'].foyer; ({ ctx, page, errors } = await open(cfg, seul, D)); await waitApp(page); check(await page.isHidden('#ev-card'), 'sans foyer : pas de carte'); await page.click('.quick [data-type="depense"]'); await page.waitForTimeout(400); check(await page.isHidden('#f-pp-field'), 'sans foyer : pas de champ'); noErr(errors, 'sans foyer'); await ctx.close();
 }
+
+// Étape 5 : un fixe arrêté puis repris, et les abonnements.
+export async function fixes(O, cfg, fx, tag) {
+  const { open, waitApp, check, until, noErr, dump, txt, calme, OUT } = O, D = { date: fx.expect._date }, U = 'users/uid-test/';
+  const docs = Object.assign(JSON.parse(JSON.stringify(fx.docs)), {
+    [U + 'recurring/salle']: { type: 'depense', label: 'Salle de sport', amount: 30, urssaf: false, start: '2025-06', end: '2025-12', createdAt: 5, champFutur: 'à garder' }, [U + 'jours/salle']: { jour: 12, createdAt: 5 }, [U + 'qui/salle']: { membre: 'mB', createdAt: 5 },
+    [U + 'recurring/mus']: { type: 'depense', label: 'Spotify', amount: 10.99, urssaf: false, start: '2026-01', end: null, createdAt: 6 }, [U + 'jours/mus']: { jour: 20, createdAt: 6 },
+    [U + 'periodiques/sto']: { type: 'depense', label: 'iCloud', amount: 29.99, urssaf: false, freq: 'annee', start: '2025-03', end: null, createdAt: 7 }, [U + 'jours/sto']: { jour: 24, createdAt: 7 },
+    [U + 'recurring/vid']: { type: 'depense', label: 'Netflix', amount: 13.99, urssaf: false, start: '2026-04', end: null, createdAt: 8 }, [U + 'abonnements/vid']: { rappel: 'essai', fin: '2026-04-02', createdAt: 8 } });
+  let { ctx, page, errors } = await open(cfg, docs, D); await waitApp(page);
+  const vaFixes = async () => { await page.locator('[data-act="view"][data-view="fixes"]:visible').click(); await calme(page); await page.waitForTimeout(500); };
+  const garde = async () => { await page.click('#f-save'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'enregistré'); await page.waitForTimeout(250); };
+  const annee = async () => { await page.locator('[data-act="view"][data-view="annee"]:visible').click(); await calme(page); await page.waitForTimeout(900); return page.$$eval('#y-table tbody tr', r => r.slice(0, 3).map(x => x.children[2].textContent.replace(/\s/g, '')).join('|')); };
+  // Reprendre : les mois d'arrêt ne recomptent pas
+  const avant = await annee(); await vaFixes(); await page.click('[data-act="toggle-ended"]'); await page.waitForTimeout(400); await page.locator('[data-act="edit-rec"][data-id="salle"]').click(); await page.waitForTimeout(500);
+  check(/compte de nouveau à partir de mars 2026, les mois d'arrêt restent vides/.test((await page.locator('#f-hint').innerText()).replace(/\s/g, ' ')), 'reprendre : ce qui va se passer est dit (' + await page.locator('#f-hint').innerText() + ')');
+  const d0 = await dump(page); await page.click('#f-stop'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'repris'); let db = await dump(page), n = Object.entries(db).filter(([k]) => k.startsWith(U + 'recurring/') && !(k in d0)), id = n[0] && n[0][0].split('/').pop();
+  check(n.length === 1 && n[0][1].start === '2026-03' && n[0][1].end === null && n[0][1].champFutur === 'à garder' && JSON.stringify(db[U + 'recurring/salle']) === JSON.stringify(docs[U + 'recurring/salle']), 'un nouveau fixe prend le relais, l\'ancien reste arrêté'); check(db[U + 'jours/' + id].jour === 12 && db[U + 'qui/' + id].membre === 'mB', 'avec son jour et sa personne');
+  const apres = await annee(), A = avant.split('|'), B = apres.split('|'); check(A[0] === B[0] && A[1] === B[1] && A[2] !== B[2], 'janvier et février ne changent pas, mars oui (' + avant + ' → ' + apres + ')');
+  // Arrêté le mois dernier : il continue, sans doublon
+  await vaFixes(); await page.locator('[data-act="edit-rec"][data-id="r2"]').click(); await page.waitForTimeout(500); const d1 = await dump(page); await page.click('#f-stop'); await until(page, () => window.__PFLOW_DB__.dump()['users/uid-test/recurring/r2'].end === null, null, 'arrêté en février : reprend tel quel'); check(Object.keys(await dump(page)).length === Object.keys(d1).length, 'pas de doublon');
+  // Carte : par mois et par an, renouvellement proche
+  await page.waitForTimeout(500); const c = await txt(page, '#ab-card'); check(c.includes('63,49€/mois') && c.includes('4abonnements') && c.includes('761,87€paran'), 'carte : 30 + 20 + 10,99 par mois et 29,99 par an (' + c + ')'); check(c.includes('Renouvellementle24mars') && c.includes('Essaijusqu\'au2avril'), 'bientôt : renouvellement et fin d\'essai');
+  await page.locator('#ab-card').scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: join(OUT, tag + '-p17-abos.png') });
+  await page.click('[data-act="ab-tout"]'); await until(page, () => /À venir/i.test(document.getElementById('panel-body').textContent), null, 'détail'); await page.waitForTimeout(700); const d = await txt(page, '#panel-body'); check(d.includes('Spotify') && d.includes('131,88€/an') && d.includes('Netflix') && !d.includes('Loyer'), 'détail : chaque abonnement, sur un an'); await page.screenshot({ path: join(OUT, tag + '-p17-abos-detail.png') });
+  // Régler un rappel : fin d'essai, avec sa date
+  await page.locator('#panel-body [data-id="mus"]').click(); await until(page, () => !document.getElementById('sheet-bg').hidden && !document.getElementById('f-ab-field').hidden, null, 'abonnement : « Me prévenir avant »'); await page.waitForTimeout(500); check(await page.getAttribute('#ab-seg [data-v="non"]', 'aria-pressed') === 'true', 'chaque mois : pas prévenu d\'office');
+  await page.click('#ab-seg [data-v="essai"]'); await page.click('#f-save'); check(/Choisis la fin de l'essai/.test(await page.locator('#f-error').innerText()), 'fin d\'essai sans date : demandée'); await page.click('#f-abfin'); await page.locator('.pop [data-d="28"]').first().click().catch(() => {}); await until(page, () => /28 mars|28 avril/.test(document.getElementById('f-abfin-txt').textContent.replace(/\s/g, ' ')), null, 'date choisie'); check(/Rappel le/.test(await page.locator('#f-ab-hint').innerText()), 'jour du rappel affiché'); await page.locator('#f-ab-field').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(OUT, tag + '-p17-abo-rappel.png') });
+  await garde(); db = await dump(page); check(db[U + 'abonnements/mus'] && db[U + 'abonnements/mus'].rappel === 'essai' && !('rappel' in db[U + 'recurring/mus']), 'rangé à part, jamais dans le fixe');
+  // Annuel : prévenu d'office, rien d'écrit ; « Non » s'écrit
+  await page.locator('#fix-list [data-act="edit-per"][data-id="sto"]').click(); await page.waitForTimeout(500); check(await page.getAttribute('#ab-seg [data-v="renouv"]', 'aria-pressed') === 'true', 'chaque année : prévenu d\'office'); await garde(); check(!((U + 'abonnements/sto') in await dump(page)), 'rien changé : rien d\'écrit');
+  await page.locator('#fix-list [data-act="edit-per"][data-id="sto"]').click(); await page.waitForTimeout(500); await page.click('#ab-seg [data-v="non"]'); await page.fill('#f-amount', '35'); await garde(); db = await dump(page); const per = Object.keys(db).find(k => k.startsWith(U + 'periodiques/') && db[k].amount === 35); check(db[U + 'abonnements/' + per.split('/').pop()].rappel === 'non', 'nouveau montant : son rappel suit');
+  // Pas un abonnement : pas de champ
+  await page.locator('#fix-list [data-act="edit-rec"][data-id="r1"]').click(); await page.waitForTimeout(500); check(await page.isHidden('#f-ab-field'), 'loyer : pas de rappel d\'abonnement'); await page.click('#sheet-close'); await until(page, () => document.getElementById('sheet-bg').hidden, null, 'fermée');
+  noErr(errors, 'fixes et abonnements'); await ctx.close();
+}

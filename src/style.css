@@ -1431,3 +1431,8 @@ body.invite .own-only{display:none!important}
 .qt .r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
 .qt .r small{display:block;color:var(--muted);font-size:calc(12.5*var(--u))}
 .qt .r b{font-weight:620}
+/* Patch 17 : abonnements (écran Fixes) */
+.ab-card{display:grid;gap:8px}
+.ab-card .row{width:calc(100% + 16px);margin-inline:-8px}
+.ep-total small{margin-left:3px;font-family:var(--f-body);font-size:calc(13*var(--u));font-weight:450;color:var(--muted);letter-spacing:0}
+#ab-seg{grid-template-columns:.8fr 1fr 1.35fr} /* « Renouvellement » tient sur un téléphone étroit */

@@ -18,7 +18,8 @@ import { calculeReperes, choisitRepere, niveaux, couleursAnneau, parMois } from 
 import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, parDefaut, partsMois, partsTotal } from './foyer.js';
 import { avanceOk, rembOk, payeur, dernierRemb, depuisMois } from './avances.js';
 import { creer as creerEntreVous } from './entrevous.js';
-import { AB_AVANT, abOk, abDefaut, surUnAn, totaux } from './abonnements.js';
+import { abOk } from './abonnements.js';
+import { creer as creerAbos } from './abos.js';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
@@ -3288,6 +3289,7 @@ function openYearPick(anchor, o) {
 
 /* ----- vue Fixes ----- */
 function renderFixes() {
+  AB.carte(); // patch 17
   const ok = ready(), on = epOn(), pro = isPro();
   const active = x => x.start && x.start <= CUR && (!x.end || x.end >= CUR);
   const recs = S.recurring.map(r => Object.assign({ kind: 'rec', freq: 'mois' }, r));
@@ -4105,7 +4107,7 @@ function maybeNews() {
 }
 
 /* ---------- feuille d'ajout / modification ---------- */
-const F = { mode: 'new', type: 'depense', op: 'depot', freq: 'once', orig: null, ctx: CUR, armed: false, uTouched: false, jour: null, datePicked: false, cat: null, sig0: '', know: 'mens', memo: null, freq0: 'once', qui: null, qui0: null, quiTouched: false, pp: null, ppTouched: false };
+const F = { mode: 'new', type: 'depense', op: 'depot', freq: 'once', orig: null, ctx: CUR, armed: false, uTouched: false, jour: null, datePicked: false, cat: null, sig0: '', know: 'mens', memo: null, freq0: 'once', qui: null, qui0: null, quiTouched: false, pp: null, ppTouched: false, ab: null, abFin: null, abTouched: false };
 const bg = $('#sheet-bg'), form = $('#sheet');
 const COL = { 'edit-entry': 'entries', 'edit-rec': 'recurring', 'edit-per': 'periodiques', 'edit-ep': 'epargne', 'edit-heb': 'hebdo', 'edit-dette': 'dettes' };
 let lastFocus = null;
@@ -4144,7 +4146,7 @@ function openSheet(o) {
     if (op) op.finished.then(fa, () => {}); else setTimeout(fa, 60);
     return;
   }
-  F.mode = o.mode; F.armed = false; F.uTouched = false; F.jour = null; F.datePicked = false; F.cat = null; F.know = 'mens'; F.memo = null; F.qui = F.qui0 = null; F.quiTouched = false; F.pp = null; F.ppTouched = false; $('#f-mens').value = ''; F.ctx = o.date && DATE_RE.test(o.date) ? o.date.slice(0, 7) : S.view === 'mois' ? S.month : CUR;
+  F.mode = o.mode; F.armed = false; F.uTouched = false; F.jour = null; F.datePicked = false; F.cat = null; F.know = 'mens'; F.memo = null; F.qui = F.qui0 = null; F.quiTouched = false; F.pp = null; F.ppTouched = false; F.ab = F.abFin = null; F.abTouched = false; $('#f-mens').value = ''; F.ctx = o.date && DATE_RE.test(o.date) ? o.date.slice(0, 7) : S.view === 'mois' ? S.month : CUR;
   $('#f-error').textContent = '';
   let start = F.ctx;
   if (o.mode === 'new') {
@@ -4201,7 +4203,7 @@ function closeSheet(soft, fromY) {
 // Un seul brouillon, gardé en mémoire (rien dans Firestore) : une pilule au-dessus de la barre du bas le rouvre.
 let DRAFT = null;
 const sheetVals = () => ({ amount: $('#f-amount').value, label: $('#f-label').value, date: $('#f-date').value, start: $('#f-start').value, urssaf: $('#f-urssaf').checked, epstart: $('#f-epstart').value, mens: $('#f-mens').value });
-const sheetSig = () => JSON.stringify([F.type, F.op, F.freq, F.jour, F.cat, F.know, F.qui, F.pp, sheetVals()]);
+const sheetSig = () => JSON.stringify([F.type, F.op, F.freq, F.jour, F.cat, F.know, F.qui, F.pp, F.ab, F.abFin, sheetVals()]);
 function sheetTyped() {
   if (F.mode === 'new') return !!($('#f-amount').value.trim() || $('#f-label').value.trim() || (F.type === 'dette' && $('#f-mens').value.trim()));
   return sheetSig() !== F.sig0;
@@ -4253,6 +4255,7 @@ function draftDrop() {
 })();
 // Patch 6 : catégorie affichée dans la fenêtre (choisie, sinon celle retenue pour ce libellé, « auto »).
 function catUi() {
+  AB.champ(); // patch 17
   if (F.type !== 'depense') return;
   const l = $('#f-label').value.trim(), c = F.cat || (l ? catFor(l) : null);
   $('#f-cat-txt').textContent = c ? CAT_LABEL[c] + (F.cat ? '' : ' · auto') : 'Selon le libellé';
@@ -4314,7 +4317,7 @@ function syncSheet(muet) {
   $('#f-amount-label').textContent = dt ? 'Total à rembourser' : ep && F.op === 'solde' ? 'Montant actuellement sur le compte' : 'Montant';
   guessQui(); quiUi(); EV.champ(); // patch 13 : « Qui ? » ; patch 17 : « Payé par »
   $('#f-urssaf-row').hidden = !rev || !quiPro();
-  $('#f-cat-field').hidden = t !== 'depense';
+  $('#f-cat-field').hidden = t !== 'depense'; AB.champ();
   accountsUi();
   $('#sheet-title').textContent = dt ? (isNew ? 'Nouvelle dette' : 'Modifier la dette') : isNew ? (ep ? 'Épargne' : once ? 'Nouvelle opération' : 'Nouveau fixe')
     : fixe ? (ep ? 'Modifier le versement' : 'Modifier le fixe') : F.mode === 'edit-ep' ? 'Modifier l\'épargne' : 'Modifier';
@@ -4353,6 +4356,7 @@ function guessUrssaf() {
 }
 // Phrases sous le formulaire d'un fixe. « Ce changement compte à partir de… » seulement quand quelque chose qui compte a changé
 // (montant, type, URSSAF ou fréquence), pas dès qu'on ouvre le fixe pour le regarder (patch 3).
+const repriseTxt = o => 'Reprendre : compte de nouveau ' + aPartir(reprise()) + (o.end >= addM(reprise(), -1) ? '. ' : ', les mois d\'arrêt restent vides. ');
 function sheetHints() { clair(() => sheetHints0()); } // ce qu'on tape reste lisible
 function sheetHints0() {
   const hint = $('#f-hint'), hints = [];
@@ -4365,7 +4369,8 @@ function sheetHints0() {
     const changed = (a > 0 && a !== Number(o.amount)) || F.type !== o.type || urs !== !!o.urssaf;
     if (changed && st0 < F.ctx && (!o.end || o.end >= F.ctx) && nd === o.start) hints.push('Ce changement compte ' + aPartir(F.ctx) + '. Les mois d\'avant gardent ' + eur(o.amount) + ' par semaine.');
     if (DATE_RE.test(nd) && nd !== o.start) hints.push('Départ le ' + dShort(nd) + ' : les semaines d\'avant ' + (nd > o.start ? 'ne comptent plus.' : 'comptent aussi.'));
-    if (st0 < CUR && !o.end) hints.push('Arrêter : garde le passé. Supprimer : l\'efface aussi depuis ' + mShort(st0) + '.');
+    if (st0 < CUR && !o.end) hints.push('Arrêter : garde le passé. Supprimer : l\'efface aussi depuis ' + mShort(st0) + '.');
+    if (o.end) hints.push(repriseTxt(o).trim());
   } else if (isFixe() && F.orig) {
     const o = F.orig, ended = !!o.end;
     const hist = YM_RE.test(o.start || '') && o.start < CUR;
@@ -4378,7 +4383,7 @@ function sheetHints0() {
       const ns = F.mode === 'edit-rec' && F.freq === 'mois' ? F.ctx : firstDue(o.start, F.freq, F.ctx);
       hints.push('Ce changement compte ' + aPartir(ns) + '. Les mois d\'avant gardent ' + eur(o.amount) + '.');
     }
-    if (ended) hints.push('Ce fixe a une date de fin : pour changer sa fréquence, touche d\'abord « Reprendre ».');
+    if (ended) hints.push(repriseTxt(o) + 'Pour changer sa fréquence, reprends-le d\'abord.');
     // Le calendrier choisit le jour ET le mois de départ : prévenir si le mois de départ change (patch 3).
     const ns = $('#f-start').value;
     // Patch 4 : trimestriel ou annuel, c'est tout le cycle qui se décale (pas seulement le premier mois).
@@ -4632,7 +4637,7 @@ form.addEventListener('submit', e => {
   if ((once || week) && !DATE_RE.test(date)) return err(week ? 'Choisis le jour du premier passage.' : 'Choisis une date.');
   if (!once && !week && !YM_RE.test(startSel)) return err('Choisis le mois de départ.');
   const type = F.type, urssaf = type === 'revenu' && quiPro() && $('#f-urssaf').checked;
-  const qs = selF(); // patch 13 : à qui ; patch 17 : payé par
+  const qs = selF(), ma = AB.manque(qs); if (ma) return err(ma); // patch 13 : à qui ; patch 17 : payé par, abonnement
   const mode = F.mode, o = F.orig, cm = F.ctx, f = F.freq, jour = once ? null : F.jour;
   const month = once || week ? date.slice(0, 7) : startSel;
   if (type === 'depense') saveCat(label); // patch 6 : catégorie corrigée pour ce libellé
@@ -4860,11 +4865,26 @@ $('#f-delete').addEventListener('click', () => {
     write(setDoc(doc(ucol(col), o.id), plain(o)), 'Remis comme avant');
   });
 });
+// Mois où un fixe arrêté recommence : ce mois-ci (ou celui qu'on regarde, s'il est plus tard).
+const reprise = () => (F.ctx > CUR ? F.ctx : CUR);
+// Patch 17 : les mois d'arrêt ne recomptent pas (avant, « Reprendre » retirait seulement la fin, et tous ces mois revenaient d'un coup). Le fixe
+// arrêté reste tel qu'il est ; un nouveau, identique, prend le relais, avec son jour, sa personne et tout ce qui le suit. Arrêté ce mois-ci ou le
+// mois dernier : rien n'a manqué, il continue simplement.
+function reprendre(o, col) {
+  const m = reprise(), heb = col === 'hebdo', ref = doc(ucol(col), o.id);
+  if (o.end >= addM(m, -1)) { write(setDoc(ref, Object.assign(plain(o), { end: null })), 'Repris'); return; }
+  const ns = heb ? firstWday(m, o.wday) || m + '-01' : col === 'periodiques' ? firstDue(o.start, o.freq, m) : m;
+  const b = writeBatch(db), nref = doc(ucol(col)), j = jourOf(o.id);
+  b.set(nref, Object.assign(plain(o), { start: ns, end: null, createdAt: Date.now() }));
+  if (j) b.set(doc(ucol('jours'), nref.id), { jour: j, createdAt: Date.now() });
+  lie(b, liens(nref.id, o, { qui: null, pp: null, once: false, mois: m }, o.id));
+  write(b.commit(), 'Repris ' + (heb ? 'dès le ' + dShort(ns) : aPartir(ns)));
+}
 $('#f-stop').addEventListener('click', () => {
   if (blocked()) { closeSheet(); return; }
   const o = F.orig, cm = F.ctx, col = COL[F.mode]; closeSheet();
   const st0 = String(o.start || '').slice(0, 7); // fixe hebdo : départ = une date
-  if (o.end) write(setDoc(doc(ucol(col), o.id), Object.assign(plain(o), { end: null })), 'Repris');
+  if (o.end) reprendre(o, col);
   else { const end = cm < st0 ? st0 : cm; write(setDoc(doc(ucol(col), o.id), Object.assign(plain(o), { end })), 'Arrêté après ' + mLabel(end)); }
 });
 
@@ -5185,6 +5205,7 @@ document.addEventListener('click', e => {
   else if (a === 'prev-month') setMonth(addM(S.month, -1), -1);
   else if (a === 'next-month') setMonth(addM(S.month, 1), 1);
   else if (a === 'masque') masquer(!MASQUE.on);
+  else if (a === 'ab-tout') AB.detail();
   else if (a === 'ev-detail') EV.detail();
   else if (a === 'ev-regle') EV.regler();
   else if (a === 'ev-retire') EV.retirer(t);
@@ -6052,9 +6073,9 @@ function quiDoc(id, it, sel, from) {
 }
 // Patch 17 : tout ce qui est rangé à part et suit l'opération ou le fixe `id` : sa personne, qui l'a payé. [[référence, données], …]
 // `sel` : ce qui est choisi dans la fenêtre (selF, lu avant de la fermer) ; `from` : le fixe qu'il remplace.
-const selF = () => ({ qui: F.qui, pp: F.pp, once: F.freq === 'once', mois: EV.moisOp() });
+const selF = () => ({ qui: F.qui, pp: F.pp, ab: F.ab, abFin: F.abFin, freq: F.freq, once: F.freq === 'once', mois: EV.moisOp() });
 function liens(id, it, sel, from) {
-  return [quiDoc(id, it, sel.qui, from), it.type === 'depense' && EV.ecrit(id, sel.pp, from, sel.once, sel.mois)].filter(Boolean);
+  return [quiDoc(id, it, sel.qui, from), it.type === 'depense' && EV.ecrit(id, sel.pp, from, sel.once, sel.mois), it.type === 'depense' && !sel.once && AB.ecrit(id, sel, from, sel.freq)].filter(Boolean);
 }
 const lie = (b, L) => L.forEach(([r, d]) => b.set(r, d, { merge: true }));
 // Écrit un document avec ce qui le suit, ensemble (jamais l'un sans l'autre).
@@ -6065,6 +6086,9 @@ function setAvecQui(ref, data, q) {
 
 // « Entre vous » (patch 17) : src/entrevous.js.
 const EV = creerEntreVous({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, dShort, MONTHS, pYM, foyer, foyerOn, quiOf, monthData, partsDuMois, isDette, fixeDate, entCovered, avatar, segGens, infoBtn, infoBubble, openPanel, closePanel, blocked, write, toastUndo, plain, ucol, doc, setDoc, deleteDoc, fold, clair, r2, syncSheet: () => syncSheet(), ROW_ACT });
+
+// Abonnements (patch 17) : src/abos.js.
+const AB = creerAbos({ $, S, F, CUR, TODAY, esc, elib, eur, ico, pose, riseIn, addM, addD, dShort, hebOk, hebDates, perNext, fixeDate, catFor, foyer, quiOf, quiBadge, infoBtn, infoBubble, openPanel, openCalendar, ucol, doc, ready, cap, ROW_ACT });
 
 /* ----- Réglages → Foyer ----- */
 const COUL_ORDRE = ['rose', 'turquoise', 'ambre', 'violet', 'vert', 'orange', 'bleu', 'rouge', 'graphite'];
@@ -6696,11 +6720,12 @@ function impBankPlan() {
     if (c) { l.st = 'ep'; l.acc = c.label; }
   }
   const actives = S.recurring.concat(S.periodiques, S.hebdo, dettes().map(({ d, e }) => ({ type: 'depense', label: d.label, end: e.fin ? e.fin.slice(0, 7) : null }))).filter(r => !r.end || r.end >= CUR);
-  const fixes = I.detectFixes(lines.filter(l => l.st === 'add').map(l => ({ i: l.i, date: l.date, amount: l.amount, key: l.key, label: l.label })))
+  const dmax = lines.reduce((a, l) => (l.date > a ? l.date : a), '');
+  const fixes = I.detectFixes(lines.filter(l => l.st === 'add').map(l => ({ i: l.i, date: l.date, amount: l.amount, key: l.key, label: l.label })), dmax)
     .filter(f => !actives.some(r => (r.type === 'revenu') === (f.type === 'revenu') && (fold(r.label) === fold(f.label) || catKey(r.label) === f.key)))
     .map(f => { const p = old && old.fixes.find(x => x.key === f.key && x.start === f.start); return Object.assign(f, { on: p ? p.on : true }); });
   let solde = null;
-  const Ls = lastSolde(), dmax = lines.reduce((a, l) => (l.date > a ? l.date : a), '');
+  const Ls = lastSolde();
   if (IMP.balance && (!Ls || IMP.balance.date > Ls.date)) solde = { montant: IMP.balance.montant, date: IMP.balance.date, on: old && old.solde ? old.solde.on : true };
   return { lines, fixes, solde, askSolde: !solde && !!dmax && (!Ls || dmax > Ls.date), dmax };
 }
