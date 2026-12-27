@@ -845,7 +845,8 @@ async function scenarioEpargne(cfg, fx, tag) {
   const nL = Object.entries(db).filter(([k, v]) => k.startsWith(PER) && v.label === 'Loyer');
   check(nL.length === 1 && nL[0][1].freq === 'trimestre' && nL[0][1].start === '2026-03' && nL[0][1].amount === 500 && nL[0][1].end === null, 'loyer trimestriel à partir de mars');
   check(db['users/uid-test/recurring/r1'].start === '2025-09' && db['users/uid-test/recurring/r1'].amount === 500, 'ancien loyer intact pour les mois passés');
-  const nw = fx.docs['users/uid-test/jours/r1'] ? 3 : 2; // + le jour du fixe, repris sur le nouveau (patch 3)
+  const avR = fx.docs['users/uid-test/avances/r1'], nw = 2 + (fx.docs['users/uid-test/jours/r1'] ? 1 : 0) + (avR ? 1 : 0); // + le jour du fixe (patch 3) et qui le paie (patch 17), repris sur le nouveau
+  check(!avR || JSON.stringify((db['users/uid-test/avances/' + nL[0][0].split('/').pop()] || {}).paliers) === JSON.stringify(avR.paliers), 'loyer trimestriel : payé par la même personne');
   check(await page.evaluate(() => window.__PFLOW_DB__.writes()) - w0 === nw, 'changement de fréquence : ' + nw + ' écritures ensemble, rien d\'autre');
   await page.locator('[data-act="view"][data-view="mois"]:visible').click();
   await waitReste(page, E.mars.reste - 90 + 50, 'mars inchangé par le passage au trimestriel');
@@ -1637,9 +1638,9 @@ async function scenarioPatch5Annee(cfg, fx, tag) {
   check(minis.includes('Autresrevenus') && !minis.includes('SansURSSAF') && !minis.includes('Totalépargné') && !minis.includes('Misdecôté') && minis.includes('cetteannée'), 'cases : mêmes mots que l\'écran Mois (' + minis + ')');
   // 3. Seuils : une ligne, le détail dans un ⓘ (point 24)
   if (await page.locator('#y-meters-note').isVisible()) {
-    check(clean(await page.locator('#y-meters-note').innerText()) === 'Au-delàde37500€,laTVAs\'appliquel\'annéesuivante.', 'seuils : une seule ligne');
+    check(clean(await page.locator('#y-meters-note').innerText()) === 'Servicesetartisanat·ChoisirAu-delàde37500€,laTVAs\'appliquel\'annéesuivante.', 'seuils : l\'activité, puis une seule ligne (' + clean(await page.locator('#y-meters-note').innerText()) + ')');
     await page.click('#y-meters-note [data-act="info"]');
-    await until(page, () => { const p = document.querySelector('#y-meters-note .cexp'); return !!p && p.textContent.includes('41 250'); }, null, 'ⓘ des seuils : le détail (41 250 €)');
+    await until(page, () => { const p = document.querySelector('#y-meters-note .cexp'); return !!p && /41\s250/.test(p.textContent); }, null, 'ⓘ des seuils : le détail (41 250 €)');
   }
   await page.waitForFunction(() => document.getElementById('s-boot').hidden, null, { timeout: 5000 }).catch(() => {});
   await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(700);
