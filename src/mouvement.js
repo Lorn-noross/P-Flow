@@ -232,6 +232,7 @@ function forme(o, f, a, b) {
 // et chaque champ garde son propre calque (`couches`). Pendant un mouvement, seuls transform et opacity changent.
 const FEN = new Map();
 export const verre = sheet => { const F = FEN.get(sheet); return F && mvOn('ouvre') ? F.g : null; };
+export const voile = sheet => { const F = FEN.get(sheet); return F && mvOn('ouvre') ? F.v : null; };
 function cadre(sheet) { // le verre suit la taille de sa fenêtre, dans la même image
   const F = FEN.get(sheet), b = F.b; if (b.hidden) return; const cs = getComputedStyle(sheet), w = parseFloat(cs.width), h = parseFloat(cs.height), B = b.getBoundingClientRect();
   F.r = { x: (B.width - w) / 2, y: getComputedStyle(b).alignItems === 'center' ? (B.height - h) / 2 : B.height - h, w, h }; const g = F.g.style;

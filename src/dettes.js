@@ -3,7 +3,7 @@
 // facultatif : le 1er), paliers (facultatif : [{ des 'AAAA-MM', mensualite }], mensualité changée en cours de route : le
 // passé ne bouge pas), soldee (facultatif, 'AAAA-MM-JJ' : close à la main ce jour-là), createdAt }.
 // `users/{uid}/dettes-versements/{id}` = { dette (id), montant, date 'AAAA-MM-JJ', createdAt } : remboursements en plus.
-const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+import { r2 } from './calcul.js';
 const YM = /^\d{4}-(0[1-9]|1[0-2])$/, YMD = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const pad = n => String(n).padStart(2, '0');
 const nextM = m => { const y = +m.slice(0, 4), k = +m.slice(5, 7); return k === 12 ? (y + 1) + '-01' : y + '-' + pad(k + 1); };

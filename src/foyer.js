@@ -8,9 +8,9 @@
 // va à la première personne présente quand elle a été notée : le passé ne change jamais de nom.
 // `taux` : seulement si son taux URSSAF n'est pas celui du compte (deux auto-entrepreneurs). Versement libératoire compris.
 // Qui a payé ou gagné quoi : `users/{uid}/qui/{id de l'opération, du fixe ou de la dette}` = { membre: id | 'commun', createdAt }.
+import { r2 } from './calcul.js';
 export const NOM_MAX = 24, MEMBRES_MAX = 6, COMMUN = 'commun';
 export const PARTAGES = ['egal', 'revenus'];
-const r2 = n => Math.round((Number(n) || 0) * 100 + (n < 0 ? -1e-7 : 1e-7)) / 100;
 const MID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const nomPropre = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NOM_MAX).trim();

@@ -12,6 +12,7 @@ import {
 import {
   collection, doc, query, where, onSnapshot, setDoc, addDoc, deleteDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
+import { r2, trouve } from './calcul.js';
 import { DETTE_MAX, detteOk, versementOk, mensAt, mensPour, echeancier, payeAu, resteAu } from './dettes.js';
 import { calculeReperes, choisitRepere, niveaux, couleursAnneau, parMois } from './reperes.js';
 import { NOM_MAX, MEMBRES_MAX, COMMUN, normFoyer, nomPropre, tauxPropre, parDefaut, partsMois, partsTotal } from './foyer.js';
@@ -22,7 +23,7 @@ import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth, db, isNative } from './firebase.js';
 import * as Drive from './drive.js';
 import { pose } from './pose.js';
-import { mvOn, mvSync, initMouvement, barrePlace, placeOnglet, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, blocsCaches, enCours, quandPose, verre, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
+import { mvOn, mvSync, initMouvement, barrePlace, placeOnglet, barreDecale, ouvre, ferme, sansRetour, passage, enPassage, blocsCaches, enCours, quandPose, verre, voile, arrive, chiffres, listesInit, suisPop, sauteVif, hautInit } from './mouvement.js';
 import { initPickers, openCalendar, openChoice, openHue, popOpen, closePop, openPopover, setPopAnchor, popBox, openDays } from './pickers.js';
 
 // Module natif de Pofly (Android) : Drive, Enregistrer sous, mises à jour, couleur des barres système.
@@ -49,7 +50,6 @@ const DATA_VERSION = 2;
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const r2 = n => { const v = Math.round((Number(n) || 0) * 100) / 100; return Object.is(v, -0) ? 0 : v; };
 const EUR = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 const EUR0 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const NUM = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
@@ -276,7 +276,7 @@ function anim(el, frames, opts) {
 // - ce qui arrive est dessiné à 1 % d'opacité pendant l'attente, et ne se voit qu'une fois prêt ;
 // - ce qui répond au doigt (`vite`) n'attend pas : la goutte, l'icône touchée et le fond d'un choix partent tout de suite.
 const LOT = { on: false, vite: false, A: [], F: [], avant: 0, n: 0, id: 0, tour: null };
-const FIXE = /(^| )(mv-|tl-|tab-|seg-ind|nav-ind|blob|pan)/; // calque déjà posé par les feuilles de style
+const FIXE = /(^| )(mv-|tl-|tab-|seg-ind|nav-ind|blob|pan|(backdrop|tuto)( |$))/; // calque déjà posé par les feuilles de style, ou qui couperait le flou du verre posé dessus
 const calque = e => { if (e instanceof HTMLElement && !e.style.willChange && !FIXE.test(e.className)) e.style.willChange = 'transform,opacity'; };
 // En attendant : l'animation est lancée, mais son départ est loin dans le futur ; on voit sa première image. Mise en pause, le téléphone
 // redessinait au départ tout ce qui grossit, à sa nouvelle taille (mesuré : 250 ms d'arrêt à l'ouverture d'un calendrier).
@@ -620,7 +620,7 @@ const rateTot = y => Math.round((rateFor(y) + vlFor(y)) * 1000) / 1000;
 
 /* ---------- calculs ---------- */
 // Jour du mois d'un fixe (patch 3, collection `jours`, rangé à part : jamais dans `recurring`). null = pas choisi (le 1er).
-function jourOf(id) { const j = S.jours.find(x => x.id === id); const n = j && Number(j.jour); return n >= 1 && n <= 31 ? Math.floor(n) : null; }
+function jourOf(id) { const j = trouve(S.jours, id); const n = j && Number(j.jour); return n >= 1 && n <= 31 ? Math.floor(n) : null; }
 // Date réelle d'un fixe dans le mois m (29-31 → dernier jour des mois plus courts).
 function fixeDate(it, m) { const { y, m: mm } = pYM(m); const j = Math.min(jourOf(it.id) || 1, new Date(y, mm, 0).getDate()); return m + '-' + pad(j); }
 // Fixes trimestriels / annuels : comptés en entier le mois où ils tombent, à partir du mois de départ.
@@ -821,19 +821,24 @@ function comptes(upTo) {
   }
   return out.sort((a, b) => b.solde - a.solde || a.label.localeCompare(b.label));
 }
+// Échéance de la période URSSAF qui contient le mois m (fin du mois suivant, ou du mois qui suit le trimestre).
+function perDeadline(m) {
+  const { y, m: mm } = pYM(m);
+  if (isQuarterly()) return [new Date(y, 3, 30), new Date(y, 6, 31), new Date(y, 9, 31), new Date(y + 1, 0, 31)][quarterOf(m)];
+  return new Date(y, mm + 1, 0);
+}
 // Période URSSAF qui contient le mois m. total = montant réel s'il est noté, sinon l'estimation (est) ;
 // pay = paiement noté (ou null) ; id = identifiant du document `urssaf/{id}`.
 function urssafPeriod(m) {
-  const { y, m: mm } = pYM(m), id = perId(m), pay = isPro() ? paiementOf(id) : null;
+  const mm = pYM(m).m, id = perId(m), pay = isPro() ? paiementOf(id) : null, dl = perDeadline(m);
   if (isQuarterly()) {
     const q = quarterOf(m);
     let total = 0, base = 0, est = 0;
     for (const x of quarterMonths(m)) { const d = monthData(x); total += d.urssaf; base += d.base; est += d.urssafEst; }
-    const dl = [new Date(y, 3, 30), new Date(y, 6, 31), new Date(y, 9, 31), new Date(y + 1, 0, 31)][q];
     return { id, pay, title: 'URSSAF du ' + ['1er', '2e', '3e', '4e'][q] + ' trimestre', short: 'du ' + ['1er', '2e', '3e', '4e'][q] + ' trimestre', sub: MS[q * 3] + ' → ' + MS[q * 3 + 2], total: r2(total), est: r2(est), base: r2(base), dl };
   }
   const d = monthData(m);
-  return { id, pay, title: 'URSSAF ' + deMois(mm - 1), short: deMois(mm - 1), sub: '', total: d.urssaf, est: d.urssafEst, base: d.base, dl: new Date(y, mm + 1, 0), rate: d.mixte ? null : d.rate };
+  return { id, pay, title: 'URSSAF ' + deMois(mm - 1), short: deMois(mm - 1), sub: '', total: d.urssaf, est: d.urssafEst, base: d.base, dl, rate: d.mixte ? null : d.rate };
 }
 
 /* ---------- authentification ---------- */
@@ -1195,7 +1200,7 @@ function neededYear() { return S.view === 'mois' ? pYM(S.month).y : S.year; }
 // Au plus 4 ans en arrière : au-delà, la prévision n'est pas affichée (on ne devine pas).
 function entriesFromFor(y) {
   let from = ym(y - 1, 10);
-  const L = soldeAvant(ym(y - 1, 12) + '-31');
+  const L = lastSolde(ym(y - 1, 12) + '-31');
   if (L) { const f = soldeFrom(L.date.slice(0, 7)), cap = ym(y - 4, 1); if (f < from) from = f > cap ? f : cap; }
   return from;
 }
@@ -2779,12 +2784,6 @@ function renderRepAnnee(yd, ok) {
 }
 
 /* ----- « URSSAF payée ? » (patch 4) ----- */
-// Échéance d'une période (fin du mois suivant, ou du mois qui suit le trimestre).
-function perDeadline(m) {
-  const { y, m: mm } = pYM(m);
-  if (isQuarterly()) return [new Date(y, 3, 30), new Date(y, 6, 31), new Date(y, 9, 31), new Date(y + 1, 0, 31)][quarterOf(m)];
-  return new Date(y, mm + 1, 0);
-}
 // Période à demander : échéance passée depuis moins de 2 mois, pas encore notée payée, la plus ancienne d'abord.
 // « Pas encore » la met de côté jusqu'au lendemain (clé locale `pf-urs-plus-tard` = 'AAAA-MM-JJ|période,période…' :
 // en déclaration mensuelle, deux périodes peuvent attendre en même temps ; chacune reste mise de côté pour la journée).
@@ -2983,15 +2982,16 @@ function delObjectif(t) {
 const addD = (d, k) => { const x = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + k); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); };
 const dimOf = m => new Date(pYM(m).y, pYM(m).m, 0).getDate();
 const dShort = d => (+d.slice(8, 10) === 1 ? '1er' : +d.slice(8, 10)) + '\u00a0' + MONTHS[+d.slice(5, 7) - 1];
-function lastSolde() {
+// Dernier solde noté ; avec une date T : le dernier noté ce jour-là ou avant.
+function lastSolde(T) {
   let best = null;
   for (const x of S.soldes) {
-    if (!DATE_RE.test(x.date || '') || !isFinite(Number(x.montant))) continue;
+    if (!DATE_RE.test(x.date || '') || (T && x.date > T) || !isFinite(Number(x.montant))) continue;
     if (!best || x.date > best.date || (x.date === best.date && (Number(x.createdAt) || 0) > (Number(best.createdAt) || 0))) best = x;
   }
   return best;
 }
-const pointageOf = id => S.pointages.find(p => p.id === id) || null;
+const pointageOf = id => trouve(S.pointages, id);
 // Mouvements du compte entre le solde (exclu) et la date T (incluse) : { 'AAAA-MM-JJ': montant signé }.
 function soldeMoves(L, T) {
   const D0 = L.date, ev = {}, late = TODAY > D0 ? TODAY : addD(D0, 1);
@@ -3077,16 +3077,8 @@ function soldeView(m) {
 // Patch 5 (point 31) : solde du compte à la fin du mois m, à partir du dernier solde noté avant cette date (mêmes
 // mouvements que soldeView : opérations, fixes, épargne, URSSAF). null avant le premier solde noté, ou quand les
 // opérations nécessaires ne sont pas chargées : on n'invente rien.
-function soldeAvant(T) {
-  let best = null;
-  for (const x of S.soldes) {
-    if (!DATE_RE.test(x.date || '') || x.date > T || !isFinite(Number(x.montant))) continue;
-    if (!best || x.date > best.date || (x.date === best.date && (Number(x.createdAt) || 0) > (Number(best.createdAt) || 0))) best = x;
-  }
-  return best;
-}
 function compteFin(m) {
-  const T = m + '-' + pad(dimOf(m)), L = soldeAvant(T);
+  const T = m + '-' + pad(dimOf(m)), L = lastSolde(T);
   if (!L || !entCovered(soldeFrom(L.date.slice(0, 7))) || !entCovered(m)) return null;
   const ev = soldeMoves(L, T);
   let b = Number(L.montant) || 0;
@@ -3924,6 +3916,9 @@ function exportCsv() {
 /* ---------- fenêtres : ouverture et fermeture animées ---------- */
 const isWide = () => window.innerWidth >= 700;
 // Patch 14 : la fenêtre et son verre (un calque à part) bougent ensemble.
+// Le voile (assombrissement de la page) s'anime seul : posé sur le fond qui contient la fenêtre, le fondu coupait le flou du verre pour de bon,
+// et le texte de la page se lisait à travers (patch 17 : fenêtres ouvertes toutes seules, comme « Nouveautés » ou « Ton solde ? »).
+const animVoile = (back, sheet, k, o) => anim(voile(sheet) || back, k, o);
 function animFen(sheet, k, o) { const g = verre(sheet); if (g) anim(g, k, o); return anim(sheet, k, o); }
 // Une fenêtre qui s'ouvre ne répond pas encore : un deuxième toucher sur le « + » tombait sur « Enregistrer », qui arrive à la même place (message
 // d'erreur et clavier ; vidéo du propriétaire, 26/12/2026). La croix, elle, répond toujours. Un toucher commencé trop tôt est ignoré en entier.
@@ -3942,7 +3937,7 @@ function openLayer(back, sheet) {
   delete back.dataset.closing; back.style.pointerEvents = '';
   back.hidden = false;
   const mv = ouvre(back, sheet); back._pret = Infinity; auDepart(() => { back._pret = performance.now() + SOURD; }); if (mv) return mv;
-  anim(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
+  animVoile(back, sheet, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
   return animFen(sheet, isWide()
     ? [{ transform: 'translateY(18px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }]
     : [{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: isWide() ? 300 : 380, easing: SPRING });
@@ -3953,7 +3948,7 @@ function closeLayer(back, sheet, fromY) {
     ? [{ transform: 'none', opacity: 1 }, { transform: 'translateY(12px) scale(.98)', opacity: 0 }]
     : [{ transform: fromY ? 'translateY(' + fromY + 'px)' : 'none' }, { transform: 'translateY(100%)' }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
   if (!a) { back.hidden = true; return; }
-  const b = mv ? null : anim(back, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
+  const b = mv ? null : animVoile(back, sheet, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
   back.dataset.closing = '1'; back.style.pointerEvents = 'none';
   a.finished.then(() => {
     if (!back.dataset.closing) return; // rouverte entre-temps
@@ -5556,6 +5551,9 @@ function checkDay() {
   location.reload();
 }
 document.addEventListener('visibilitychange', checkDay);
+// Patch 17 : sur PC, une fenêtre laissée ouverte et visible toute la nuit ne « revient » jamais : elle restait sur la veille. Un seul
+// rendez-vous, juste après minuit, et un coup d'œil quand on reprend la fenêtre (PC sorti de veille). Pas sur le téléphone : son écran s'éteint.
+if (!isNative) { window.addEventListener('focus', checkDay); setTimeout(checkDay, new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + 1, 0, 0, 5) - NOW); }
 
 /* ---------- sauvegardes : fichier et Google Drive ---------- */
 // Une sauvegarde contient tout le compte. La restaurer remet seulement ce qui manque :
@@ -5996,6 +5994,9 @@ function pbMenage() {
 }
 /* ----- idées, votes et administration (patch 13) : src/commu.js, chargé à l'ouverture de l'écran ----- */
 const CM = { load: null, api: null, ko: 0 };
+// Un morceau chargé à la demande n'arrive pas : hors ligne ou, appli web laissée ouverte pendant une mise à jour, fichiers remplacés
+// (patch 17 : le message disait « hors ligne » dans les deux cas). Depuis, public/sw.js les garde d'avance.
+const morceauKo = () => toast(isNative || !navigator.onLine ? 'Écran indisponible hors ligne.' : 'Pofly a été mis à jour\u00a0: recharge la page.', true);
 function commuStop() { if (CM.api) CM.api.stop(); }
 function commuOpen(sub) {
   if (CM.api) { CM.api.open(sub); return; }
@@ -6003,7 +6004,7 @@ function commuOpen(sub) {
   CM.load = import('./commu.js').then(m => {
     CM.api = m.creer({ db, S, $, $$, esc, ico, toast, write, errText, needNet, openPanel, closePanel, openChoice, tsMs, dateFr, verLabel, MONTHS, today: () => TODAY, MAIL_RE, version: /^\d/.test(RAW_VERSION) ? RAW_VERSION : '0.0.0', plateforme });
     if (S.ready) render();
-  }, () => { CM.load = null; CM.ko = Date.now(); toast('Écran indisponible hors ligne.', true); });
+  }, () => { CM.load = null; CM.ko = Date.now(); morceauKo(); });
 }
 ['#id-texte', '#pb-texte'].forEach(s => $(s).addEventListener('input', () => { if (CM.api) CM.api.compteur(); }));
 $('#adm-form').addEventListener('submit', e => { e.preventDefault(); if (CM.api && CM.api.ajouterAdmin($('#adm-email').value.trim().toLowerCase())) $('#adm-email').value = ''; });
@@ -6028,7 +6029,7 @@ const TX = { load: null, m: null };
 function texteOpen(f) {
   if (TX.m) { f(TX.m); return; }
   if (!TX.load) TX.load = import('./textes.js').then(m => (TX.m = m));
-  TX.load.then(f, () => { TX.load = null; toast('Écran indisponible hors ligne.', true); });
+  TX.load.then(f, () => { TX.load = null; morceauKo(); });
 }
 function texteRend(k) {
   texteOpen(m => {
@@ -6061,7 +6062,7 @@ function compteOpen(f) {
   if (CP.api) return Promise.resolve(f(CP.api));
   if (!CP.load) CP.load = import('./compte.js').then(m => (CP.api = m.creer({ db, S, PT, $, esc, isNative, lsGet, lsSet, joinFr, authErr, needNet, blocked, openPanel, layerOpen: () => layerOpen(pbg), riseIn, readAccount, backupFrom, saveBackupFile, bkName, BK, erPlan, erTxt, accepte, OFFLINE_MSG,
     fermer() { LOGIN.part = true; stopReq(); stopData(); stopPartages(); commuStop(); }, couper(u) { if (S.user === u) compteReprise(u); else compteCoupe(u); }, nettoyer: compteFini })));
-  return CP.load.then(f, e => { CP.load = null; toast('Écran indisponible hors ligne.', true); throw e; });
+  return CP.load.then(f, e => { CP.load = null; morceauKo(); throw e; });
 }
 $('#panel-body').addEventListener('input', e => { if (e.target.id === 'sp-confirm' && CP.api) CP.api.saisie(); });
 // Compte supprimé : plus rien à son nom sur l'appareil (l'apparence reste), puis l'appli repart de l'écran de connexion.
@@ -6463,7 +6464,7 @@ function tutoOffer() {
 // Relevé : chaque ligne est d'abord rapprochée de ce qui est déjà noté (opération à ±3 jours, fixe du mois, URSSAF
 // payée, épargne), pour ne jamais compter deux fois ; puis les fixes repérés, puis le reste, à cocher.
 let IMPORTER = null;
-const loadImporter = () => IMPORTER || (IMPORTER = import('./importer.js'));
+const loadImporter = () => IMPORTER || (IMPORTER = import('./importer.js').catch(() => { IMPORTER = null; morceauKo(); return null; }));
 const IMP = { I: null, kind: null, name: '', sheets: null, sheet: 0, g: null, positive: 'depense', rows: null, ops: [], bad: 0, needSign: false, balance: null, have: null, urs: false, plan: null, busy: false };
 const impLogKey = () => 'pf-import-' + (S.user ? cuid() : '');
 async function impFile(input, kind) {
@@ -6471,7 +6472,8 @@ async function impFile(input, kind) {
   if (!f || blocked() || needNet() || IMP.busy) return;
   IMP.busy = true; toast('Lecture du fichier…');
   try {
-    const I = await loadImporter(), res = await I.readImport(f);
+    const I = await loadImporter(); if (!I) return;
+    const res = await I.readImport(f);
     Object.assign(IMP, { I, kind, name: f.name, sheets: null, sheet: 0, g: null, rows: null, positive: 'depense', balance: null, have: null, urs: false, plan: null });
     if (res.kind === 'ops') Object.assign(IMP, { ops: res.ops, bad: 0, needSign: false, balance: res.balance });
     else { IMP.sheets = res.sheets; IMP.sheet = Math.max(0, res.sheets.findIndex(x => x.rows.length >= 2)); impGuess(); }

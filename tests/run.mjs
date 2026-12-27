@@ -13,6 +13,7 @@ import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { latestNotes } from '../vite.config.js';
+import * as P17 from './patch17.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(ROOT, 'tests/.dist');
@@ -28,6 +29,8 @@ if (!process.argv.includes('--no-build')) {
 execFileSync(process.execPath, ['tests/icones.mjs'], { cwd: ROOT, stdio: 'inherit' });
 execFileSync(process.execPath, ['tests/foyer.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : calcul du foyer
 execFileSync(process.execPath, ['tests/commu.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 13 : idées et suivi
+execFileSync(process.execPath, ['tests/sw.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : cache de l'appli web
+execFileSync(process.execPath, ['tests/calcul.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 17 : arrondi commun
 execFileSync(process.execPath, ['tests/textes.mjs'], { cwd: ROOT, stdio: 'inherit' }); // patch 15 : textes légaux
 
 // ---------- petit serveur local ----------
@@ -3604,6 +3607,8 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // ex. ONLY
 // --cible=epargne,annee (demande du propriétaire, 22/12/2026) : seulement ce qui a un rapport avec les changements.
 //  - toujours : les données (tous les jeux 0.1.0 → dernier, téléphone clair) ;
 //  - les zones touchées : tous les écrans avec le dernier jeu ; téléphone clair et PC sombre avec les jeux d'avant.
+// Patch 17 : outils prêtés à tests/patch17.mjs.
+const OUTILS = { open, waitApp, check, until, dump, reglages, noErr, txt, clean, eur, num, legend, calme, OUT, DIST, URL_APP };
 const ZONES = {
   mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Patch13|Checkup|Relecture', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup',
   saisie: 'Saisie|Patch3|Patch6|Patch12|Patch13', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture', urssaf: 'Patch4|Patch5|Patch8|Patch12',
@@ -3667,6 +3672,7 @@ for (const file of fixtures) {
       await go('Idees', () => scenarioIdees(cfg, fx, tag));
       await go('Patch14', () => scenarioPatch14(cfg, fx, tag));
       await go('Patch15', () => scenarioPatch15(cfg, fx, tag)); await go('Textes', () => scenarioTextes(cfg, fx, tag));
+      for (const [nom, f] of Object.entries(P17)) await go('P17-' + nom, () => f(OUTILS, cfg, fx, tag));
       await go('Checkup', () => scenarioCheckup(cfg, fx));
       await go('Relecture', () => scenarioRelecture(cfg));
     }
