@@ -6325,7 +6325,7 @@ function tutoStart(depuis) {
     anim(o, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: EASE });
     tutoShow(1);
   };
-  if (S.view !== 'mois' || S.month !== CUR) { S.month = CUR; S.year = pYM(CUR).y; setView('mois'); setTimeout(go, 480); }
+  if (S.view !== 'mois' || S.month !== CUR) { S.month = CUR; S.year = pYM(CUR).y; setView('mois'); quandPose(go); } // l'écran est arrivé : mesuré en route, le cadre se posait à côté (tablette lente)
   else { window.scrollTo(0, 0); setTimeout(go, 80); }
 }
 // Retour sur l'APK 90 (« changement trop brusque », « saut vers le bas ») : d'une étape à l'autre, la bulle part en

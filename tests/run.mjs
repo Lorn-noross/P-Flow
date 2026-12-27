@@ -2168,14 +2168,17 @@ async function scenarioPatch6(cfg, fx, tag) {
     const vis = () => page.evaluate(() => ({ top: Math.round(document.getElementById('v-mois').getBoundingClientRect().top), op: getComputedStyle(document.querySelector('.tuto-bub')).opacity }));
     await page.click('[data-tuto="prev"]'); await page.waitForTimeout(1100);
     const ya = (await vis()).top;
-    await page.enRoute('[data-tuto="next"]'); await page.waitForTimeout(200); // le mouvement attend que tout soit dessiné
-    const mid = await vis();
-    await page.waitForTimeout(1000);
+    // Relevé à chaque image pendant 700 ms, pas à un instant fixe : le mouvement attend que tout soit dessiné, plus ou moins longtemps selon l'appareil.
+    await page.evaluate(() => { const L = window.__suit = [], t0 = performance.now(), v = document.getElementById('v-mois'), b = document.querySelector('.tuto-bub'); (function f() { L.push([Math.round(v.getBoundingClientRect().top), +getComputedStyle(b).opacity]); if (performance.now() - t0 < 700) requestAnimationFrame(f); })(); });
+    await page.enRoute('[data-tuto="next"]'); await page.waitForTimeout(1200);
+    const suit = await page.evaluate(() => window.__suit);
     const yb = (await vis()).top;
     // Tablette (deux colonnes) : les deux étapes peuvent être visibles sans défiler, la page ne bouge alors pas du tout.
-    if (cfg.viewport.width >= 600 && ya === yb) check(mid.top === ya, 'didacticiel : rien à faire défiler, la page ne bouge pas');
-    else check(yb !== ya && Math.min(ya, yb) < mid.top && mid.top < Math.max(ya, yb), 'didacticiel : défilement progressif à l\'écran (' + ya + ' → ' + mid.top + ' → ' + yb + ')');
-    check(+mid.op < 0.5, 'didacticiel : la bulle part en fondu pendant le défilement (opacité ' + mid.op + ')');
+    const entre = suit.filter(([y]) => Math.min(ya, yb) < y && y < Math.max(ya, yb)), bouge = ya !== yb;
+    if (cfg.viewport.width >= 600 && !bouge) check(suit.every(([y]) => y === ya), 'didacticiel : rien à faire défiler, la page ne bouge pas');
+    else check(bouge && entre.length > 5, 'didacticiel : défilement progressif à l\'écran (' + ya + ' → ' + yb + ', ' + entre.length + ' images entre les deux)');
+    const bas = Math.min(...(bouge ? entre : suit).map(x => x[1])), fondu = suit.filter(([, o]) => o > 0.05 && o < 0.95).length;
+    check(bas < 0.1 && fondu > 1, 'didacticiel : la bulle part en fondu pendant le défilement (au plus bas ' + bas + ', ' + fondu + ' images en fondu)');
     check(await page.evaluate(() => getComputedStyle(document.querySelector('.tuto-bub')).opacity) === '1', 'didacticiel : la bulle revient');
   }
   await page.keyboard.press('Escape');
