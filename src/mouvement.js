@@ -1,11 +1,11 @@
 // Patch 14 : mouvements « goutte d'eau » du thème de base (tous validés par le propriétaire le 26/12/2026).
-// Chaque mouvement se coupe à part (MV) : les tests comparent avant et après. Tout est coupé par « Effets réduits » (motionOK).
-export const MV = { barre: 1, ouvre: 1, glisse: 1, chiffres: 1, doigt: 1, listes: 1, haut: 1 };
+// Tout est coupé par « Effets réduits » (motionOK). Chaque sorte a sa classe `mv-…` sur la page, lue par mouvement.css.
+const SORTES = ['barre', 'ouvre', 'glisse', 'chiffres', 'doigt', 'listes', 'haut'];
 let H = null; // outils de main.js : anim, springPts, springAnim, SPR, motionOK
 // La goutte de la barre et la lumière sous le doigt sont du verre : seulement dans ce style. Les autres mouvements valent partout.
 const VERRE = ['barre', 'doigt'];
-export const mvOn = k => !!(H && MV[k] && H.motionOK() && (H.enVerre() || !VERRE.includes(k)));
-export function mvSync() { const c = document.documentElement.classList; for (const k in MV) c.toggle('mv-' + k, mvOn(k)); if (H) qa('.view').forEach(oublie); } // thème ou style changé : les fonds copiés sont refaits
+export const mvOn = k => !!(H && H.motionOK() && (H.enVerre() || !VERRE.includes(k)));
+export function mvSync() { const c = document.documentElement.classList; for (const k of SORTES) c.toggle('mv-' + k, mvOn(k)); if (H) qa('.view').forEach(oublie); } // thème ou style changé : les fonds copiés sont refaits
 const q = (s, r) => (r || document).querySelector(s), qa = (s, r) => Array.from((r || document).querySelectorAll(s));
 const born = (x, a, b) => Math.max(a, Math.min(b, x));
 const ZERO = 0.01; // ce qui apparaît part de là, jamais de 0 : à 0, le téléphone ne le dessine pas d'avance et il manque sur les premières images

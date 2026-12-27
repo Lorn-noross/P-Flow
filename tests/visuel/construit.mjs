@@ -1,4 +1,6 @@
-// Démo « avant / après » des mouvements (patch 14) : vraie appli (faux Firebase, données inventées) dans une seule page, plus la page de choix.
+// Démo tactile et base des contrôles visuels : la vraie appli (faux Firebase, données inventées) dans une seule page.
+// Comparer à une ancienne version : la construire depuis son étiquette git, puis APPLI=<sa page> devant le contrôle.
+// Page « avant / après » du patch 14 (choix mouvement par mouvement) : `git show 3e24bd6:tests/visuel/page.html`.
 // node tests/visuel/construit.mjs [dossier]
 import { build, mergeConfig } from 'vite';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
@@ -25,7 +27,5 @@ h = h.replace(/<script>/, () => '<script>' + S(lire(join(ICI, 'avant.js')).repla
 h = h.replace(/<\/body>/, () => '<script type="module">' + S(js) + '</script>\n<script>' + S(lire(join(ICI, 'apres.js'))) + '</script>\n</body>');
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'appli.html'), h);
-const pol = readFileSync(join(fileURLToPath(new URL('../../node_modules/@fontsource-variable/figtree/files/', import.meta.url)), 'figtree-latin-wght-normal.woff2')).toString('base64');
-writeFileSync(join(OUT, 'index.html'), lire(join(ICI, 'page.html')).replace('__FIGTREE__', pol));
 rmSync(TMP, { recursive: true, force: true });
 console.log('appli.html', (h.length / 1024).toFixed(0), 'Ko');

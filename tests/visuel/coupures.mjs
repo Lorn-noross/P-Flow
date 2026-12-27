@@ -32,7 +32,7 @@ const cmp = (p, a, z) => p.evaluate(async ([a, z]) => { // moyenne par carrés d
 const J = Object.entries(G).filter(([k]) => RE.test(k)); let mauvais = 0, bons = 0; const L = [];
 const un = async ([nom, suite]) => {
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: TH === 'clair' ? 'light' : 'dark' }), p = await c.newPage(); p.on('pageerror', e => L.push('ERREUR ' + nom + ' ' + e.message));
-  await p.addInitScript(() => { window.__m = []; addEventListener('message', e => window.__m.push(e.data)); }); await p.goto('file://' + (process.env.APPLI || '/tmp/demo/appli.html')); await p.waitForFunction(() => window.__m.some(x => x.pret)); await p.evaluate(m => __MV__(m === 'avant' ? { barre: 0, ouvre: 0, glisse: 0, chiffres: 0, doigt: 0, listes: 0, haut: 0, look: '' } : { look: '2' }), process.env.MODE || ''); await p.waitForTimeout(500);
+  await p.addInitScript(() => { window.__m = []; addEventListener('message', e => window.__m.push(e.data)); }); await p.goto('file://' + (process.env.APPLI || '/tmp/demo/appli.html')); await p.waitForFunction(() => window.__m.some(x => x.pret)); await p.waitForTimeout(500);
   try {
     for (const x of suite.slice(0, -1)) { await p.evaluate(x => (0, eval)(x), x); await p.waitForTimeout(1150); }
     await p.evaluate(() => { document.documentElement.classList.add('bg-hold'); document.activeElement && document.activeElement.blur(); const s = document.createElement('style'); s.textContent = '.glow{visibility:hidden}'; document.head.append(s); }); await p.waitForTimeout(250);

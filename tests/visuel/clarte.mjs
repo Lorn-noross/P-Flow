@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 const U = 'file://' + (process.env.APPLI || '/tmp/demo/appli.html'), b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: 'dark' }), p = await c.newPage(); p.on('pageerror', e => console.log('ERREUR', e.message));
-await p.addInitScript(() => { window.__m = []; addEventListener('message', e => window.__m.push(e.data)); }); await p.goto(U); await p.waitForFunction(() => window.__m.some(x => x.pret)); await p.evaluate(() => __MV__({ look: '2' })); await p.waitForTimeout(500);
+await p.addInitScript(() => { window.__m = []; addEventListener('message', e => window.__m.push(e.data)); }); await p.goto(U); await p.waitForFunction(() => window.__m.some(x => x.pret)); await p.waitForTimeout(500);
 const r = await p.evaluate(() => {
   const d = document.documentElement, noms = new Set(), out = [], e = document.createElement('i'); document.body.append(e);
   for (const f of document.styleSheets) for (const g of f.cssRules) { const lis = x => { if (x.style && /:root/.test(x.selectorText || '')) for (const n of x.style) if (n.startsWith('--')) noms.add(n); if (x.cssRules) [...x.cssRules].forEach(lis); }; lis(g); }

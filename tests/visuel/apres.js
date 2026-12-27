@@ -36,7 +36,7 @@
     haut: async function () { await depart(); await defile(620, 1500); await dors(1300); await defile(0, 1100); }
   };
   addEventListener('message', async function (e) {
-    var d = e.data || {}; if (d.mv && window.__MV__) window.__MV__(d.mv);
+    var d = e.data || {};
     if (d.joue && SC[d.joue]) { var n = ++jeu; try { await dors(200); await SC[d.joue](); } catch (x) { pt.style.opacity = 0; } if (n === jeu) parent.postMessage({ fini: d.joue }, '*'); }
   });
   (function pret() { var h = document.getElementById('hero-amount'), b = document.getElementById('s-boot'); if (h && h.textContent !== '…' && b.hidden) parent.postMessage({ pret: 1 }, '*'); else setTimeout(pret, 120); })();
