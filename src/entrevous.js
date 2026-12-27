@@ -25,7 +25,7 @@ export function creer(o) {
         for (const d of dates) L.push({ it, date: d, amount: Number(it.kind === 'heb' ? it.unit : it.amount) || 0, membre: p.membre, at: p.at, poids });
       }
     }
-    return Object.assign({ R }, quittes(L, R, TODAY));
+    const Q = quittes(L, R, TODAY); return R || Q.ops.length ? Object.assign({ R }, Q) : null;
   }
   const phrase = d => '<b>' + esc(nom(d.de)) + '</b> doit à <b>' + esc(nom(d.a)) + '</b>';
   const depuis = E => (E.R ? 'Depuis le ' + dShort(E.R.date) : E.ops.length ? 'Depuis le ' + dShort(E.ops.map(l => l.date).sort()[0]) : '');

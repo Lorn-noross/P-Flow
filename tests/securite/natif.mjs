@@ -32,6 +32,11 @@ const rac = read('android/app/src/main/res/xml/shortcuts.xml');
 check([...rac.matchAll(/android:data="([^"]+)"/g)].map(x => x[1]).join() === 'pofly:depense,pofly:revenu' && !/targetClass="(?!io\.github\.lornnoross\.pflow\.MainActivity")/.test(rac), 'raccourcis : adresse ou écran inattendu');
 check(read('src/main.js').includes("/^(?:pofly:|\\?ajout=)(depense|revenu)$/"), 'raccourcis : l\'appli lit autre chose que les deux mots prévus');
 check(/isExactNotification: false/.test(read('src/rappels.js')) && /visibility: 0/.test(read('src/rappels.js')), 'rappels : alarme exacte, ou contenu montré sur l\'écran verrouillé');
+// Dessins (icône des notifications, raccourcis) : un tracé abîmé ferait planter l'appli au moment de l'afficher, et la construction ne le voit pas.
+for (const f of ['ic_stat_pofly', 'ic_raccourci_depense', 'ic_raccourci_revenu']) {
+  const T = [...read('android/app/src/main/res/drawable/' + f + '.xml').matchAll(/android:pathData="([^"]*)"/g)].map(x => x[1]);
+  check(T.length > 0 && T.every(d => /^M[\d\s.,\-MmLlHhVvCcSsQqTtAaZz]+$/.test(d)), 'dessin abîmé : ' + f);
+}
 const cap = JSON.parse(read('capacitor.config.json'));
 check(!cap.server && !(cap.android && (cap.android.allowMixedContent || cap.android.webContentsDebuggingEnabled)), 'Capacitor : serveur distant, contenu mixte ou débogage');
 check(!/setWebContentsDebuggingEnabled|setAllowFileAccess|setAllowUniversalAccess|addJavascriptInterface/.test(java + read('android/app/src/main/java/io/github/lornnoross/pflow/MainActivity.java')), 'WebView : débogage ou accès aux fichiers');

@@ -3620,10 +3620,10 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // ex. ONLY
 // Patch 17 : outils prêtés à tests/patch17.mjs.
 const OUTILS = { open, waitApp, check, until, dump, reglages, noErr, txt, clean, eur, num, legend, calme, OUT, DIST, URL_APP };
 const ZONES = {
-  mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Patch13|Checkup|Relecture', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup',
-  saisie: 'Saisie|Patch3|Patch6|Patch12|Patch13', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture', urssaf: 'Patch4|Patch5|Patch8|Patch12',
-  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13|Partage', idees: 'Idees|Patch15', compte: 'Patch15|Patch8|Acces', aide: 'Patch15|Idees', tuto: 'Patch6|Patch13|Patch14|Patch15|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
-  donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9|Patch15|Textes', textes: 'Textes', maj: 'MisesAJour|MajAndroid|Nouveautes',
+  mois: 'Patch3|Patch4|Patch5|Patch5Ecrans|Patch7|Patch12|Patch13|Checkup|Relecture|P17-base|P17-masque|P17-entreVous|P17-rappels', annee: 'Patch5Annee|Patch5Ecrans|Patch12|Checkup|P17-masque|P17-caf',
+  saisie: 'Saisie|Patch3|Patch6|Patch12|Patch13|P17-saisie|P17-entreVous', fixes: 'Saisie|Patch3|Patch6|Patch10|Relecture|P17-fixes', rappels: 'P17-rappels|P17-fixes', urssaf: 'Patch4|Patch5|Patch8|Patch12',
+  epargne: 'Epargne|OffreEpargne|Patch4|Patch12|Checkup|Relecture', dettes: 'Patch10', foyer: 'Patch13|Partage|P17-entreVous', idees: 'Idees|Patch15', compte: 'Patch15|Patch8|Acces', aide: 'Patch15|Idees', tuto: 'P17-visite|Patch6|Patch13|Patch14|Patch15|Nouveautes', budgets: 'Patch12|Checkup|Relecture',
+  donnees: 'Sauvegardes|Patch6|Patch8|Patch9|Patch13|P17-base|P17-entreVous', demarrage: 'RefaireConfig|NouveauCompte', acces: 'Acces|Demandes|Patch9|Patch15|Textes', textes: 'Textes', maj: 'MisesAJour|MajAndroid|Nouveautes',
   look: 'Couleurs|Apparence|Navigation|Patch5Ecrans|Patch7|Patch11|Patch14|Goutte|Checkup',
 };
 const CIBLE = (process.argv.find(a => a.startsWith('--cible=')) || '').slice(8).split(',').filter(Boolean);
@@ -3631,7 +3631,7 @@ for (const z of CIBLE) if (!ZONES[z]) { console.error('Zone inconnue : ' + z + '
 const CIBLE_RE = CIBLE.length ? new RegExp('^(' + CIBLE.map(z => ZONES[z]).join('|') + ')$') : null;
 let curLast = false;
 const vise = name => !CIBLE_RE || (/^(Donnees|LectureSeule|Sauvegardes)$/.test(name) && curCfg && curCfg.name === 'téléphone clair') ||
-  (CIBLE_RE.test(name) && (curLast || !curCfg || curCfg.name === 'téléphone clair' || (/^Patch/.test(name) && RAPIDE_CFG.includes(curCfg.name))));
+  (CIBLE_RE.test(name) && (curLast || !curCfg || curCfg.name === 'téléphone clair' || (/^(Patch|P17)/.test(name) && RAPIDE_CFG.includes(curCfg.name))));
 let current = '';
 let curCfg = null; // une configuration peut se limiter à certains scénarios (`only`)
 const go = async (name, fn) => { if ((!only || only.test(name)) && vise(name) && !(curCfg && curCfg.only && !curCfg.only.test(name))) { current = name; await run(fn, name); } };

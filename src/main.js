@@ -1324,7 +1324,7 @@ function obRowHtml(kind, r, i) {
   const sm = YM_RE.test(r.start || '') ? r.start : CUR, { y: sy, m: smm } = pYM(sm);
   const startTxt = r.jour ? (Math.min(r.jour, new Date(sy, smm, 0).getDate()) === 1 ? '1er' : Math.min(r.jour, new Date(sy, smm, 0).getDate())) + ' ' + MS[smm - 1] + ' ' + sy : cap(mLabel(sm));
   return '<div class="ob-row" data-kind="' + kind + '" data-i="' + i + '">' +
-    '<input class="input" data-f="label" value="' + elib(r.label) + '" maxlength="80" placeholder="' + (ep ? 'Nom du compte' : 'À quoi ça correspond') + '" aria-label="' + (ep ? 'Nom du compte' : 'Libellé') + '">' +
+    '<input class="input" data-f="label" value="' + esc(r.label) + '" maxlength="80" placeholder="' + (ep ? 'Nom du compte' : 'À quoi ça correspond') + '" aria-label="' + (ep ? 'Nom du compte' : 'Libellé') + '">' +
     '<input class="input amt" data-f="amount" value="' + esc(r.amount) + '" inputmode="decimal" placeholder="' + (ep ? 'Solde' : '0') + ' €" aria-label="' + (ep ? 'Solde actuel' : 'Montant') + '" autocomplete="off">' +
     '<button type="button" class="icon-btn" data-ob="del" aria-label="Retirer">' + ico('close') + '</button>' +
     (ep
@@ -4867,11 +4867,13 @@ $('#f-delete').addEventListener('click', () => {
     toastUndo('Dette supprimée', () => { if (!blocked()) write(jobs((b, r, x) => b.set(r, plain(x))), 'Remis comme avant'); });
     return;
   }
-  write(deleteDoc(doc(ucol(col), o.id)));
+  // Patch 17 : « qui l'a payé » part et revient avec l'opération (resté seul, il ferait relire tous les mois depuis cette date).
+  const av = trouve(S.avances, o.id), tous = [[doc(ucol(col), o.id), plain(o)]].concat(av ? [[doc(ucol('avances'), av.id), plain(av)]] : []), ensemble = fn => { const b = writeBatch(db); tous.forEach(x => fn(b, x)); return b.commit(); };
+  write(av ? ensemble((b, x) => b.delete(x[0])) : deleteDoc(tous[0][0]));
   // « Annuler » pendant 5 s : le document revient à l'identique (même identifiant, tous ses champs, même inconnus).
   toastUndo(mode === 'edit-rec' || mode === 'edit-per' ? 'Fixe supprimé' : 'Supprimé', () => {
     if (blocked()) return;
-    write(setDoc(doc(ucol(col), o.id), plain(o)), 'Remis comme avant');
+    write(av ? ensemble((b, x) => b.set(x[0], x[1])) : setDoc(...tous[0]), 'Remis comme avant');
   });
 });
 // Mois où un fixe arrêté recommence : ce mois-ci (ou celui qu'on regarde, s'il est plus tard).
@@ -6761,7 +6763,7 @@ function impRestHtml() {
   if (!rest.length) return '';
   return '<div class="group-head"><h3>Opérations · ' + rest.length + '</h3><span class="gh-tools"><button type="button" class="link" data-act="imp-all" data-v="1">Tout</button><button type="button" class="link" data-act="imp-all" data-v="0">Rien</button></span></div>' +
     '<div class="imp-lines">' + rest.map(l => '<div class="imp-line' + (l.on ? '' : ' off') + '" data-i="' + l.i + '">' +
-      '<input class="input imp-lab" data-imp="lab" data-i="' + l.i + '" value="' + elib(l.label) + '" maxlength="80" aria-label="Libellé">' +
+      '<input class="input imp-lab" data-imp="lab" data-i="' + l.i + '" value="' + esc(l.label) + '" maxlength="80" aria-label="Libellé">' +
       '<span class="imp-meta">' + esc(dShort(l.date)) + ' · <b class="' + (l.amount > 0 ? 'in' : '') + '">' + (l.amount > 0 ? '+' : MINUS) + esc(eur(Math.abs(l.amount))) + '</b>' +
       (pro && l.amount > 0 ? '<button type="button" class="tag imp-urs" data-act="imp-urs" data-i="' + l.i + '" aria-pressed="' + l.urs + '">URSSAF</button>' : '') + '</span>' +
       '<label class="check imp-sw"><input type="checkbox" data-imp="l" data-i="' + l.i + '"' + (l.on ? ' checked' : '') + ' aria-label="Ajouter cette opération"></label></div>').join('') + '</div>';
@@ -6920,7 +6922,10 @@ function erPlan(acc, kind, v) {
   const ops = new Set(del.filter(([c]) => c === 'entries' || c === 'epargne' || c === 'dettes-versements').map(([, d]) => d.id));
   pick('pointages', (o, id) => ops.has(id));
   pick('qui', (o, id) => ops.has(id)); // patch 13 ; les personnes du foyer restent
-  pick('avances', (o, id) => ops.has(id)); pick('remboursements', o => inP(o.date)); // patch 17 ; les abonnements restent, comme les fixes
+  // Patch 17 ; les abonnements restent, comme les fixes. Le dernier « C'est remboursé » reste aussi s'il a réglé des dépenses qu'on garde : sinon elles
+  // seraient dues une deuxième fois.
+  const lis = c => acc.cols[c].map(d => Object.assign({ id: d.id }, d.data())), R = dernierRemb(lis('remboursements')), garde = R && depuisMois(lis('avances').filter(a => !ops.has(a.id)), null);
+  pick('avances', (o, id) => ops.has(id)); pick('remboursements', (o, id) => inP(o.date) && !(garde && id === R.id && garde <= R.date.slice(0, 7)));
   // Dette finie grâce à un remboursement effacé : ses mensualités reprendraient, on le dit avant.
   const gone = new Set(del.filter(([c]) => c === 'dettes-versements').map(([, d]) => d.id)), rep = [];
   if (gone.size) {

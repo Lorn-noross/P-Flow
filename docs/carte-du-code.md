@@ -17,6 +17,11 @@
 | Jouer un clic pendant l'appui | `anticipe()` : seulement la barre du bas ; le vrai clic du même appui est refusé (`ANT.pris`) | `mouvement.js` | un autre `click()` pendant que le doigt est posé, un délai pour ignorer un clic |
 | Ouvrir une fenêtre | `openLayer()` : elle ne répond à rien pendant `SOURD`, sauf sa croix | `main.js` | |
 | Changer l'onglet de la barre du bas | `versOnglet(v)` | `main.js` | écrire `aria-current` ou `data-view` de la barre ailleurs |
+| Afficher un montant | `eur()`, `eur0()`, `n0()`, `axLabel()` ; un libellé : `elib()` ; ce qu'on est en train de taper : `clair(fn)` | `main.js` | `EUR.format()` direct (l'œil ne le cacherait pas), `elib()` dans la valeur d'un champ (le texte masqué serait enregistré) |
+| Lire un montant tapé | `parseAmount()` ; une phrase (« courses 45 ») : `phrase()` | `calcul.js` | `parseFloat`, `eval` |
+| Arrondir au centime | `r2()` | `calcul.js` | un autre arrondi (sauf `importer.js`, qui reconnaît les lignes déjà importées) |
+| Écrire une opération ou un fixe | avec `liens()` (à qui, payé par, abonnement), ensemble | `main.js` | l'opération d'abord, le reste après |
+| Prévenir | `liste()` dans `rappels.js` | `rappels.js` | une notification créée ailleurs |
 | Changer d'écran, de mois, de sous-page | `passage()` puis `arrive()` | `mouvement.js` | cacher ou montrer une `.view` à la main |
 
 ## Ce qui se passe quand on touche la barre du bas
