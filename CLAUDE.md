@@ -193,6 +193,7 @@ Les 11 idées retenues de la recherche sur les concurrents (résultats et source
 9. **On me doit, je dois** : une avance à un ami, notée jusqu'au remboursement. À part des dettes à mensualités (patch 10).
 10. **Une dépense, plusieurs catégories** : la répartition est rangée à part, l'opération reste entière dans `entries` (les anciennes versions comptent le bon total).
 11. **Bilan de l'année** : quelques écrans, des faits, jamais de jugement ni de comparaison avec les autres.
+12. **Conseils** (accord du propriétaire, 28/12/2026) : tirés de ce qui est déjà noté ou importé, sans banque ni serveur : une dépense qui monte, un abonnement qui a augmenté, une somme possible à mettre de côté. Partir de « Ton équilibre » (`src/reperes.js`), pas d'une carte de plus. Calcul pur sur l'appareil, testé seul ; un ou deux à la fois, chacun avec le chiffre d'où il vient ; rien avant 3 mois de données ; se masque et se coupe. Un fait et un montant, jamais un jugement ni un placement conseillé.
 
 - **Données (règle n°1)** : tout ce qui est nouveau va dans de nouvelles collections sous `users/{uid}/…`, jamais dans `entries` ni `recurring` ; sauvegarde (nouveau `format`), restauration, effacement, « Supprimer mon compte », export et registre dans le même lot ; nouveau jeu de données de test.
 - **Comme toujours** : une étape du didacticiel par nouveauté, un test par nouveauté, poids surveillé (chargé à la demande quand c'est possible).
