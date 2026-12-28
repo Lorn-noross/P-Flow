@@ -78,8 +78,8 @@ main{overflow-x:clip}
 .mois{--h:clamp(170px,27vh,262px);--bas:0px;position:relative;display:grid;grid-template-columns:repeat(var(--n,31),minmax(0,1fr));gap:clamp(2px,.32vw,5px);height:calc(var(--h) + var(--bas) + 34px);padding-inline:clamp(4px,.6vw,9px);margin-top:clamp(44px,7vh,72px);touch-action:pan-y;cursor:ew-resize;-webkit-user-select:none;user-select:none}
 .mois i{position:relative;height:var(--h);font-style:normal}
 .mois s,.mois u{position:absolute;inset:-16px 0 0;overflow:hidden;border-radius:0 0 3px 3px}.mois u{inset:100% 0 auto;height:var(--bas);border-radius:3px 3px 0 0}
-.mois s::before,.mois u::before{content:"";position:absolute;inset:16px 0 -60px;border-radius:clamp(4px,.8vw,13px) clamp(4px,.8vw,13px) 0 0;background:var(--barre,linear-gradient(180deg,color-mix(in srgb,var(--reste) 74%,#fff),var(--reste) var(--h)));background-size:100% var(--h);background-color:var(--barre-b,var(--reste));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.5);transform:translateY(calc((1 - var(--s))*var(--h)));transition:transform .6s var(--ressort) var(--t,0ms)}
-.mois u::before{inset:-60px 0 0;border-radius:0 0 clamp(4px,.8vw,13px) clamp(4px,.8vw,13px);background:var(--dep);box-shadow:none;transform:translateY(calc((var(--g,0) - 1)*var(--bas)))}
+.mois s::before,.mois u::before{content:"";position:absolute;inset:16px 0 -60px;border-radius:clamp(4px,.8vw,13px) clamp(4px,.8vw,13px) 0 0;background:var(--barre,linear-gradient(180deg,color-mix(in srgb,var(--reste) 74%,#fff),var(--reste) var(--h)));background-size:100% var(--h);background-color:var(--barre-b,var(--reste));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.5);transform:translateY(calc((1 - var(--s))*(100% - 60px)));transition:transform .6s var(--ressort) var(--t,0ms)}
+.mois u::before{inset:-60px 0 0;border-radius:0 0 clamp(4px,.8vw,13px) clamp(4px,.8vw,13px);background:var(--dep);box-shadow:none;transform:translateY(calc((var(--g,0) - 1)*(100% - 60px)))}
 .mois .p s::before{background:color-mix(in srgb,var(--reste) 34%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--reste) 40%,transparent)}
 .mois b{position:absolute;top:calc(100% + var(--bas) + 8px);left:50%;translate:-50%;font-size:.875rem;line-height:1.2;font-weight:560;color:var(--muted);white-space:nowrap}.mois .ce b{color:var(--ink);font-weight:750}
 .mois .choisi s::before{background:var(--accent)}
@@ -106,10 +106,11 @@ main{overflow-x:clip}
 .past.fixe{transition:left .45s var(--ressort),bottom .45s var(--ressort)}.past.fixe>button{pointer-events:auto;cursor:grab;touch-action:none;min-height:40px;translate:calc(-50% + var(--dx,0px));transition:scale .25s var(--ressort),translate .45s var(--ressort)}
 .past.fixe::before{content:"";position:absolute;left:-.75px;top:0;width:1.5px;height:var(--fil);background:var(--ink);opacity:.32}
 .past.tire{z-index:6;transition:bottom .45s var(--ressort)}.past.tire>button{cursor:grabbing;scale:1.1;transition:scale .25s var(--ressort)}
+@property --voies{syntax:"<number>";inherits:true;initial-value:2}
 @property --z{syntax:"<number>";inherits:true;initial-value:0}
 .moi{display:none}
 .debut.est-moi .question{display:none}.debut.est-moi .moi{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:28px clamp(36px,6vw,110px);align-items:center}
-.debut.est-moi .txt{max-width:none}.debut.est-moi .mois{--tt:clamp(180px,26.5vh,272px);--h:calc(var(--tt)*(1 - var(--z)));--bas:calc(var(--tt)*var(--z));margin-top:calc(var(--voies,2)*46px + 30px);transition:--z .45s var(--ease)}
+.debut.est-moi .txt{max-width:none}.debut.est-moi .mois{--tt:clamp(180px,26.5vh,272px);--h:calc(var(--tt)*(1 - var(--z)));--bas:calc(var(--tt)*var(--z));margin-top:calc(var(--voies,2)*46px + 30px);transition:--z .45s var(--ease),--voies .45s var(--ease)}
 .rep:focus{outline:none}.rep{font-size:clamp(1.25rem,2vw,1.75rem);font-weight:680;letter-spacing:-.02em;line-height:1.2}
 .rep b{display:block;font-variant-numeric:proportional-nums;margin-left:-.04em!important;margin:8px 0 12px;font-size:clamp(4rem,min(10.4vw,17vh),9.5rem);line-height:.95;font-weight:790;letter-spacing:-.055em;color:var(--reste);transition:color .3s}.rep b small{font-size:.5em;font-weight:720;letter-spacing:-.02em}.rep.moins b{color:var(--dep)}
 .bas{font-size:1.125rem;color:var(--muted);min-height:1.5em}
@@ -225,7 +226,7 @@ main{overflow-x:clip}
       </div>
       <div>
         <div class="tab verre" id="tab">
-          <div><label for="m-solde">Sur ton compte</label><span class="cel"><input id="m-solde" inputmode="decimal" autocomplete="off" maxlength="9" value="900">€</span><span></span></div>
+          <div><label for="m-solde" id="l-solde">Solde d’aujourd’hui</label><span class="cel"><input id="m-solde" inputmode="decimal" autocomplete="off" maxlength="9" value="900">€</span><span></span></div>
           <div data-k="Salaire" data-s="1"><label for="m-1">Salaire</label><span class="cel gain">+<input id="m-1" inputmode="decimal" autocomplete="off" maxlength="9" value="1&#8239;700">€</span><label class="cel">le<input inputmode="numeric" autocomplete="off" maxlength="2" value="28" aria-label="Jour du salaire"></label></div>
           <div data-k="Loyer" data-s="-1"><label for="m-2">Loyer</label><span class="cel">−<input id="m-2" inputmode="decimal" autocomplete="off" maxlength="9" value="650">€</span><label class="cel">le<input inputmode="numeric" autocomplete="off" maxlength="2" value="5" aria-label="Jour du loyer"></label></div>
           <div data-k="Abonnements" data-s="-1"><label for="m-3">Abonnements</label><span class="cel">−<input id="m-3" inputmode="decimal" autocomplete="off" maxlength="9" value="75">€</span><label class="cel">le<input inputmode="numeric" autocomplete="off" maxlength="2" value="12" aria-label="Jour des abonnements"></label></div>
@@ -386,42 +387,46 @@ main{overflow-x:clip}
   }
   if (bouge) document.fonts.ready.then(() => !moi && construit());
 
-  // Le mois du visiteur : d'aujourd'hui à la fin du mois (du mois suivant s'il reste moins de dix jours). Rien ne sort de la page.
-  const lit = i => Math.min(Math.max(parseFloat(i.value.replace(/\s/g, '').replace(',', '.')) || 0, 0), 999999), MOIS = new Intl.DateTimeFormat('fr-FR', { month: 'long' }), COURT = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
+  // Le mois du visiteur : d'aujourd'hui à la fin du mois, ou tout le mois suivant une fois le 10 passé (chaque opération n'y tombe qu'une fois). Rien ne sort de la page.
+  const lit = i => Math.min(Math.max(parseFloat(i.value.replace(/\s/g, '').replace(',', '.')) || 0, 0), 999999), MOIS = new Intl.DateTimeFormat('fr-FR', { month: 'long' });
   const ligne = d => (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS.format(d), dernier = d => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   const OPS = [...$('tab').querySelectorAll('[data-k]')].map(l => ({ l, nom: l.dataset.k, sens: +l.dataset.s, sem: 'sem' in l.dataset, m: l.querySelectorAll('input')[0], j: l.querySelectorAll('input')[1], i: 0, el: null }));
-  let D = [], CH = 1, BA = 1, HT = 1;
+  let D = [], CH = 1, BA = 1, HT = 1, DEB = 0, garde = null;
   const tombeLe = (o, d) => o.sem ? d.getDay() === 6 : d.getDate() === Math.min(o.jour, dernier(d));
   function calcule() {
     OPS.forEach(o => { o.n = o.sens * lit(o.m); if (!o.sem) o.jour = Math.min(31, Math.max(1, parseInt(o.j.value, 10) || 1)); });
-    let s = lit($('m-solde')); L = D.map((d, i) => { const a = i ? OPS.filter(o => o.n && tombeLe(o, d)) : []; s = Math.round((s + a.reduce((t, o) => t + o.n, 0)) * 100) / 100; return { n: String(d.getDate()), s, o: a.map(o => o.nom + ' ' + (o.n < 0 ? '−' : '+') + eur(Math.abs(o.n))).join(', ') || 'Rien ne passe', long: ligne(d) }; });
+    let s = lit($('m-solde')); L = D.map((d, i) => { const a = i >= DEB ? OPS.filter(o => o.n && tombeLe(o, d)) : []; s = Math.round((s + a.reduce((t, o) => t + o.n, 0)) * 100) / 100; return { n: String(d.getDate()), s, o: a.map(o => o.nom + ' ' + (o.n < 0 ? '−' : '+') + eur(Math.abs(o.n))).join(', ') || 'Rien ne passe', long: ligne(d) }; });
   }
-  const debutMoi = () => { const a = new Date(), f = new Date(a.getFullYear(), a.getMonth() + (dernier(a) - a.getDate() < 10 ? 2 : 1), 0); D = []; for (let d = new Date(a.getFullYear(), a.getMonth(), a.getDate()); d <= f; d.setDate(d.getDate() + 1)) D.push(new Date(d)); };
+  const debutMoi = () => {
+    const a = new Date(), plein = a.getDate() > 10, m = a.getMonth() + plein, d = new Date(a.getFullYear(), m, plein ? 1 : a.getDate()); DEB = plein ? 0 : 1; D = [];
+    for (const f = dernier(d), j = d.getDate(), y = d.getFullYear(), k = d.getMonth(); D.length <= f - j;) D.push(new Date(y, k, j + D.length));
+    $('l-solde').textContent = plein ? 'Solde fin ' + MOIS.format(a) : 'Solde d’aujourd’hui';
+  };
   function dessine(jours, nb) {
     B.forEach(b => b.remove()); M.style.setProperty('--n', jours.length); jour.max = jours.length;
     B = jours.map((x, i) => { const b = document.createElement('i'); b.className = nb(x, i); b.innerHTML = '<s></s><u></u><b></b>'; b.lastChild.textContent = x.n; b.style.setProperty('--s', 0); return b; }); M.prepend(...B); M.offsetHeight;
   }
   const mt = $('r-mt'), ecritMoi = v => { const [a, c] = deux(Math.abs(v)).split(','); mt.innerHTML = ''; mt.append(a); const s = document.createElement('small'); s.textContent = (c === '00' ? '' : ',' + c) + NB + '€'; mt.append(s); };
-  let dite = 0;
+  let dite = 0, frappe = 0;
   function reponse(de = 0) {
     calcule(); const s = L.map(x => x.s), fin = s.at(-1), min = Math.min(...s), max = Math.max(...s, 1), T = M.clientHeight - 34, z = min < 0 ? Math.min(.62, Math.max(.12, -min / (max - min))) : 0, K = Math.max(max / (T * (1 - z)), z ? -min / (T * z) : 0);
     HT = T * (1 - z); CH = K * HT; BA = K * T * z || 1; M.style.setProperty('--z', z.toFixed(3));
     pose(s, CH, de, BA); $('rep').classList.toggle('moins', fin < 0); $('r-dit').textContent = 'Le ' + ligne(D.at(-1)) + ', il te ' + (fin < 0 ? 'manquera' : 'restera'); roule(mt, fin, 520, ecritMoi);
-    const k = s.indexOf(min), r = s.findIndex(x => x < 0); $('r-bas').classList.toggle('alerte', r >= 0 && fin >= 0); $('r-bas').textContent = r > 0 ? 'Attention, à découvert dès le ' + ligne(D[r]) + '.' : 'Au plus bas : ' + eur(min).replace('-', '−') + (k ? ' le ' + ligne(D[k]) : ' aujourd’hui') + '.';
+    const k = s.indexOf(min), r = s.findIndex(x => x < 0); $('r-bas').classList.toggle('alerte', r >= 0 && fin >= 0); $('r-bas').textContent = r >= DEB ? 'Attention, à découvert dès le ' + ligne(D[r]) + '.' : 'Au plus bas : ' + eur(min).replace('-', '−') + (k >= DEB ? ' le ' + ligne(D[k]) : ' aujourd’hui') + '.';
     clearTimeout(dite); dite = setTimeout(() => { $('r-lu').textContent = $('r-dit').textContent + ' ' + eur(Math.abs(fin)) + '. ' + $('r-bas').textContent; }, 900); range_(); 
   }
   // Les pastilles : posées au-dessus de leur jour, sur plusieurs étages si elles se touchent.
   function range_() {
     const W = M.clientWidth, etages = [], H = HT, T = M.clientHeight - 34, tel = innerWidth < 1000; let pris = OPS.filter(o => o.el);
-    pris.forEach(o => { o.el.hidden = !o.n; if (o !== tenu) { const T = D.map((d, i) => i && tombeLe(o, d) ? i : -1).filter(i => i > 0); o.l.classList.toggle('passe', !T.length); if (!T.length) o.el.hidden = true; o.i = T.reduce((a, i) => Math.abs(i - o.i) < Math.abs(a - o.i) ? i : a, T[0] ?? 0); } o.el.querySelector('em').textContent = (o.n < 0 ? '−' : '+') + Math.abs(Math.round(o.n)).toString().replace(/\B(?=(\d{3})+$)/g, '\u202f') + NB + '€'; o.el.firstChild.setAttribute('aria-label', o.nom + ', le ' + ligne(D[o.i]) + '. Flèches gauche et droite pour changer de jour.'); });
-    pris = pris.filter(o => !o.el.hidden).sort((a, b) => a.i - b.i);
+    pris.forEach(o => { o.el.hidden = !o.n; if (o !== tenu) { const T = D.map((d, i) => i >= DEB && tombeLe(o, d) ? i : -1).filter(i => i >= 0); o.l.classList.toggle('passe', !T.length); if (!T.length) o.el.hidden = true; o.i = T.reduce((a, i) => Math.abs(i - o.i) < Math.abs(a - o.i) ? i : a, T[0] ?? DEB); } o.el.querySelector('em').textContent = (o.n < 0 ? '−' : '+') + Math.abs(Math.round(o.n)).toString().replace(/\B(?=(\d{3})+$)/g, '\u202f') + NB + '€'; o.el.firstChild.setAttribute('aria-label', o.nom + ', le ' + ligne(D[o.i]) + '. Flèches gauche et droite pour changer de jour.'); });
+    pris = pris.filter(o => !o.el.hidden).sort((a, b) => (a === tenu) - (b === tenu) || a.i - b.i);
     for (const o of pris) {
-      const x = milieu(o.i), w = o.el.firstChild.offsetWidth / 2 + 5, c = Math.min(Math.max(x, w + 4), W - w - 4); let e = 0; while (etages[e] > c - w) e++; etages[e] = c + w;
+      const x = milieu(o.i), w = o.el.firstChild.offsetWidth / 2 + 5, c = Math.min(Math.max(x, w + 4), W - w - 4); let e = 0; while (etages[e]?.some(([a, b]) => a < c + w && b > c - w)) e++; (etages[e] ??= []).push([c - w, c + w]);
       const y = 14 + T - H + e * (tel ? 42 : 46), sol = H * Math.max(0, L[o.i].s / CH); o.el.style.setProperty('--dx', c - x + 'px'); if (o !== tenu) o.el.style.setProperty('--x', x + 'px'); o.el.style.setProperty('--yb', 34 + H + y + 'px'); o.el.style.setProperty('--fil', 14 + e * (tel ? 42 : 46) + H - sol + 'px');
     }
     if (!tenu) $('mois').parentElement.style.setProperty('--voies', Math.max(tel ? 3 : innerHeight > 820 ? 2 : 1, etages.length));
   }
-  const deplace = (o, i) => { i = Math.min(D.length - 1, Math.max(1, i)); if (i === o.i) return; const a = Math.min(o.i, i); o.i = i; o.j.value = D[i].getDate(); reponse(a); };
+  const deplace = (o, i) => { i = Math.min(D.length - 1, Math.max(DEB, i)); if (i === o.i) return; const a = Math.min(o.i, i); o.i = i; o.j.value = D[i].getDate(); reponse(a); };
   function attrape(o) {
     const b = o.el.firstChild;
     b.addEventListener('pointerdown', e => { if (e.button) return; tenu = o; b.setPointerCapture(e.pointerId); o.el.classList.add('tire'); cache(); });
@@ -430,33 +435,34 @@ main{overflow-x:clip}
     b.addEventListener('keydown', e => { const p = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (p) { e.preventDefault(); deplace(o, o.i + p); } });
   }
   // Tout doit tenir à l'écran : la réponse, le tableau et les barres.
-  const cadre = large => { const h = e => e.getBoundingClientRect().top, y = large ? Math.min(h($('rep')) - 92, h($('tab')) - 96, M.getBoundingClientRect().bottom + 12 - innerHeight) : h($('rep')) - 112, but = Math.max(0, scrollY + y); if (Math.abs(but - scrollY) > 8 && (y > 0 || h($('rep')) < 80)) scrollTo({ top: but, behavior: bouge ? 'smooth' : 'instant' }); };
+  const cadre = large => { const h = e => e.getBoundingClientRect().top, y = large ? Math.min(h($('rep')) - 92, h($('tab')) - 96, M.getBoundingClientRect().bottom + 12 - innerHeight) : h($('rep')) - 122, but = Math.max(0, scrollY + y); if (Math.abs(but - scrollY) > 8 && (y > 0 || h($('rep')) < 80)) scrollTo({ top: but, behavior: bouge ? 'smooth' : 'instant' }); };
   async function entre() {
     const moment = ++scene; moi = true; cache(); document.querySelectorAll('.past').forEach(p => p.remove()); const S = document.querySelector('.debut'), tel = $('tel'), large = innerWidth >= 1000;
     animer(tel, large ? [{ transform: 'none' }, { transform: 'translateY(60px) rotate(4deg)', opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }); tel.setAttribute('aria-hidden', 'true');
     await animer(S.querySelector('.question'), [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-14px)' }], { duration: 190, easing: 'ease-in' }); if (moment !== scene) return;
     tel.hidden = true; document.querySelectorAll('.note-j').forEach(n => { n.hidden = true; }); S.classList.add('est-moi'); debutMoi(); calcule();
-    dessine(L, (x, i) => (i ? '' : 'ce ') + (!i || +x.n === 1 || +x.n % 5 === 0 && x.n !== '30' && i > 2 && i < L.length - 2 || i === L.length - 1 ? 'nb' : '')); B.forEach((b, i) => { if (L[i].n === '1' && i) b.querySelector('b').textContent = '1er' + (large ? '' : ' ' + COURT.format(D[i])); });
+    dessine(L, (x, i) => (i < DEB ? 'ce ' : '') + (!i || i === L.length - 1 || +x.n % 5 === 0 && i > 2 && i < L.length - 2 ? 'nb' : ''));
     $('legende').textContent = 'Attrape une pastille et pose-la un autre jour : tout le mois bouge avec elle.';
     [...S.querySelectorAll('.moi>*')].forEach((e, i) => animer(e, [{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: i * 70, easing: SPRING, fill: 'backwards' }));
     if (matchMedia('(hover:hover)').matches) { $('m-solde').focus({ preventScroll: true }); $('m-solde').select(); } else $('rep').focus({ preventScroll: true });
     // Le solde seul d'abord, puis chaque opération tombe à son tour.
-    OPS.forEach(o => { o.el = null; }); const garde = OPS.map(o => o.m.value); V.set(mt, 0);
-    if (bouge) { OPS.forEach(o => { o.m.dataset.v = o.m.value; o.m.value = '0'; }); reponse(); cadre(large); await attends(420); } else { reponse(); cadre(large); }
+    OPS.forEach(o => { o.el = null; }); garde = OPS.map(o => o.m.value); V.set(mt, 0);
+    if (bouge) { OPS.forEach(o => { o.m.value = '0'; }); reponse(); cadre(large); await attends(420); } else { reponse(); cadre(large); }
     for (const [k, o] of OPS.entries()) {
-      if (moment !== scene) { OPS.forEach((x, i) => { x.m.value = garde[i]; }); return; }
+      if (moment !== scene) return;
       if (bouge) o.m.value = garde[k];
       if (!o.sem) { o.el = pastille(o.nom, o.n || o.sens); o.el.classList.add('fixe'); o.el.firstChild.type = 'button'; M.append(o.el); attrape(o); calcule(); range_(); await animer(o.el.firstChild, [{ opacity: 0, transform: 'translateY(-120px)' }, { opacity: 1, transform: 'none' }], { duration: bouge ? 300 : 0, easing: CHUTE }); }
-      if (moment !== scene) { OPS.forEach((x, i) => { x.m.value = garde[i]; }); return; }
+      if (moment !== scene) return;
       reponse(o.i); if (o.el) animer(o.el.firstChild, [{ transform: 'none' }, { transform: 'scale(1.12,.84)', offset: .3 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' }); if (bouge) await attends(170);
     }
+    if (moment === scene) garde = null;
   }
   function sort() {
-    ++scene; moi = false; const S = document.querySelector('.debut'), tel = $('tel'); OPS.forEach(o => { if (o.el) o.el.remove(); o.el = null; }); tenu = null; cache(); S.classList.remove('est-moi'); tel.hidden = false; tel.removeAttribute('aria-hidden'); tel.getAnimations().forEach(a => a.cancel()); document.querySelectorAll('.note-j').forEach(n => { n.hidden = false; });
+    ++scene; moi = false; if (garde) OPS.forEach((o, i) => { o.m.value = garde[i]; }); garde = null; const S = document.querySelector('.debut'), tel = $('tel'); OPS.forEach(o => { if (o.el) o.el.remove(); o.el = null; }); tenu = null; cache(); S.classList.remove('est-moi'); tel.hidden = false; tel.removeAttribute('aria-hidden'); tel.getAnimations().forEach(a => a.cancel()); document.querySelectorAll('.note-j').forEach(n => { n.hidden = false; });
     L = EX; dessine(EX, x => x.c); $('legende').textContent = LEG; animer(tel, [{ opacity: 0, transform: 'translateY(50px)' }, { opacity: 1, transform: 'none' }], { duration: 520, easing: SPRING }); if (bouge) construit(); else pose(EX.map(x => x.s), HAUT_EX); $('essai').focus({ preventScroll: true });
   }
   const LEG = $('legende').textContent; $('essai').hidden = false; $('essai').onclick = () => entre(); $('retour').onclick = sort;
-  $('tab').addEventListener('input', e => { if (!moi) return; const o = OPS.find(x => x.l.contains(e.target)); if (o && e.target === o.j) { calcule(); o.i = D.findIndex((d, i) => i && tombeLe(o, d)); } reponse(o ? Math.max(0, o.i) : 0); });
+  $('tab').addEventListener('input', e => { if (!moi) return; const o = OPS.find(x => x.l.contains(e.target)); if (garde && o) garde[OPS.indexOf(o)] = o.m.value; if (o && e.target === o.j) { calcule(); o.i = D.findIndex((d, i) => i >= DEB && tombeLe(o, d)); } clearTimeout(frappe); frappe = setTimeout(() => moi && reponse(o ? Math.max(0, o.i) : 0), 260); });
   $('tab').addEventListener('change', e => { if (e.target.maxLength === 9) { const v = lit(e.target); e.target.value = deux(v).replace(',00', ''); } else e.target.value = Math.min(31, Math.max(1, parseInt(e.target.value, 10) || 1)); });
   new ResizeObserver(() => moi && !tenu && L.length === B.length && L[0].long && range_()).observe(M);
 

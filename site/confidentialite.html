@@ -75,8 +75,8 @@ main{overflow-x:clip}
 .mois{--h:clamp(170px,27vh,262px);--bas:0px;position:relative;display:grid;grid-template-columns:repeat(var(--n,31),minmax(0,1fr));gap:clamp(2px,.32vw,5px);height:calc(var(--h) + var(--bas) + 34px);padding-inline:clamp(4px,.6vw,9px);margin-top:clamp(44px,7vh,72px);touch-action:pan-y;cursor:ew-resize;-webkit-user-select:none;user-select:none}
 .mois i{position:relative;height:var(--h);font-style:normal}
 .mois s,.mois u{position:absolute;inset:-16px 0 0;overflow:hidden;border-radius:0 0 3px 3px}.mois u{inset:100% 0 auto;height:var(--bas);border-radius:3px 3px 0 0}
-.mois s::before,.mois u::before{content:"";position:absolute;inset:16px 0 -60px;border-radius:clamp(4px,.8vw,13px) clamp(4px,.8vw,13px) 0 0;background:var(--barre,linear-gradient(180deg,color-mix(in srgb,var(--reste) 74%,#fff),var(--reste) var(--h)));background-size:100% var(--h);background-color:var(--barre-b,var(--reste));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.5);transform:translateY(calc((1 - var(--s))*var(--h)));transition:transform .6s var(--ressort) var(--t,0ms)}
-.mois u::before{inset:-60px 0 0;border-radius:0 0 clamp(4px,.8vw,13px) clamp(4px,.8vw,13px);background:var(--dep);box-shadow:none;transform:translateY(calc((var(--g,0) - 1)*var(--bas)))}
+.mois s::before,.mois u::before{content:"";position:absolute;inset:16px 0 -60px;border-radius:clamp(4px,.8vw,13px) clamp(4px,.8vw,13px) 0 0;background:var(--barre,linear-gradient(180deg,color-mix(in srgb,var(--reste) 74%,#fff),var(--reste) var(--h)));background-size:100% var(--h);background-color:var(--barre-b,var(--reste));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.5);transform:translateY(calc((1 - var(--s))*(100% - 60px)));transition:transform .6s var(--ressort) var(--t,0ms)}
+.mois u::before{inset:-60px 0 0;border-radius:0 0 clamp(4px,.8vw,13px) clamp(4px,.8vw,13px);background:var(--dep);box-shadow:none;transform:translateY(calc((var(--g,0) - 1)*(100% - 60px)))}
 .mois .p s::before{background:color-mix(in srgb,var(--reste) 34%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--reste) 40%,transparent)}
 .mois b{position:absolute;top:calc(100% + var(--bas) + 8px);left:50%;translate:-50%;font-size:.875rem;line-height:1.2;font-weight:560;color:var(--muted);white-space:nowrap}.mois .ce b{color:var(--ink);font-weight:750}
 .mois .choisi s::before{background:var(--accent)}
@@ -103,10 +103,11 @@ main{overflow-x:clip}
 .past.fixe{transition:left .45s var(--ressort),bottom .45s var(--ressort)}.past.fixe>button{pointer-events:auto;cursor:grab;touch-action:none;min-height:40px;translate:calc(-50% + var(--dx,0px));transition:scale .25s var(--ressort),translate .45s var(--ressort)}
 .past.fixe::before{content:"";position:absolute;left:-.75px;top:0;width:1.5px;height:var(--fil);background:var(--ink);opacity:.32}
 .past.tire{z-index:6;transition:bottom .45s var(--ressort)}.past.tire>button{cursor:grabbing;scale:1.1;transition:scale .25s var(--ressort)}
+@property --voies{syntax:"<number>";inherits:true;initial-value:2}
 @property --z{syntax:"<number>";inherits:true;initial-value:0}
 .moi{display:none}
 .debut.est-moi .question{display:none}.debut.est-moi .moi{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:28px clamp(36px,6vw,110px);align-items:center}
-.debut.est-moi .txt{max-width:none}.debut.est-moi .mois{--tt:clamp(180px,26.5vh,272px);--h:calc(var(--tt)*(1 - var(--z)));--bas:calc(var(--tt)*var(--z));margin-top:calc(var(--voies,2)*46px + 30px);transition:--z .45s var(--ease)}
+.debut.est-moi .txt{max-width:none}.debut.est-moi .mois{--tt:clamp(180px,26.5vh,272px);--h:calc(var(--tt)*(1 - var(--z)));--bas:calc(var(--tt)*var(--z));margin-top:calc(var(--voies,2)*46px + 30px);transition:--z .45s var(--ease),--voies .45s var(--ease)}
 .rep:focus{outline:none}.rep{font-size:clamp(1.25rem,2vw,1.75rem);font-weight:680;letter-spacing:-.02em;line-height:1.2}
 .rep b{display:block;font-variant-numeric:proportional-nums;margin-left:-.04em!important;margin:8px 0 12px;font-size:clamp(4rem,min(10.4vw,17vh),9.5rem);line-height:.95;font-weight:790;letter-spacing:-.055em;color:var(--reste);transition:color .3s}.rep b small{font-size:.5em;font-weight:720;letter-spacing:-.02em}.rep.moins b{color:var(--dep)}
 .bas{font-size:1.125rem;color:var(--muted);min-height:1.5em}
