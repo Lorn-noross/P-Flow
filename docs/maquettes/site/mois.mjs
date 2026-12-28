@@ -35,5 +35,6 @@ export function jours() {
 // node mois.mjs : les 31 barres de `#mois`, à coller dans site/index.html si le mois d'exemple change.
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const eur = n => Math.abs(n).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '\u202f') + '\u00a0€', L = jours().slice(1), max = Math.max(...L.map(l => l.solde));
-  console.log(L.map(l => `<i${l.j > 20 ? ' class="p"' : l.j === 20 ? ' class="ce"' : ''} style="--s:${(l.solde / max).toFixed(3)}" data-s="${l.solde}" data-o="${l.ops.map(o => o[0] + ' ' + (o[1] < 0 ? '−' : '+') + eur(o[1])).join(', ') || 'Rien ne passe'}"><b>${l.j}</b></i>`).join(''));
+  const classe = j => [j > 20 ? 'p' : j === 20 ? 'ce' : '', j === 1 || j === 31 || (j % 5 === 0 && j !== 30) ? 'nb' : ''].filter(Boolean).join(' '); // prévu, aujourd'hui, numéro visible au téléphone
+  console.log(L.map(l => `<i${classe(l.j) && ` class="${classe(l.j)}"`} style="--s:${(l.solde / max).toFixed(3)}" data-s="${l.solde}" data-o="${l.ops.map(o => o[0] + ' ' + (o[1] < 0 ? '−' : '+') + eur(o[1])).join(', ') || 'Rien ne passe'}"><s></s><b>${l.j}</b></i>`).join(''));
 }
