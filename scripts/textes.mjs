@@ -15,12 +15,12 @@ export function pages() {
 <meta charset="utf-8">
 <title>${x.t} de Pofly</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="${x.t} de Pofly, l’appli de budget.">
 <!-- Page écrite par scripts/textes.mjs à partir de src/textes.js : ne pas la modifier ici. -->
 ${tete}
 </head>
 <body>
 <a class="saut" href="#contenu">Aller au contenu</a>
-<div class="glow" aria-hidden="true"><i></i><i></i></div>
 ${haut}
 <main id="contenu" class="l legal">
 <h1>${x.t}</h1>
