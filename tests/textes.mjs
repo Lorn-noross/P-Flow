@@ -1,9 +1,10 @@
 // Textes légaux (patch 15) : complets, à jour partout, typographie correcte. `--complet` (sortie publique) exige aussi le nom de l'éditeur et l'emplacement des données.
 import { readFileSync } from 'node:fs';
 import { TEXTES, EDITEUR, REGION, CONTACT, nb } from '../src/textes.js';
-import { pages, licences, LIBRES } from '../scripts/textes.mjs';
+import { accueil, pages, licences, LIBRES } from '../scripts/textes.mjs';
 const R = new URL('../', import.meta.url), lire = p => readFileSync(new URL(p, R), 'utf8'); let n = 0, ko = 0;
 const check = (ok, quoi) => { n++; if (!ok) { ko++; console.log('❌ textes : ' + quoi); } };
+check(accueil() === lire('site/index.html') && /connect-src 'none'; form-action 'none'/.test(accueil()), 'site/index.html : script changé sans refaire son empreinte, ou envoi autorisé (node scripts/textes.mjs)');
 for (const [f, h] of Object.entries(pages())) { let v = ''; try { v = lire('site/' + f); } catch { /* absent */ } check(v === h, 'site/' + f + ' à refaire (node scripts/textes.mjs)'); }
 check(lire('public/licences.txt') === licences(), 'public/licences.txt à refaire (node scripts/textes.mjs)');
 const tout = Object.values(TEXTES).flatMap(x => [...(x.bref || []), ...(x.f || []).flat()]);

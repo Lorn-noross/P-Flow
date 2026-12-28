@@ -2,9 +2,13 @@
 // public/licences.txt. À relancer après tout changement de texte ou de bibliothèque : node scripts/textes.mjs
 // tests/textes.mjs vérifie que rien n'a été oublié.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { TEXTES, MAJ, CONTACT, nb } from '../src/textes.js';
 const R = new URL('../', import.meta.url), lire = p => readFileSync(new URL(p, R), 'utf8');
+
+// site/index.html n'accepte que son propre script, reconnu à son empreinte (CSP) : la refaire à chaque retouche du script, sinon il ne marche plus.
+export const accueil = () => { const s = lire('site/index.html'), js = s.match(/<script>([\s\S]*?)<\/script>/)[1]; return s.replace(/script-src 'sha256-[^']*'/, "script-src 'sha256-" + createHash('sha256').update(js).digest('base64') + "'"); };
 
 export function pages() {
   const s = lire('site/index.html'), entre = (a, b, d = 0) => { const i = s.indexOf(a, d); return s.slice(i, s.indexOf(b, i) + b.length); };
@@ -50,6 +54,7 @@ export function licences() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  writeFileSync(new URL('site/index.html', R), accueil());
   for (const [n, h] of Object.entries(pages())) writeFileSync(new URL('site/' + n, R), h);
   writeFileSync(new URL('public/licences.txt', R), licences());
   console.log('Pages légales du site et licences écrites (contact : ' + CONTACT + ').');
