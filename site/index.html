@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Pofly, l’appli de budget qui prévoit ta fin de mois</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; script-src 'sha256-gw7wRrLWdv0c1LmhrxVw50l1l7oB7GMT+PAlY97mZus='; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Pofly est une appli de budget en français. Elle part de ton solde, retire ce qui doit encore passer (loyer, abonnements, URSSAF) et affiche ce que tu auras sur ton compte à la fin du mois.">
 <meta property="og:title" content="Combien il te restera à la fin du mois ?"><meta property="og:description" content="Pofly, l’appli de budget qui prévoit ta fin de mois."><meta property="og:type" content="website"><meta property="og:image" content="img/partage.jpg">
@@ -10,13 +12,14 @@
 <link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- Site de présentation, refait le 28/12/2026. Une page, sans bibliothèque ni cookie, rien chargé d’ailleurs, lisible sans script.
+     La politique de sécurité (CSP) interdit tout envoi : ce qu’on tape dans l’essai ne peut pas sortir de la page. Ne pas l’assouplir.
      Habillage : le thème Verre de l’appli (src/look.css) et son style Relief (src/styles.css) ; valeurs à reporter ici si elles changent.
      Le mois d’exemple et les captures : docs/maquettes/site/ (mois.mjs, captures.mjs, images.py). -->
 <style>
 @font-face{font-family:Figtree;src:url(figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
 :root{color-scheme:light dark;
   --bg:light-dark(#E8EDFB,#070A14);--bg-top:light-dark(#D5E0FC,#101B38);--ink:light-dark(#0F1722,#E8EDF3);--muted:light-dark(#4C596B,#A0ADBE);--trait:light-dark(rgba(30,52,110,.13),rgba(255,255,255,.12));
-  --accent:light-dark(#2A5BD7,#7DA3FF);--accent-ink:light-dark(#fff,#0A0E14);--reste:light-dark(#13865A,#4DC48B);--dep:light-dark(#C23B35,#E5534B);
+  --accent:light-dark(#2A5BD7,#7DA3FF);--accent-ink:light-dark(#fff,#0A0E14);--reste:light-dark(#13865A,#4DC48B);--dep:light-dark(#C23B35,#E5534B);--sous:light-dark(#A85507,#F2A65A);--sous-b:light-dark(#E79A4C,#D98A3D);
   --lueur:color-mix(in srgb,var(--accent) var(--force),transparent);--force:34%;--lueur-2:light-dark(rgba(104,92,240,.17),rgba(112,88,255,.25));
   --verre:light-dark(rgba(255,255,255,.80),rgba(22,29,44,.82));
   --arete:inset 0 1px 0 light-dark(#fff,rgba(255,255,255,.22)),inset 1px 0 0 light-dark(rgba(255,255,255,.8),rgba(255,255,255,.07)),0 4px 16px light-dark(rgba(20,35,70,.10),rgba(0,0,0,.40));
@@ -79,7 +82,7 @@ main{overflow-x:clip}
 .mois i{position:relative;height:var(--h);font-style:normal}
 .mois s,.mois u{position:absolute;inset:-16px 0 0;overflow:hidden;border-radius:0 0 3px 3px}.mois u{inset:100% 0 auto;height:var(--bas);border-radius:3px 3px 0 0}
 .mois s::before,.mois u::before{content:"";position:absolute;inset:16px 0 -60px;border-radius:clamp(4px,.8vw,13px) clamp(4px,.8vw,13px) 0 0;background:var(--barre,linear-gradient(180deg,color-mix(in srgb,var(--reste) 74%,#fff),var(--reste) var(--h)));background-size:100% var(--h);background-color:var(--barre-b,var(--reste));box-shadow:inset 0 1.5px 1px rgba(255,255,255,.5);transform:translateY(calc((1 - var(--s))*(100% - 60px)));transition:transform .6s var(--ressort) var(--t,0ms)}
-.mois u::before{inset:-60px 0 0;border-radius:0 0 clamp(4px,.8vw,13px) clamp(4px,.8vw,13px);background:var(--dep);box-shadow:none;transform:translateY(calc((var(--g,0) - 1)*(100% - 60px)))}
+.mois u::before{inset:-60px 0 0;border-radius:0 0 clamp(4px,.8vw,13px) clamp(4px,.8vw,13px);background:var(--sous-b);box-shadow:none;transform:translateY(calc((var(--g,0) - 1)*(100% - 60px)))}
 .mois .p s::before{background:color-mix(in srgb,var(--reste) 34%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--reste) 40%,transparent)}
 .mois b{position:absolute;top:calc(100% + var(--bas) + 8px);left:50%;translate:-50%;font-size:.875rem;line-height:1.2;font-weight:560;color:var(--muted);white-space:nowrap}.mois .ce b{color:var(--ink);font-weight:750}
 .mois .choisi s::before{background:var(--accent)}
@@ -112,16 +115,16 @@ main{overflow-x:clip}
 .debut.est-moi .question{display:none}.debut.est-moi .moi{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:28px clamp(36px,6vw,110px);align-items:center}
 .debut.est-moi .txt{max-width:none}.debut.est-moi .mois{--tt:clamp(180px,26.5vh,272px);--h:calc(var(--tt)*(1 - var(--z)));--bas:calc(var(--tt)*var(--z));margin-top:calc(var(--voies,2)*46px + 30px);transition:--z .45s var(--ease),--voies .45s var(--ease)}
 .rep:focus{outline:none}.rep{font-size:clamp(1.25rem,2vw,1.75rem);font-weight:680;letter-spacing:-.02em;line-height:1.2}
-.rep b{display:block;font-variant-numeric:proportional-nums;margin-left:-.04em!important;margin:8px 0 12px;font-size:clamp(4rem,min(10.4vw,17vh),9.5rem);line-height:.95;font-weight:790;letter-spacing:-.055em;color:var(--reste);transition:color .3s}.rep b small{font-size:.5em;font-weight:720;letter-spacing:-.02em}.rep.moins b{color:var(--dep)}
+.rep b{display:block;font-variant-numeric:proportional-nums;margin-left:-.04em!important;margin:8px 0 12px;font-size:clamp(4rem,min(10.4vw,17vh),9.5rem);line-height:.95;font-weight:790;letter-spacing:-.055em;color:var(--reste);transition:color .3s}.rep b small{font-size:.5em;font-weight:720;letter-spacing:-.02em}.rep.moins b{color:var(--sous)}
 .bas{font-size:1.125rem;color:var(--muted);min-height:1.5em}
 .moi .act{margin-top:22px;align-items:center}.lien{min-height:48px;padding:0 8px;border:0;background:none;color:var(--accent);font:650 1.0625rem Figtree,system-ui,sans-serif;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .tab{padding:10px 20px 14px;border-radius:28px}
 .tab>div{display:grid;grid-template-columns:minmax(0,1fr) 126px 98px;gap:0 10px;align-items:center;min-height:54px}.tab>div+div{border-top:1.5px solid var(--trait)}.tab>div:first-child{grid-template-columns:minmax(0,1fr) 126px 98px}
 .tab label:first-child{font-weight:640;line-height:1.25}
 .cel{display:flex;align-items:center;gap:5px;height:44px;padding:0 12px;border-radius:14px;background:var(--rail);font-weight:680;color:var(--muted)}.cel:focus-within{outline:2.5px solid var(--accent)}
-.cel input{width:100%;border:0;background:none;color:var(--ink);font:inherit;font-variant-numeric:inherit;text-align:right;outline:none;padding:0}.cel.gain{color:var(--reste)}.cel.sem{background:none;padding:0;font-weight:560}.tab .passe label:first-child::after{content:"Déjà passé ce mois-ci";display:block;font-size:.875rem;font-weight:520;color:var(--muted)}.bas.alerte{color:var(--dep);font-weight:650}
-.prive{margin-top:10px;font-size:.9375rem;color:var(--muted)}
-@media (min-width:1000px) and (max-height:820px){.debut.est-moi{padding-top:24px}.tab{padding-block:6px 8px}.tab>div{min-height:43px}.cel{height:36px}.debut.est-moi .mois{--tt:clamp(112px,20vh,200px)}.rep b{font-size:clamp(4rem,14vh,7rem)}}
+.cel input{width:100%;border:0;background:none;color:var(--ink);font:inherit;font-variant-numeric:inherit;text-align:right;outline:none;padding:0}.cel.gain{color:var(--reste)}.cel.sem{background:none;padding:0;font-weight:560}.tab .passe label:first-child::after{content:"Déjà passé ce mois-ci";display:block;font-size:.875rem;font-weight:520;color:var(--muted)}.bas.alerte{color:var(--sous);font-weight:650}
+.prive{margin-bottom:12px;font-size:1rem;line-height:1.4;color:var(--muted)}.prive strong,.act+p strong{color:var(--ink);font-weight:680}
+@media (min-width:1000px) and (max-height:820px){.debut.est-moi{padding-top:40px}.tab{padding-block:6px 8px}.prive{font-size:.9375rem;margin-bottom:8px}.tab>div{min-height:43px}.cel{height:36px}.debut.est-moi .mois{--tt:clamp(112px,20vh,200px)}.rep b{font-size:clamp(4rem,14vh,7rem)}}
 @media (max-width:999px){.debut.est-moi{display:flex;flex-direction:column}.debut.est-moi :is(.l:not(.legende),.txt,.moi){display:contents}.debut.est-moi .moi>div{margin-inline:var(--m)}.debut.est-moi .moi>div+div{order:3;margin-top:22px}.debut.est-moi .mois{order:1;margin-top:calc(var(--voies,3)*42px + 26px)}.debut.est-moi .legende{order:2}.past.fixe em{display:none}.past.fixe>button{font-size:.9375rem;padding:0 13px}}
 @media (max-width:419px){.tab{padding-inline:14px}.tab>div,.tab>div:first-child{grid-template-columns:minmax(0,1fr) 104px 82px;gap:0 8px}.cel{padding:0 10px}.cel.sem{font-size:.9375rem;line-height:1.2}}
 
@@ -185,6 +188,12 @@ main{overflow-x:clip}
 @media (max-width:999px){.inst{grid-template-columns:minmax(0,1fr);padding-left:var(--m)}.inst .pcv{order:2;overflow:hidden;margin-right:calc(-1*var(--m))}.inst img{width:178vw;max-width:none;border-radius:26px 0 0 0;box-shadow:none}}
 
 /* 7. Questions */
+/* Ce qu’on ne demande pas : barré quand on le voit */
+.sans ul{margin-top:clamp(28px,3.4vw,48px)}.sans li{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:6px clamp(28px,5vw,80px);align-items:center;padding:clamp(16px,1.9vw,26px) 0;border-top:1.5px solid var(--trait)}
+.sans s,.sans b{justify-self:start;position:relative;font-size:clamp(1.625rem,3.7vw,3.25rem);line-height:1.15;font-weight:730;letter-spacing:-.035em;white-space:nowrap;text-decoration:none}.sans s{color:var(--muted)}.sans b{color:var(--ink)}
+.sans s::after{content:"";position:absolute;left:-.12em;right:-.12em;top:54%;height:.085em;border-radius:9px;background:var(--ink);transform-origin:0 50%;transition:transform .55s var(--ease) var(--t,0s)}.sans .attend::after{transform:scaleX(0)}
+.sans li p{color:var(--muted);font-size:1.0625rem}.sans .fin{margin-top:22px;font-size:1.1875rem;max-width:36em}
+@media (max-width:799px){.sans li{grid-template-columns:minmax(0,1fr)}}
 .faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:36px clamp(36px,6vw,100px)}
 .faq dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(28px,4vw,64px)}.faq dt{font-size:1.1875rem;font-weight:700;letter-spacing:-.015em;line-height:1.3}.faq dd{margin-top:6px;color:var(--muted)}
 @media (max-width:999px){.faq{grid-template-columns:minmax(0,1fr)}}@media (max-width:639px){.faq dl{grid-template-columns:minmax(0,1fr);gap:26px}}
@@ -214,26 +223,26 @@ main{overflow-x:clip}
     <div class="question">
     <h1>Combien il te restera à la fin du mois&nbsp;?</h1>
     <p>Note ton solde. Pofly retire ce qui doit encore passer (loyer, abonnements, URSSAF) et te donne le montant du&nbsp;31.</p>
-    <div class="act"><button class="btn plein" type="button" id="essai" hidden>Essayer avec mes chiffres</button><a class="btn verre" href="https://lorn-noross.github.io/P-Flow/">Ouvrir Pofly</a></div>
-    <p>Pofly est en bêta&nbsp;: c’est gratuit, et l’accès se demande à l’inscription. <a href="https://lorn-noross.github.io/P-Flow/telecharger.html">Télécharger pour Android</a></p>
+    <div class="act"><button class="btn plein" type="button" id="essai" hidden>Faire un essai</button><a class="btn verre" href="https://lorn-noross.github.io/P-Flow/">Ouvrir Pofly</a></div>
+    <p><strong>Pas de connexion à ta banque, pas de carte à donner, pas de pub.</strong> L’essai se fait ici, sans compte.</p>
     </div>
     <div class="moi" id="moi">
       <div>
         <p class="rep" id="rep" tabindex="-1"><span id="r-dit"></span><b id="r-mt"></b></p>
         <p class="bas" id="r-bas"></p>
-        <div class="act"><a class="btn plein" href="https://lorn-noross.github.io/P-Flow/">Ouvrir Pofly</a><button class="lien" type="button" id="retour">Revenir à l’exemple</button></div>
+        <div class="act"><a class="btn verre" href="https://lorn-noross.github.io/P-Flow/">Ouvrir Pofly</a><button class="lien" type="button" id="retour">Effacer l’essai</button></div>
         <span class="lu" role="status" id="r-lu"></span>
       </div>
       <div>
+        <p class="prive"><strong>Ces montants sont inventés.</strong> Change-les si tu veux&nbsp;: rien n’est enregistré, rien n’est envoyé. Coupe internet, ça marche encore.</p>
         <div class="tab verre" id="tab">
-          <div><label for="m-solde" id="l-solde">Solde d’aujourd’hui</label><span class="cel"><input id="m-solde" inputmode="decimal" autocomplete="off" maxlength="9" value="900">€</span><span></span></div>
+          <div><label for="m-solde" id="l-solde">Solde d’aujourd’hui</label><span class="cel"><input id="m-solde" inputmode="decimal" autocomplete="off" maxlength="9" value="1&#8239;400">€</span><span></span></div>
           <div data-k="Salaire" data-s="1"><label for="m-1">Salaire</label><span class="cel gain">+<input id="m-1" inputmode="decimal" autocomplete="off" maxlength="9" value="1&#8239;700">€</span><label class="cel">le<input inputmode="numeric" autocomplete="off" maxlength="2" value="28" aria-label="Jour du salaire"></label></div>
           <div data-k="Loyer" data-s="-1"><label for="m-2">Loyer</label><span class="cel">−<input id="m-2" inputmode="decimal" autocomplete="off" maxlength="9" value="650">€</span><label class="cel">le<input inputmode="numeric" autocomplete="off" maxlength="2" value="5" aria-label="Jour du loyer"></label></div>
           <div data-k="Abonnements" data-s="-1"><label for="m-3">Abonnements</label><span class="cel">−<input id="m-3" inputmode="decimal" autocomplete="off" maxlength="9" value="75">€</span><label class="cel">le<input inputmode="numeric" autocomplete="off" maxlength="2" value="12" aria-label="Jour des abonnements"></label></div>
           <div data-k="Autre" data-s="-1"><label for="m-4">Autre dépense</label><span class="cel">−<input id="m-4" inputmode="decimal" autocomplete="off" maxlength="9" value="180">€</span><label class="cel">le<input inputmode="numeric" autocomplete="off" maxlength="2" value="18" aria-label="Jour de l’autre dépense"></label></div>
           <div data-k="Courses" data-s="-1" data-sem><label for="m-5">Courses</label><span class="cel">−<input id="m-5" inputmode="decimal" autocomplete="off" maxlength="9" value="80">€</span><span class="cel sem">par semaine</span></div>
         </div>
-        <p class="prive">Change les montants. Tout reste dans cette page, rien n’est envoyé.</p>
       </div>
     </div>
   </div></div>
@@ -244,6 +253,17 @@ main{overflow-x:clip}
   </div>
   <p class="l legende" id="legende">Le compte de Camille et Alex en octobre. En pâle, ce que Pofly prévoit. Glisse sur les jours pour voir ce qui passe.</p>
   <div class="tel" id="tel"><picture><source srcset="img/mois-verre-bleu-sombre.webp" media="(prefers-color-scheme:dark)"><img data-mois src="img/mois-verre-bleu-clair.webp" width="680" height="1472" fetchpriority="high" alt="Écran Mois de Pofly : 1 343,40 € prévus sur le compte le 31 octobre."></picture><b class="gros" aria-hidden="true" id="gros">1&#8239;343<small>,40&nbsp;€</small></b></div>
+</section>
+
+<section class="l sec sans" id="demande" aria-labelledby="t-de">
+  <h2 id="t-de">Ce qu’on ne te demande&nbsp;pas</h2>
+  <ul>
+    <li><s>Tes codes bancaires</s><p>Pofly ne se connecte pas à ta banque. Tu notes tes dépenses, ou tu importes un relevé.</p></li>
+    <li><s>Ta carte bancaire</s><p>C’est gratuit pendant la bêta. Si une offre payante arrive un jour, rien ne sera payé sans ton accord.</p></li>
+    <li><s>Ton adresse, ton téléphone</s><p>Ils ne servent à rien pour compter.</p></li>
+    <li><b>Juste un email</b><p>Il ouvre ton compte et le retrouve sur tes autres appareils.</p></li>
+  </ul>
+  <p class="fin">Et tu repars quand tu veux&nbsp;: tu récupères tes données, puis tu effaces tout toi-même, depuis les réglages.</p>
 </section>
 
 <section class="l sec" id="exemple" aria-labelledby="t-ex">
@@ -306,9 +326,9 @@ main{overflow-x:clip}
   <picture class="pcv"><source srcset="img/pc-sombre.webp" media="(prefers-color-scheme:dark)"><img src="img/pc-clair.webp" width="1960" height="1225" loading="lazy" alt="Pofly sur ordinateur : le solde prévu au centre, le calcul du mois et la part de chacun à droite."></picture>
   <div>
     <h2 id="t-in">Sur ton téléphone et ton&nbsp;ordinateur</h2>
-    <p>Ce que tu notes sur l’un arrive sur l’autre.</p>
+    <p>Ce que tu notes sur l’un arrive sur l’autre. Rien à installer si tu préfères&nbsp;: Pofly s’ouvre aussi dans le navigateur.</p>
     <ul>
-      <li><h3>Android</h3><p><a href="https://lorn-noross.github.io/P-Flow/telecharger.html">Télécharge l’appli</a> et ouvre le fichier. Android&nbsp;8 ou plus récent.</p></li>
+      <li><h3>Android</h3><p><a href="https://lorn-noross.github.io/P-Flow/telecharger.html">Télécharge l’appli</a> et ouvre le fichier. Android demande de confirmer&nbsp;: elle n’est pas encore sur le Play&nbsp;Store. Android&nbsp;8 ou plus récent.</p></li>
       <li><h3>iPhone et iPad</h3><p><a href="https://lorn-noross.github.io/P-Flow/">Ouvre Pofly</a> dans Safari, touche Partager, puis «&nbsp;Sur l’écran d’accueil&nbsp;».</p></li>
       <li><h3>Ordinateur</h3><p><a href="https://lorn-noross.github.io/P-Flow/">Ouvre Pofly</a> dans ton navigateur. Chrome et Edge proposent de l’installer.</p></li>
     </ul>
@@ -318,18 +338,20 @@ main{overflow-x:clip}
 <section class="l sec faq" id="questions" aria-labelledby="t-qu">
   <h2 id="t-qu">Questions</h2>
   <dl>
-    <div><dt>Comment avoir un accès&nbsp;?</dt><dd>Crée ton compte avec ton email ou Google, puis touche «&nbsp;Demander l’accès&nbsp;». L’appli s’ouvre dès que la demande est acceptée.</dd></div>
-    <div><dt>Il faut connecter ma banque&nbsp;?</dt><dd>Non. Tu notes tes opérations toi-même, ou tu importes un relevé téléchargé depuis le site de ta banque.</dd></div>
+    <div><dt>Qui peut voir mes comptes&nbsp;?</dt><dd>Toi, et les personnes que tu invites. Le responsable de Pofly pourrait techniquement ouvrir la base, mais ne le fait pas, sauf si tu le demandes pour une panne ou si la loi l’y oblige. <a href="confidentialite.html">Tout est écrit ici</a>.</dd></div>
+    <div><dt>Où sont mes données&nbsp;?</dt><dd>Sur les serveurs de Google (Firebase), rattachées à ton compte. Les échanges sont chiffrés, il n’y a pas de pub et rien n’est vendu.</dd></div>
+    <div><dt>Et si je me trompe&nbsp;?</dt><dd>Tout se corrige, et une suppression s’annule. Tu ne peux rien casser&nbsp;: Pofly calcule, il ne touche jamais à ton argent.</dd></div>
+    <div><dt>C’est long à remplir&nbsp;?</dt><dd>Au début, ton solde et tes fixes suffisent&nbsp;: loyer, abonnements, salaire. Ils sont ensuite comptés tout seuls chaque mois.</dd></div>
     <div><dt>Pofly déclare à l’URSSAF pour moi&nbsp;?</dt><dd>Non. Il estime le montant et affiche la date limite. La déclaration se fait sur le site de l’URSSAF.</dd></div>
-    <div><dt>Où sont mes données&nbsp;?</dt><dd>Sur les serveurs de Google (Firebase), rattachées à ton compte. Il n’y a pas de pub et rien n’est vendu.</dd></div>
-    <div><dt>Je peux les récupérer&nbsp;?</dt><dd>Oui, quand tu veux&nbsp;: une sauvegarde complète, ou un tableau à ouvrir dans Excel.</dd></div>
-    <div><dt>Et tout supprimer&nbsp;?</dt><dd>Oui, depuis les réglages de l’appli&nbsp;: le compte et tout ce qu’il contient.</dd></div>
+    <div><dt>Comment avoir un accès&nbsp;?</dt><dd>Crée ton compte avec ton email ou Google, puis touche «&nbsp;Demander l’accès&nbsp;». L’appli s’ouvre dès que la demande est acceptée.</dd></div>
+    <div><dt>Je peux tout récupérer ou supprimer&nbsp;?</dt><dd>Oui, quand tu veux&nbsp;: une sauvegarde complète ou un tableau pour Excel, et un bouton qui efface le compte et tout ce qu’il contient.</dd></div>
+    <div><dt>Quelqu’un peut m’aider&nbsp;?</dt><dd>Oui. Écris à <a href="mailto:contact@pofly.fr">contact@pofly.fr</a>&nbsp;: une personne te répond.</dd></div>
   </dl>
 </section>
 </main>
 
 <footer class="l pied">
-  <div><span class="marque"><svg viewBox="0 0 100.28 94.47" aria-hidden="true"><path d="M58.65,18.47c-1.26-3.54-3.2-6.64-5.91-9.35-2.67-2.76-6.16-4.94-10.37-6.59-4.22-1.65-9.26-2.52-15.12-2.52H0v94.42h19.39v-38.39h7.85c5.77,0,10.76-.78,14.93-2.28,4.22-1.55,7.66-3.59,10.37-6.11,2.76-2.52,4.75-5.38,6.06-8.63,1.26-3.25,1.89-6.49,1.89-9.79,0-3.68-.58-7.22-1.84-10.76ZM36.35,34.99c-2.13,1.7-5.43,2.52-9.98,2.52h-6.98v-19h6.98c4.56,0,7.85,1.07,9.98,3.1,2.08,2.08,3.15,4.46,3.15,7.08s-1.07,4.6-3.15,6.3Z"/><path d="M100.28,4.7v89.76h-16.48v-48.18c-3.44,4.36-7.61,8.63-12.6,12.6v35.58h-14.54v-25.25c-15.41,12.07-17.69,21.96-17.98,25.25h-16.48c.19-7.76,5.31-25.38,34.98-44.33,26.71-17.06,26.58-42.14,26.63-45.05v-.29l16.48-.1Z"/></svg>Pofly</span><p>Appli de budget, en bêta.</p></div>
+  <div><span class="marque"><svg viewBox="0 0 100.28 94.47" aria-hidden="true"><path d="M58.65,18.47c-1.26-3.54-3.2-6.64-5.91-9.35-2.67-2.76-6.16-4.94-10.37-6.59-4.22-1.65-9.26-2.52-15.12-2.52H0v94.42h19.39v-38.39h7.85c5.77,0,10.76-.78,14.93-2.28,4.22-1.55,7.66-3.59,10.37-6.11,2.76-2.52,4.75-5.38,6.06-8.63,1.26-3.25,1.89-6.49,1.89-9.79,0-3.68-.58-7.22-1.84-10.76ZM36.35,34.99c-2.13,1.7-5.43,2.52-9.98,2.52h-6.98v-19h6.98c4.56,0,7.85,1.07,9.98,3.1,2.08,2.08,3.15,4.46,3.15,7.08s-1.07,4.6-3.15,6.3Z"/><path d="M100.28,4.7v89.76h-16.48v-48.18c-3.44,4.36-7.61,8.63-12.6,12.6v35.58h-14.54v-25.25c-15.41,12.07-17.69,21.96-17.98,25.25h-16.48c.19-7.76,5.31-25.38,34.98-44.33,26.71-17.06,26.58-42.14,26.63-45.05v-.29l16.48-.1Z"/></svg>Pofly</span><p>Appli de budget, en bêta. Sans lien avec l’URSSAF ni avec une banque.</p><p>Ce site n’a ni cookie ni mesure d’audience.</p></div>
   <ul><li><a href="https://lorn-noross.github.io/P-Flow/">Se connecter</a></li><li><a href="https://lorn-noross.github.io/P-Flow/telecharger.html">Télécharger pour Android</a></li><li><a href="#questions">Questions</a></li></ul>
   <ul><li><a href="confidentialite.html">Confidentialité</a></li><li><a href="conditions.html">Conditions d’utilisation</a></li><li><a href="mentions-legales.html">Mentions légales</a></li><li><a href="mailto:contact@pofly.fr">contact@pofly.fr</a></li></ul>
 </footer>
@@ -391,7 +413,7 @@ main{overflow-x:clip}
   const lit = i => Math.min(Math.max(parseFloat(i.value.replace(/\s/g, '').replace(',', '.')) || 0, 0), 999999), MOIS = new Intl.DateTimeFormat('fr-FR', { month: 'long' });
   const ligne = d => (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS.format(d), dernier = d => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   const OPS = [...$('tab').querySelectorAll('[data-k]')].map(l => ({ l, nom: l.dataset.k, sens: +l.dataset.s, sem: 'sem' in l.dataset, m: l.querySelectorAll('input')[0], j: l.querySelectorAll('input')[1], i: 0, el: null }));
-  let D = [], CH = 1, BA = 1, HT = 1, DEB = 0, garde = null;
+  let D = [], CH = 1, BA = 1, HT = 1, DEB = 0, garde = null, perso = false; // perso : le visiteur a changé un montant, on lui parle de lui
   const tombeLe = (o, d) => o.sem ? d.getDay() === 6 : d.getDate() === Math.min(o.jour, dernier(d));
   function calcule() {
     OPS.forEach(o => { o.n = o.sens * lit(o.m); if (!o.sem) o.jour = Math.min(31, Math.max(1, parseInt(o.j.value, 10) || 1)); });
@@ -411,8 +433,8 @@ main{overflow-x:clip}
   function reponse(de = 0) {
     calcule(); const s = L.map(x => x.s), fin = s.at(-1), min = Math.min(...s), max = Math.max(...s, 1), T = M.clientHeight - 34, z = min < 0 ? Math.min(.62, Math.max(.12, -min / (max - min))) : 0, K = Math.max(max / (T * (1 - z)), z ? -min / (T * z) : 0);
     HT = T * (1 - z); CH = K * HT; BA = K * T * z || 1; M.style.setProperty('--z', z.toFixed(3));
-    pose(s, CH, de, BA); $('rep').classList.toggle('moins', fin < 0); $('r-dit').textContent = 'Le ' + ligne(D.at(-1)) + ', il te ' + (fin < 0 ? 'manquera' : 'restera'); roule(mt, fin, 520, ecritMoi);
-    const k = s.indexOf(min), r = s.findIndex(x => x < 0); $('r-bas').classList.toggle('alerte', r >= 0 && fin >= 0); $('r-bas').textContent = r >= DEB ? 'Attention, à découvert dès le ' + ligne(D[r]) + '.' : 'Au plus bas : ' + eur(min).replace('-', '−') + (k >= DEB ? ' le ' + ligne(D[k]) : ' aujourd’hui') + '.';
+    pose(s, CH, de, BA); $('rep').classList.toggle('moins', fin < 0); $('r-dit').textContent = (perso ? 'Le ' : 'Exemple\u00a0: le ') + ligne(D.at(-1)) + ', il ' + (perso ? 'te ' : '') + (fin < 0 ? 'manquera' : 'restera'); roule(mt, fin, 520, ecritMoi);
+    const k = s.indexOf(min), r = s.findIndex(x => x < 0); $('r-bas').classList.toggle('alerte', r >= 0 && fin >= 0); $('r-bas').textContent = r >= DEB ? 'Sous zéro à partir du ' + ligne(D[r]) + '.' : 'Au plus bas : ' + eur(min).replace('-', '−') + (k >= DEB ? ' le ' + ligne(D[k]) : ' aujourd’hui') + '.';
     clearTimeout(dite); dite = setTimeout(() => { $('r-lu').textContent = $('r-dit').textContent + ' ' + eur(Math.abs(fin)) + '. ' + $('r-bas').textContent; }, 900); range_(); 
   }
   // Les pastilles : posées au-dessus de leur jour, sur plusieurs étages si elles se touchent.
@@ -435,7 +457,7 @@ main{overflow-x:clip}
     b.addEventListener('keydown', e => { const p = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (p) { e.preventDefault(); deplace(o, o.i + p); } });
   }
   // Tout doit tenir à l'écran : la réponse, le tableau et les barres.
-  const cadre = large => { const h = e => e.getBoundingClientRect().top, y = large ? Math.min(h($('rep')) - 92, h($('tab')) - 96, M.getBoundingClientRect().bottom + 12 - innerHeight) : h($('rep')) - 122, but = Math.max(0, scrollY + y); if (Math.abs(but - scrollY) > 8 && (y > 0 || h($('rep')) < 80)) scrollTo({ top: but, behavior: bouge ? 'smooth' : 'instant' }); };
+  const cadre = large => { const h = e => e.getBoundingClientRect().top, y = large ? Math.min(h($('rep')) - 92, h(document.querySelector('.prive')) - 92, M.getBoundingClientRect().bottom + 12 - innerHeight) : h($('rep')) - 122, but = Math.max(0, scrollY + y); if (Math.abs(but - scrollY) > 8 && (y > 0 || h($('rep')) < 80)) scrollTo({ top: but, behavior: bouge ? 'smooth' : 'instant' }); };
   async function entre() {
     const moment = ++scene; moi = true; cache(); document.querySelectorAll('.past').forEach(p => p.remove()); const S = document.querySelector('.debut'), tel = $('tel'), large = innerWidth >= 1000;
     animer(tel, large ? [{ transform: 'none' }, { transform: 'translateY(60px) rotate(4deg)', opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }); tel.setAttribute('aria-hidden', 'true');
@@ -444,7 +466,7 @@ main{overflow-x:clip}
     dessine(L, (x, i) => (i < DEB ? 'ce ' : '') + (!i || i === L.length - 1 || +x.n % 5 === 0 && i > 2 && i < L.length - 2 ? 'nb' : ''));
     $('legende').textContent = 'Attrape une pastille et pose-la un autre jour : tout le mois bouge avec elle.';
     [...S.querySelectorAll('.moi>*')].forEach((e, i) => animer(e, [{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: i * 70, easing: SPRING, fill: 'backwards' }));
-    if (matchMedia('(hover:hover)').matches) { $('m-solde').focus({ preventScroll: true }); $('m-solde').select(); } else $('rep').focus({ preventScroll: true });
+    $('rep').focus({ preventScroll: true });
     // Le solde seul d'abord, puis chaque opération tombe à son tour.
     OPS.forEach(o => { o.el = null; }); garde = OPS.map(o => o.m.value); V.set(mt, 0);
     if (bouge) { OPS.forEach(o => { o.m.value = '0'; }); reponse(); cadre(large); await attends(420); } else { reponse(); cadre(large); }
@@ -457,14 +479,17 @@ main{overflow-x:clip}
     }
     if (moment === scene) garde = null;
   }
-  function sort() {
-    ++scene; moi = false; if (garde) OPS.forEach((o, i) => { o.m.value = garde[i]; }); garde = null; const S = document.querySelector('.debut'), tel = $('tel'); OPS.forEach(o => { if (o.el) o.el.remove(); o.el = null; }); tenu = null; cache(); S.classList.remove('est-moi'); tel.hidden = false; tel.removeAttribute('aria-hidden'); tel.getAnimations().forEach(a => a.cancel()); document.querySelectorAll('.note-j').forEach(n => { n.hidden = false; });
+  function sort() { // rien n'est gardé : les montants inventés reviennent
+    ++scene; moi = false; garde = null; perso = false; $('tab').querySelectorAll('input').forEach(i => { i.value = i.defaultValue; }); const S = document.querySelector('.debut'), tel = $('tel'); OPS.forEach(o => { if (o.el) o.el.remove(); o.el = null; }); tenu = null; cache(); S.classList.remove('est-moi'); tel.hidden = false; tel.removeAttribute('aria-hidden'); tel.getAnimations().forEach(a => a.cancel()); document.querySelectorAll('.note-j').forEach(n => { n.hidden = false; });
     L = EX; dessine(EX, x => x.c); $('legende').textContent = LEG; animer(tel, [{ opacity: 0, transform: 'translateY(50px)' }, { opacity: 1, transform: 'none' }], { duration: 520, easing: SPRING }); if (bouge) construit(); else pose(EX.map(x => x.s), HAUT_EX); $('essai').focus({ preventScroll: true });
   }
   const LEG = $('legende').textContent; $('essai').hidden = false; $('essai').onclick = () => entre(); $('retour').onclick = sort;
-  $('tab').addEventListener('input', e => { if (!moi) return; const o = OPS.find(x => x.l.contains(e.target)); if (garde && o) garde[OPS.indexOf(o)] = o.m.value; if (o && e.target === o.j) { calcule(); o.i = D.findIndex((d, i) => i >= DEB && tombeLe(o, d)); } clearTimeout(frappe); frappe = setTimeout(() => moi && reponse(o ? Math.max(0, o.i) : 0), 260); });
+  $('tab').addEventListener('input', e => { if (!moi) return; perso = true; const o = OPS.find(x => x.l.contains(e.target)); if (garde && o) garde[OPS.indexOf(o)] = o.m.value; if (o && e.target === o.j) { calcule(); o.i = D.findIndex((d, i) => i >= DEB && tombeLe(o, d)); } clearTimeout(frappe); frappe = setTimeout(() => moi && reponse(o ? Math.max(0, o.i) : 0), 260); });
   $('tab').addEventListener('change', e => { if (e.target.maxLength === 9) { const v = lit(e.target); e.target.value = deux(v).replace(',00', ''); } else e.target.value = Math.min(31, Math.max(1, parseInt(e.target.value, 10) || 1)); });
   new ResizeObserver(() => moi && !tenu && L.length === B.length && L[0].long && range_()).observe(M);
+
+  // Ce qu'on ne demande pas se barre quand on le voit.
+  if (bouge && 'IntersectionObserver' in window) document.querySelectorAll('.sans s').forEach(s => { s.classList.add('attend'); const vu = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) { vu.disconnect(); s.classList.remove('attend'); } }, { rootMargin: '0px 0px -18% 0px' }); vu.observe(s); });
 
   // Les dates défilent comme un éphéméride jusqu'à leur jour.
   if (bouge && 'IntersectionObserver' in window) document.querySelectorAll('.num').forEach((n, i) => {

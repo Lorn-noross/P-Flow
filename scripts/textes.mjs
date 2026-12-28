@@ -14,6 +14,8 @@ export function pages() {
 <head>
 <meta charset="utf-8">
 <title>${x.t} de Pofly</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="${x.t} de Pofly, l’appli de budget.">
 <!-- Page écrite par scripts/textes.mjs à partir de src/textes.js : ne pas la modifier ici. -->
