@@ -5,7 +5,7 @@
 // EDITEUR (nom affiché en public) et REGION (emplacement de Firestore, écrit dans la console) : donnés par le propriétaire avant
 // la sortie publique (sa réponse, 23/12/2026). En attendant, les textes de la bêta s'en passent sans rien dire de faux ;
 // `node tests/textes.mjs --complet` les exige, à lancer avant d'ouvrir l'inscription à tous.
-export const CONTACT = 'contact@pofly.fr', MAJ = '27 décembre 2026', EDITEUR = '', REGION = '';
+export const CONTACT = 'contact@pofly.fr', MAJ = '28 décembre 2026', EDITEUR = '', REGION = '';
 
 const MAIL = '<a href="mailto:' + CONTACT + '">' + CONTACT + '</a>';
 const lien = (u, t) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>';
@@ -22,6 +22,7 @@ export const TEXTES = {
         '<b>Tes messages</b> : demande d\'accès, idées, votes et problèmes signalés, avec ta version et ton type d\'appareil. Et les emails que tu envoies à ' + CONTACT + '.',
         '<b>Le suivi</b> : version, type d\'appareil, mois d\'inscription, dernier jour d\'ouverture. Il se coupe dans À propos.',
         '<b>La sécurité</b> : Google, GitHub et OVH notent l\'adresse internet (IP) de ton appareil quand tu te connectes, télécharges l\'appli ou ouvres notre site.',
+        '<b>L\'essai de notre site</b> : les montants restent dans la page. Rien n\'est gardé ni envoyé.',
         'Seul l\'email est obligatoire, pour ouvrir un compte. Ton empreinte et le code de ton téléphone n\'en sortent jamais.'],
       ['Pourquoi',
         '<b>Faire marcher l\'appli</b> : c\'est le service que tu demandes en créant ton compte (contrat).',
