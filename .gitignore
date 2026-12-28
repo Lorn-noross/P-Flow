@@ -7,3 +7,4 @@ dist/
 # Tests locaux
 tests/.dist/
 tests/.out/
+__pycache__/
