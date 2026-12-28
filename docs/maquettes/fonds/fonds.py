@@ -259,28 +259,7 @@ def dunes():
             cr=np.exp(-(d/1.1)**2)*np.clip(py/8,0,1)*np.exp(-py/170); c=1-(1-c)*(1-cr[...,None]*(.20 if sombre else .35)); o=o*(1-m[...,None])+c*m[...,None]
         fin(o,'dunes_'+('dark' if sombre else 'light'),.006,calme=sombre,Z=ZONE2)
 
-def foret():
-    # Une forêt de sapins dans la brume, plan après plan.
-    r=np.random.default_rng(5)
-    def rang(base,ht,pas,pente,seed):
-        q=np.random.default_rng(seed); m=np.zeros((H,W),np.float32); px=-20.
-        cv2.fillPoly(m,[np.array([[0,H]]+[[int(v*2),int((base+pente*np.sin(v/90+seed)*18+6)*2)] for v in range(0,396,6)]+[[W,H]],np.int32)],1.)
-        while px<410:
-            h=ht*q.uniform(.55,1.15); b=base+pente*np.sin(px/90+seed)*18+8; w=h*q.uniform(.17,.23); n=max(7,int(h/6)); g=[]; dr=[]
-            for k in range(n+1):
-                f=k/n; ww=w*(f**.85)*(1+.10*q.standard_normal()); yy=b-h+f*h; g.append((px-ww,yy+h/n*.55)); g.append((px-ww*.52,yy+h/n*.42)); dr.append((px+ww*(1+.08*q.standard_normal()),yy+h/n*.55)); dr.append((px+ww*.52,yy+h/n*.42))
-            cv2.fillPoly(m,[(np.array([(px,b-h-3)]+g+dr[::-1])*4).astype(np.int32)//2],1.,cv2.LINE_AA); px+=pas*q.uniform(.55,1.25)
-        return m
-    P=[(304,30,9,.6,1),(338,50,14,.9,2),(386,74,22,1.0,3),(462,112,34,1.1,4),(580,160,52,1.2,6),(736,210,78,1.1,7)]; M=[rang(*p) for p in P]
-    for sombre in (True,False):
-        if sombre: o=grad([(0,'#06121A'),(140,'#0B2229'),(300,'#1C454A'),(370,'#24504F')])+etoiles(130,9,160,.6); C=['#1D4448','#163A3D','#102E31','#0B2326','#07191C','#051114']; br=hexc('#2C5C5B')
-        else: o=grad([(0,'#DBECEE'),(60,'#E3F0F0'),(140,'#EAF3F1'),(300,'#F5F6EE'),(370,'#F6F3E6')]); C=['#C3DAD6','#AFCDC8','#9CC0B8','#B5D1C9','#CFE2DB','#E4EFEA']; br=hexc('#F1F5EE')
-        if sombre: o=1-(1-o)*(1-np.exp(-(((x-86)/170)**2+((y-262)/90)**2))[...,None]*hexc('#3E7F78')*.45)
-        for i,(p,m) in enumerate(zip(P,M)):
-            pr=np.clip((y-(p[0]-p[1]*.6))/(p[1]*1.15),0,1); c=mix(np.full((H,W,3),hexc(C[i])),br,pr**1.6*(.72-.10*i)*(1+.25*noise(120,30+i,2))); o=o*(1-m[...,None])+c*m[...,None]
-        fin(o,'foret_'+('dark' if sombre else 'light'),.005,Z=ZONE2)
-
-T=dict(aurore=aurore,lumiere=lumiere,soie=soie,halo=halo,papier=papier,eau=eau,volcans=volcans,ciel=ciel,aurore2=aurore2,lumiere2=lumiere2,origami=origami,dunes=dunes,foret=foret)
+T=dict(aurore=aurore,lumiere=lumiere,soie=soie,halo=halo,papier=papier,eau=eau,volcans=volcans,ciel=ciel,aurore2=aurore2,lumiere2=lumiere2,origami=origami,dunes=dunes)
 TEINTES={'rose':(('#F08BB4','#C2356F'),('#22091A','#682243','#FDF3F7','#EFB3CB')),'vert':(('#62C98F','#1C7A48'),('#051A0D','#184C32','#F2FAF5','#A3D9BA')),'graphite':(('#AEB6C2','#4A5361'),('#0D1014','#343A45','#F5F6F8','#BFC5CF'))}
 if sys.argv[1:]==['teintes']:
     for k,(h,p) in TEINTES.items(): halo(h,'_'+k); papier(p,'_'+k); origami(p,'_'+k)
