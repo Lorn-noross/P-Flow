@@ -68,11 +68,11 @@ Inspirées des applis du marché (YNAB, Monarch, Actual Budget, Finary, Bankin',
 - **Gros chantiers** : opérations proposées à partir des notifications de l'appli de la banque (service natif Android ; APK hors Play Store : la personne doit « Autoriser les paramètres restreints » dans les infos de l'appli, Android 13+ ; format différent par banque) ; mois qui commence le jour de la paie (touche tous les calculs) ; lecture automatique d'un ticket en photo (ML Kit, compatibilité Capacitor 7 non vérifiée) ; IA sur le téléphone : pas mûre (Prompt API de Chrome sur ordinateur seulement, ML Kit GenAI en alpha).
 - **Pas sans serveur** : notifications sur iPhone (Web Push : appli ajoutée à l'écran d'accueil + serveur d'envoi).
 
-### Offre payante (revue le 27/12/2026)
-**Rien à coder maintenant.** Prix, contenu, seuils et démarches : document privé du propriétaire, jamais ici. Ce qui compte pour le code :
-- Sortie gratuite d'abord, sans rien annoncer dans l'appli.
+### Offre payante (revue le 28/12/2026)
+**Dans le patch 18, images d'abord.** Prix, contenu, seuils et démarches : document privé du propriétaire, jamais ici. Ce qui compte pour le code :
+- **Changé le 28/12/2026 (décision du propriétaire)** : l'offre Plus est prête et affichée dès la sortie, la vente s'ouvre quand il veut (patch 18 dans `CLAUDE.md`). Avant : sortie gratuite, sans rien annoncer.
 - Tout ce qui est gratuit aujourd'hui reste gratuit. Jamais de données prises en otage, pas de limite de saisie, pas de publicité. Le rappel de déclaration URSSAF sera gratuit.
 - **Achat sur le site, licence reliée au compte** (idée du propriétaire, 27/12/2026) : rien ne s'achète dans l'appli. Google Play l'autorise (« consumption-only », support.google.com/googleplay/android-developer/answer/10281818) : une phrase peut dire d'aller sur le site, sans lien ni bouton de paiement.
-- Technique : un petit serveur reçoit la confirmation du paiement et note la licence dans une nouvelle collection que l'appli lit sans pouvoir l'écrire (règle Firestore écrite d'abord, testée avec une tentative d'intrusion ; à ajouter à `finir()`). Cloud Functions demande une carte bancaire (offre Blaze) : choisir au moment de vendre.
+- Technique : un petit serveur reçoit la confirmation du paiement et note la licence dans une nouvelle collection que l'appli lit sans pouvoir l'écrire (règle Firestore écrite d'abord, testée avec une tentative d'intrusion ; à ajouter à `finir()`). Cloud Functions demande une carte bancaire (offre Blaze) : Cloudflare Workers à la place, gratuit.
 - La version web quitte GitHub Pages avant toute vente (usage commercial interdit).
 - À éviter : faire les factures ou déclarer à l'URSSAF dans Pofly.
