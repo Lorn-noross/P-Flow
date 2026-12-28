@@ -22,7 +22,7 @@ def noise(px,seed,oct=4,ax=1,ay=1):  # bruit doux
     return o/np.sqrt(tot)
 def lum(o): v=np.clip(o,0,1); v=np.where(v<=.04045,v/12.92,((v+.055)/1.055)**2.4); return v@np.array([.2126,.7152,.0722],np.float32)
 ZONE=ss(38,104,y)*ss(330,262,y)      # bande où l'appli écrit directement sur le fond ; bords très doux, sinon on voit un rectangle
-def protege(o,sombre):
+def protege(o,sombre,Z=ZONE):
     # Petits textes toujours lisibles (4,5 pour 1) : la clarté du dessin est bornée derrière eux, ses formes et sa couleur restent.
     o=np.clip(o,0,1); L=lum(o)
     if sombre: m=.030; k=np.where(L>.012,(.012+(m-.012)*(1-np.exp(-np.clip(L-.012,0,None)/(m-.012))))/np.maximum(L,1e-4),1); q=k**(1/2.2)
@@ -30,9 +30,10 @@ def protege(o,sombre):
         n=.80; D=1-L; v=1-n; cible=1-v*(1-np.exp(-D/v)); q=np.clip((cible-L)/np.maximum(1-L,1e-3),0,1); q=1-(1-q)**1.25
     if sombre: r=o*q[...,None]
     else: r=o+(1-o)*q[...,None]
-    return o*(1-ZONE[...,None])+r*ZONE[...,None]
-def fin(o,nom,grain=.006,calme=True):  # un grain très léger évite les bandes dans les dégradés
-    o=protege(o,'_dark' in nom) if calme else o; o=o+rng.normal(0,grain,(H,W,1)).astype(np.float32); cv2.imwrite('img/'+nom+'.png',(np.clip(o,0,1)[...,::-1]*255+.5).astype(np.uint8))
+    return o*(1-Z[...,None])+r*Z[...,None]
+ZONE2=ss(38,104,y)*ss(292,264,y)      # la même, plus courte : laisse le dessin commencer sous les boutons ronds
+def fin(o,nom,grain=.006,calme=True,Z=ZONE):  # un grain très léger évite les bandes dans les dégradés
+    o=protege(o,'_dark' in nom,Z) if calme else o; o=o+rng.normal(0,grain,(H,W,1)).astype(np.float32); cv2.imwrite('img/'+nom+'.png',(np.clip(o,0,1)[...,::-1]*255+.5).astype(np.uint8))
 
 def aurore():
     for sombre in (True,False):
@@ -174,10 +175,135 @@ def ciel():
     b=grad([(0,'#9CC4F2'),(300,'#C2DDF8'),(844,'#EAF3FC')]); w1=noise(120,71,4); w2=noise(120,72,4); xx=(x+w1*22).astype(np.float32)*2; yy=(y+w2*14).astype(np.float32)*2
     c=cv2.remap(noise(118,73,6,1,1.9)+.35*noise(40,74,4,1,1.6),xx,yy,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT); m=ss(-.10,1.05,c+.30*np.sin(y/92+.4)); lum=np.clip(.5+(c-np.roll(blur(c,14),-18,0))*.55,0,1)
     b=mix(b,mix(np.full((H,W,3),hexc('#C9DAF0')),np.ones(3,np.float32),lum*1.25).astype(np.float32),m*.92); b=mix(b,hexc('#EFF5FC'),np.exp(-(((x-195)/185)**2+((y-185)/110)**2))*.42); fin(b,'ciel_light',.004)
-T=dict(aurore=aurore,lumiere=lumiere,soie=soie,halo=halo,papier=papier,eau=eau,volcans=volcans,ciel=ciel)
+# --- Deuxième tour (28/12/2026) : Aurore et Lumière redessinés, quatre idées à la place d'Eau. ---
+def etoiles(n,seed,bas,fort=.75):
+    s=np.zeros((H,W),np.float32); r=np.random.default_rng(seed)
+    for _ in range(n): cv2.circle(s,(int(r.integers(0,W)),int(r.integers(0,int(bas*2)))),int(r.choice([1,1,1,2])),float(r.uniform(.12,.85)),-1,cv2.LINE_AA)
+    return blur(s,.8)[...,None]*fort*np.array([.86,.92,1],np.float32)
+def crete1d(base,sommets,seed,rug):
+    xs=np.arange(W)/2; h=np.zeros(W)
+    for c,l,a in sommets: h=np.maximum(h,a*np.clip(1-np.abs(xs-c)/l,0,1)**1.12)
+    r=np.random.default_rng(seed); g=np.zeros(W)
+    for s,am in ((30,1.),(12,.55),(5,.32),(2,.16)): g+=cv2.GaussianBlur(r.standard_normal((1,W)).astype(np.float32),(0,0),s)[0]*np.sqrt(s*3.5)*am*rug
+    return base-h-g
+
+def aurore2():
+    # Trois voiles au bord net qui se replient, une ligne de montagnes et leur reflet dans un lac.
+    xs=x[0]; eau=360
+    def voile(base,pente,a1,l1,p1,a2,l2,p2,haut): e=base+pente*(xs-195)+a1*np.sin(xs/l1+p1)+a2*np.sin(xs/l2+p2); pli=np.gradient(e)*2; return e,pli,haut
+    V=[voile(309,.08,19,60,.3,6,23,1.,250),voile(206,-.38,26,74,2.2,8,27,.2,190),voile(74,.20,20,58,4.4,7,21,2.,130)]
+    for sombre in (True,False):
+        o=grad([(0,'#050B1C'),(230,'#0A1B30'),(360,'#12304A'),(844,'#050A14')] if sombre else [(0,'#DCE9F9'),(60,'#E6F0FB'),(230,'#ECF3FB'),(360,'#F6F5F6'),(844,'#EEF3FA')])
+        if sombre: o+=etoiles(240,4,300)
+        cs=[('#3BF0A6','#1FA6C4','#5B3FD6'),('#46E8C8','#3B82E0','#8A4BE0'),('#7CF29A','#2BB7A8','#3E5BD8')] if sombre else [('#5FD9B0','#8CCBEE','#C3B4F4'),('#74D6D0','#9DBDF3','#D3B4F0'),('#8FE0B4','#93D6E4','#B4C1F4')]
+        for (e,pli,haut),(c0,c1,c2) in zip(V[::-1],cs[::-1]):
+            d=e[None,:]-y; t=np.clip(d/haut,0,None); corps=ss(-.6,.9,d)*np.exp(-t*2.6)*(.42+.58*ss(-1.0,1.0,np.sin(xs/31+e/40)+pli*.35))[None,:]; bord=np.exp(-((d-1.2)/1.5)**2)
+            c=mix(mix(np.full((H,W,3),hexc(c0)),hexc(c1),t*2.4),hexc(c2),t*1.9-.5); I=np.clip(corps*(.80 if sombre else .62)+bord*(.50 if sombre else .22),0,1)
+            o=1-(1-o)*(1-c*I[...,None]) if sombre else mix(o,c,I)
+        ciel_=o.copy()
+        for base,som,seed,coul in [(344,[(60,92,40),(236,120,56),(350,90,42)],3,('#0E2438','#C9D9EC')),(362,[(-6,120,54),(150,96,30),(330,130,46),(402,80,60)],6,('#071320','#AFC4DE'))]:
+            m=np.clip((y-crete1d(base,som,seed,1.1)[None,:])*2+.5,0,1)[...,None]; o=o*(1-m)+hexc(coul[0 if sombre else 1])*m
+        k=int(eau*2); n=min(H-k,k); refl=o[k-n:k][::-1]; refl=blur(refl.copy(),5); dec=(np.sin(np.arange(n)/5.)*np.linspace(0,7,n)).astype(int)
+        for i in range(0,n): refl[i]=np.roll(refl[i],dec[i],0)
+        att=np.linspace(.50 if sombre else .7,.0,n)[:,None,None]; bas=o.copy(); bas[k:]=hexc('#050B15' if sombre else '#EEF3FA'); bas[k:k+n]=refl*att+bas[k:k+n]*(1-att); o[k:]=bas[k:]; o[k-1:k+1]+= .05
+        fin(o,'aurore2_'+('dark' if sombre else 'light'),Z=ZONE2)
+
+def lumiere2():
+    # Un lever de soleil en cercles découpés : la lumière part du bas et s'éteint vers le haut.
+    cx,cy=195,372; r=np.sqrt((x-cx)**2+(y-cy)**2); R=[58,100,146,196,250,308,372,444,526,620]
+    for sombre in (True,False):
+        P=['#7E3B22','#74322A','#642A33','#50243A','#3B1F3E','#29193A','#1B1431','#120F27','#0C0B1E','#090918','#070814'] if sombre else ['#FFD08F','#FFDCAD','#FFEAD2','#FFF0E0','#FDF3EA','#F8F2EE','#EDF0F4','#E4EDF8','#DBE9FA','#D3E4FA','#CDE0F9']
+        o=np.zeros((H,W,3),np.float32)+hexc(P[-1])
+        for i in range(len(R)-1,-1,-1):
+            q=R[i]; m=ss(q+.6,q-.6,r); om=np.exp(-np.clip(r-q,0,None)/(9+i*1.2)); haut=ss(cy+40,cy-q,y)
+            o*=(1-(.34 if sombre else .055)*om*(r>q))[...,None]; coul=mix(np.full((H,W,3),hexc(P[i])),hexc(P[max(0,i-1)]),ss(q,q-46,r)*.55); o=o*(1-m[...,None])+coul*m[...,None]
+            tr=np.exp(-((r-q+.9)/.85)**2)*(.25+.75*haut)*(1 if i<7 else .6); o=1-(1-o)*(1-tr[...,None]*(hexc('#FFB070') if sombre else np.ones(3,np.float32))*((.62*np.exp(-i/3.4)+.05) if sombre else .75))
+        k=int(cy*2); n=H-k; mer=hexc('#08070F' if sombre else '#F7F1EC'); src=o[np.clip(k-1-(np.arange(n)*.92).astype(int),0,H-1)]; q=np.random.default_rng(6); s=np.zeros((n,W),np.float32); yy=6.
+        while yy<n:      # le reflet : des bandes de plus en plus larges et espacées
+            f=yy/n; l=(64+f*250)*q.uniform(.55,1.15); c=195+q.normal(0,10+f*36); hh=2.2+f*15; cv2.ellipse(s,(int(c*2),int(yy)),(int(l*2),max(1,int(hh))),0,0,360,float(q.uniform(.55,1)),-1,cv2.LINE_AA); yy+=hh*q.uniform(2.1,3.0)
+        s=cv2.GaussianBlur(s,(0,0),1.1)[...,None]*np.linspace(1,.12,n)[:,None,None]; fond=np.zeros((n,W,3),np.float32)+mer; fond=fond*(1-.30*np.linspace(1,0,n)[:,None,None]**2)+src*.30*np.linspace(1,0,n)[:,None,None]**2; o[k:]=fond*(1-s*.72)+src*s*.72; o[k-2:k]=1-(1-o[k-2:k])*(1-np.exp(-((x[k-2:k]-cx)/150)**2)[...,None]*(hexc('#FFB070')*.5 if sombre else .6))
+        o*=(1+noise(1.6,60,1)*.010)[...,None]; fin(o,'lumiere2_'+('dark' if sombre else 'light'),.004,calme=sombre,Z=ZONE2)
+
+def origami(acc=None,suf=''):
+    # Une feuille pliée : chaque facette prend la lumière à sa façon. Suit la couleur choisie.
+    a=acc or ('#0A1330','#2A48A6','#F6F8FE','#A9BDF6'); r=np.random.default_rng(23); pts=[]
+    for j in range(-1,10):
+        for i in range(-1,5): pts.append(((i+.5*(j%2))*112+r.uniform(-30,30)-10,j*104+r.uniform(-28,28)-20,r.uniform(-1,1)))
+    pts=np.array(pts,np.float32); sub=cv2.Subdiv2D((-400,-400,1400,2000)); [sub.insert((float(p[0]),float(p[1]))) for p in pts]; T3=[]
+    for t in sub.getTriangleList():
+        q=t.reshape(3,2); k=[int(np.argmin(((pts[:,:2]-v)**2).sum(1))) for v in q]
+        if all(((pts[i,:2]-v)**2).sum()<1 for i,v in zip(k,q)): T3.append(k)
+    for sombre in (True,False):
+        c0,c1=(hexc(a[0]),hexc(a[1])) if sombre else (hexc(a[2]),hexc(a[3])); o=np.zeros((H,W,3),np.float32)+c0; pli=np.zeros((H,W),np.float32); noir=np.zeros((H,W),np.float32)
+        for k in T3:
+            p=np.stack([pts[i]*np.array([1,1,46]) for i in k]); n=np.cross(p[1]-p[0],p[2]-p[0]); n=n/np.linalg.norm(n); n=n if n[2]>0 else -n; l=float(np.clip(n@np.array([-.52,-.60,.61]),0,1)); c=p.mean(0)
+            d=np.hypot((c[0]-195)/230,(c[1]-150)/120); v=(l**1.5)*(.30+.70*np.clip(d-.2,0,1)); w=(.86*float(np.clip(1.55-np.hypot((c[0]-195)/215,(c[1]-172)/128),0,1))); coul=c0*(1-v)+c1*v if sombre else c0*(1-(1-v2)*.95)+c1*(1-v2)*.95 if (v2:=min(1,l*1.12)+(1-min(1,l*1.12))*w) is not None else c0
+            poly=(p[:,:2]*2).astype(np.int32); cv2.fillConvexPoly(o,poly,[float(z) for z in coul],cv2.LINE_AA)
+            for i in range(3): cv2.line(pli,tuple(int(z) for z in poly[i]),tuple(int(z) for z in poly[(i+1)%3]),1.,1,cv2.LINE_AA)
+        o+=blur(pli,.9)[...,None]*(hexc(a[1])*.30 if sombre else .10); o*=(1-(.10 if sombre else .02)*blur(np.roll(pli,3,0),3))[...,None]*(1+noise(1.6,60,1)*.012)[...,None]
+        bas=hexc(a[0])*.7 if sombre else hexc('#F1F4FC'); o=mix(o,bas,ss(430,830,y)*(.72 if sombre else .6)); fin(o,'origami_'+('dark' if sombre else 'light')+suf,.004,calme=sombre)
+
+def dunes():
+    # Des dunes : une arête en S sur chacune, un côté au soleil, l'autre à l'ombre.
+    D=[(292,22,150,.4,250,.25),(336,30,120,2.6,96,-.35),(394,40,170,4.4,300,.4),(484,48,150,1.2,130,-.3),(596,60,190,3.0,280,.35),(726,60,170,5.2,90,-.3)]
+    for sombre in (True,False):
+        if sombre: o=grad([(0,'#070B1C'),(150,'#0E1533'),(300,'#2A2650')])+etoiles(150,8,190); L=['#4A3A55','#54403F','#4E3A36','#402F31','#30262B','#221C24']; S=['#231F42','#1D1B3C','#181732','#141329','#100F21','#0C0C1A']; br=hexc('#3A3260')
+        else: o=grad([(0,'#D9E8F8'),(60,'#E4EFF9'),(150,'#EEF2F5'),(300,'#FBEEDF')]); L=['#FBEBDA','#F8DDBD','#F8DDBE','#FAE4CB','#FBEBD9','#FCF1E4']; S=['#F4DCC9','#E6BD9F','#E6C0A3','#EDD0B8','#F3DECC','#F7E8DB']; br=hexc('#FBE9DA')
+        if not sombre: o=mix(o,hexc('#FFF7E6'),np.exp(-(((x-318)/26)**2+((y-70)/26)**2)**2)*.9)
+        else: o=mix(o,hexc('#F3E7D2'),ss(17.4,16.2,np.hypot(x-322,y-74))*ss(14.5,17.5,np.hypot(x-314,y-69))*.8)
+        for i,(b,am,l,ph,sx,cou) in enumerate(D):
+            xs=x[0]; prof=b-am*np.exp(-((xs-sx)/l)**2)-8*np.sin(xs/88+ph)-3*np.sin(xs/37+ph*2); m=np.clip((y-prof[None,:])*2+.5,0,1); py=y-prof[None,:]
+            ar=sx+cou*py*1.35+26*np.sin(py/46+ph)*ss(0,60,py); d=x-ar; om=ss(-1.2,1.2,d); lit=np.clip(1-np.abs(np.minimum(d,0))/230,.45,1)
+            rid=np.sin((py*1.0+d*.42+noise(70,90+i,2)*9)*1.05)*.5; tex=1+rid*(.055 if sombre else .018)*(1-om)*np.clip(py/40,0,1)
+            c=mix(np.full((H,W,3),hexc(S[i])),hexc(L[i]),(1-om)*lit)*tex[...,None]; c=mix(c,hexc(S[i])*(.72 if sombre else .97),om*np.exp(-np.clip(d,0,None)/70)*.7); c=mix(c,br,np.exp(-py/26)*(.30 if i<3 else .1))
+            cr=np.exp(-(d/1.1)**2)*np.clip(py/8,0,1)*np.exp(-py/170); c=1-(1-c)*(1-cr[...,None]*(.20 if sombre else .35)); o=o*(1-m[...,None])+c*m[...,None]
+        fin(o,'dunes_'+('dark' if sombre else 'light'),.006,calme=sombre,Z=ZONE2)
+
+def foret():
+    # Une forêt de sapins dans la brume, plan après plan.
+    r=np.random.default_rng(5)
+    def rang(base,ht,pas,pente,seed):
+        q=np.random.default_rng(seed); m=np.zeros((H,W),np.float32); px=-20.
+        cv2.fillPoly(m,[np.array([[0,H]]+[[int(v*2),int((base+pente*np.sin(v/90+seed)*18+6)*2)] for v in range(0,396,6)]+[[W,H]],np.int32)],1.)
+        while px<410:
+            h=ht*q.uniform(.55,1.15); b=base+pente*np.sin(px/90+seed)*18+8; w=h*q.uniform(.17,.23); n=max(7,int(h/6)); g=[]; dr=[]
+            for k in range(n+1):
+                f=k/n; ww=w*(f**.85)*(1+.10*q.standard_normal()); yy=b-h+f*h; g.append((px-ww,yy+h/n*.55)); g.append((px-ww*.52,yy+h/n*.42)); dr.append((px+ww*(1+.08*q.standard_normal()),yy+h/n*.55)); dr.append((px+ww*.52,yy+h/n*.42))
+            cv2.fillPoly(m,[(np.array([(px,b-h-3)]+g+dr[::-1])*4).astype(np.int32)//2],1.,cv2.LINE_AA); px+=pas*q.uniform(.55,1.25)
+        return m
+    P=[(304,30,9,.6,1),(338,50,14,.9,2),(386,74,22,1.0,3),(462,112,34,1.1,4),(580,160,52,1.2,6),(736,210,78,1.1,7)]; M=[rang(*p) for p in P]
+    for sombre in (True,False):
+        if sombre: o=grad([(0,'#06121A'),(140,'#0B2229'),(300,'#1C454A'),(370,'#24504F')])+etoiles(130,9,160,.6); C=['#1D4448','#163A3D','#102E31','#0B2326','#07191C','#051114']; br=hexc('#2C5C5B')
+        else: o=grad([(0,'#DBECEE'),(60,'#E3F0F0'),(140,'#EAF3F1'),(300,'#F5F6EE'),(370,'#F6F3E6')]); C=['#C3DAD6','#AFCDC8','#9CC0B8','#B5D1C9','#CFE2DB','#E4EFEA']; br=hexc('#F1F5EE')
+        if sombre: o=1-(1-o)*(1-np.exp(-(((x-86)/170)**2+((y-262)/90)**2))[...,None]*hexc('#3E7F78')*.45)
+        for i,(p,m) in enumerate(zip(P,M)):
+            pr=np.clip((y-(p[0]-p[1]*.6))/(p[1]*1.15),0,1); c=mix(np.full((H,W,3),hexc(C[i])),br,pr**1.6*(.72-.10*i)*(1+.25*noise(120,30+i,2))); o=o*(1-m[...,None])+c*m[...,None]
+        fin(o,'foret_'+('dark' if sombre else 'light'),.005,Z=ZONE2)
+
+def orbite():
+    # La Terre vue d'en haut : l'atmosphère en arc, et les villes la nuit ou les nuages le jour.
+    cx,cy,R=236,864,566; dx,dy=x-cx,y-cy; r=np.hypot(dx,dy); h=r-R; ang=np.arctan2(dx,-dy); sol=np.exp(-((ang-.36)/.24)**2); nz=np.sqrt(np.clip(1-(r/R)**2,0,1)); u=dx/(1+nz*.6); v=dy/(1+nz*.6)
+    n=noise(120,61,6); n2=noise(34,62,4); terre=ss(-.15,.25,n)
+    for sombre in (True,False):
+        o=grad([(0,'#04060F'),(300,'#060B1B'),(844,'#04060E')] if sombre else [(0,'#D6E6FB'),(60,'#DFECFC'),(260,'#EDF5FE'),(844,'#EEF5FC')])
+        if sombre: o+=etoiles(330,14,330)*(h>0)[...,None]
+        air=np.where(h>0,np.exp(-h/15),0)*(.45+.55*sol)+np.where(h>0,np.exp(-h/62),0)*.20*(.4+.9*sol); fil=np.exp(-((h-1)/1.6)**2)*(.45+.75*sol)
+        if sombre:
+            S=mix(np.full((H,W,3),hexc('#050A18')),hexc('#0B1A33'),terre); S=S+np.clip(n2,0,2)[...,None]*.018; b=np.exp(np.clip(h,-400,0)/30)*(.5+.6*sol); S=1-(1-S)*(1-np.clip(b,0,1)[...,None]*np.array([.09,.30,.66],np.float32))
+            q=np.random.default_rng(77); V=np.zeros((H,W),np.float32); dens=np.clip(terre*np.clip(noise(46,63,4)-.15,0,2),0,1.6)
+            for _ in range(26000):
+                a,c=int(q.integers(0,W)),int(q.integers(520,H))
+                if q.random()<dens[c,a]*1.5*min(1,max(0,-h[c,a])/40): V[c,a]=max(V[c,a],q.random()**2.2*2.2+.2)
+            vil=blur(V,.7)*1.5+blur(V,4)*2.0; S=1-(1-S)*(1-np.clip(vil[...,None]*np.array([1.,.70,.36],np.float32)*(1-.7*ss(330,720,y))[...,None],0,.8)); m=ss(.7,-.7,h)[...,None]
+            o=o*(1-m)+S*m; o=1-(1-o)*(1-np.clip(1.25*air[...,None]*np.array([.16,.42,.95],np.float32)+fil[...,None]*np.array([.62,.82,1.],np.float32)*.85,0,1)*np.maximum(1-m,fil[...,None])); g=np.exp(-(((x-(cx+np.sin(.36)*R))/34)**2+((y-(cy-np.cos(.36)*R))/17)**2)); o=1-(1-o)*(1-g[...,None]*np.array([.75,.80,.85],np.float32))
+        else:
+            S=mix(np.full((H,W,3),hexc('#8FBDF0')),hexc('#A9D3D6'),terre*.75); nu=ss(-.05,1.1,noise(95,64,6,1,1.7)+.35*n2); S=mix(S,np.ones(3,np.float32),nu*.9); S=mix(S,hexc('#E3F0FE'),np.exp(np.clip(h,-400,0)/42)*.75); m=ss(.7,-.7,h)[...,None]
+            o=o*(1-m)+S*m; o=mix(o,np.ones(3,np.float32),np.clip(np.where(h>0,np.exp(-h/20),0)*.7+fil*.5,0,.95)); o=mix(o,hexc('#EEF5FC'),ss(360,820,y)*.72)
+        fin(o,'orbite_'+('dark' if sombre else 'light'),.004,Z=ZONE2)
+T=dict(aurore=aurore,lumiere=lumiere,soie=soie,halo=halo,papier=papier,eau=eau,volcans=volcans,ciel=ciel,aurore2=aurore2,lumiere2=lumiere2,origami=origami,dunes=dunes,foret=foret,orbite=orbite)
 TEINTES={'rose':(('#F08BB4','#C2356F'),('#22091A','#682243','#FDF3F7','#EFB3CB')),'vert':(('#62C98F','#1C7A48'),('#051A0D','#184C32','#F2FAF5','#A3D9BA')),'graphite':(('#AEB6C2','#4A5361'),('#0D1014','#343A45','#F5F6F8','#BFC5CF'))}
 if sys.argv[1:]==['teintes']:
-    for k,(h,p) in TEINTES.items(): halo(h,'_'+k); papier(p,'_'+k)
+    for k,(h,p) in TEINTES.items(): halo(h,'_'+k); papier(p,'_'+k); origami(p,'_'+k)
     sys.exit()
 if __name__=='__main__':
     for k in (sys.argv[1:] or T): T[k](); print(k)
