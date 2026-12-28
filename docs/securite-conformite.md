@@ -78,7 +78,9 @@ Points à surveiller :
 5. GitHub (gratuit pour un dépôt public) : activer les alertes Dependabot et l'analyse des secrets (« Secret scanning » avec « Push protection »).
 6. Restreindre la clé d'API Firebase aux adresses de l'appli dans Google Cloud (déjà noté).
 7. App Check : d'abord en mode « surveillance » seulement. L'imposer bloquerait toutes les versions installées qui ne l'ont pas : contraire à la règle n°1 tant que des anciennes versions circulent.
-8. Vérifier la longueur du mot de passe de la clé de signature.
+8. ✅ (28/12/2026) Mot de passe de la clé de signature : 32 caractères au hasard. Reste : qu'il l'ait bien rangé dans son gestionnaire de mots de passe.
+8 bis. Validation en deux étapes sur ses comptes Google, GitHub et OVH, codes de secours rangés ailleurs que sur le téléphone.
+8 ter. Plan en cas de problème : panne, fuite de données (déclaration à la CNIL sous 72 h, article 33 du RGPD), mise à jour ratée.
 
 **Avant un lancement public** (obligatoire, en plus de `docs/en-reflexion.md`) :
 9. ✅ (patch 15, `src/textes.js`) Politique de confidentialité, conditions et mentions légales ; reste le nom de l'éditeur et la région (voir plus haut) ; formulaire « Sécurité des données » sur le Play Store.
