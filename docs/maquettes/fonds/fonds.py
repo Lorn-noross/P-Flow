@@ -175,7 +175,7 @@ def ciel():
     b=grad([(0,'#9CC4F2'),(300,'#C2DDF8'),(844,'#EAF3FC')]); w1=noise(120,71,4); w2=noise(120,72,4); xx=(x+w1*22).astype(np.float32)*2; yy=(y+w2*14).astype(np.float32)*2
     c=cv2.remap(noise(118,73,6,1,1.9)+.35*noise(40,74,4,1,1.6),xx,yy,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT); m=ss(-.10,1.05,c+.30*np.sin(y/92+.4)); lum=np.clip(.5+(c-np.roll(blur(c,14),-18,0))*.55,0,1)
     b=mix(b,mix(np.full((H,W,3),hexc('#C9DAF0')),np.ones(3,np.float32),lum*1.25).astype(np.float32),m*.92); b=mix(b,hexc('#EFF5FC'),np.exp(-(((x-195)/185)**2+((y-185)/110)**2))*.42); fin(b,'ciel_light',.004)
-# --- Deuxième tour (28/12/2026) : Aurore et Lumière redessinés, quatre idées à la place d'Eau. ---  Orbite : dossier orbite/
+# --- Deuxième tour (28/12/2026) : Aurore et Lumière redessinés, quatre idées à la place d'Eau. ---
 def etoiles(n,seed,bas,fort=.75):
     s=np.zeros((H,W),np.float32); r=np.random.default_rng(seed)
     for _ in range(n): cv2.circle(s,(int(r.integers(0,W)),int(r.integers(0,int(bas*2)))),int(r.choice([1,1,1,2])),float(r.uniform(.12,.85)),-1,cv2.LINE_AA)
