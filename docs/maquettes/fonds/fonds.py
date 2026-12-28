@@ -175,7 +175,7 @@ def ciel():
     b=grad([(0,'#9CC4F2'),(300,'#C2DDF8'),(844,'#EAF3FC')]); w1=noise(120,71,4); w2=noise(120,72,4); xx=(x+w1*22).astype(np.float32)*2; yy=(y+w2*14).astype(np.float32)*2
     c=cv2.remap(noise(118,73,6,1,1.9)+.35*noise(40,74,4,1,1.6),xx,yy,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT); m=ss(-.10,1.05,c+.30*np.sin(y/92+.4)); lum=np.clip(.5+(c-np.roll(blur(c,14),-18,0))*.55,0,1)
     b=mix(b,mix(np.full((H,W,3),hexc('#C9DAF0')),np.ones(3,np.float32),lum*1.25).astype(np.float32),m*.92); b=mix(b,hexc('#EFF5FC'),np.exp(-(((x-195)/185)**2+((y-185)/110)**2))*.42); fin(b,'ciel_light',.004)
-# --- Deuxième tour (28/12/2026) : Aurore et Lumière redessinés, quatre idées à la place d'Eau. ---
+# --- Deuxième tour (28/12/2026) : Aurore et Lumière redessinés, quatre idées à la place d'Eau. ---  Orbite : dossier orbite/
 def etoiles(n,seed,bas,fort=.75):
     s=np.zeros((H,W),np.float32); r=np.random.default_rng(seed)
     for _ in range(n): cv2.circle(s,(int(r.integers(0,W)),int(r.integers(0,int(bas*2)))),int(r.choice([1,1,1,2])),float(r.uniform(.12,.85)),-1,cv2.LINE_AA)
@@ -280,27 +280,7 @@ def foret():
             pr=np.clip((y-(p[0]-p[1]*.6))/(p[1]*1.15),0,1); c=mix(np.full((H,W,3),hexc(C[i])),br,pr**1.6*(.72-.10*i)*(1+.25*noise(120,30+i,2))); o=o*(1-m[...,None])+c*m[...,None]
         fin(o,'foret_'+('dark' if sombre else 'light'),.005,Z=ZONE2)
 
-def orbite():
-    # La Terre vue d'en haut : l'atmosphère en arc, et les villes la nuit ou les nuages le jour.
-    cx,cy,R=236,864,566; dx,dy=x-cx,y-cy; r=np.hypot(dx,dy); h=r-R; ang=np.arctan2(dx,-dy); sol=np.exp(-((ang-.36)/.24)**2); nz=np.sqrt(np.clip(1-(r/R)**2,0,1)); u=dx/(1+nz*.6); v=dy/(1+nz*.6)
-    n=noise(120,61,6); n2=noise(34,62,4); terre=ss(-.15,.25,n)
-    for sombre in (True,False):
-        o=grad([(0,'#04060F'),(300,'#060B1B'),(844,'#04060E')] if sombre else [(0,'#D6E6FB'),(60,'#DFECFC'),(260,'#EDF5FE'),(844,'#EEF5FC')])
-        if sombre: o+=etoiles(330,14,330)*(h>0)[...,None]
-        air=np.where(h>0,np.exp(-h/15),0)*(.45+.55*sol)+np.where(h>0,np.exp(-h/62),0)*.20*(.4+.9*sol); fil=np.exp(-((h-1)/1.6)**2)*(.45+.75*sol)
-        if sombre:
-            S=mix(np.full((H,W,3),hexc('#050A18')),hexc('#0B1A33'),terre); S=S+np.clip(n2,0,2)[...,None]*.018; b=np.exp(np.clip(h,-400,0)/30)*(.5+.6*sol); S=1-(1-S)*(1-np.clip(b,0,1)[...,None]*np.array([.09,.30,.66],np.float32))
-            q=np.random.default_rng(77); V=np.zeros((H,W),np.float32); dens=np.clip(terre*np.clip(noise(46,63,4)-.15,0,2),0,1.6)
-            for _ in range(26000):
-                a,c=int(q.integers(0,W)),int(q.integers(520,H))
-                if q.random()<dens[c,a]*1.5*min(1,max(0,-h[c,a])/40): V[c,a]=max(V[c,a],q.random()**2.2*2.2+.2)
-            vil=blur(V,.7)*1.5+blur(V,4)*2.0; S=1-(1-S)*(1-np.clip(vil[...,None]*np.array([1.,.70,.36],np.float32)*(1-.7*ss(330,720,y))[...,None],0,.8)); m=ss(.7,-.7,h)[...,None]
-            o=o*(1-m)+S*m; o=1-(1-o)*(1-np.clip(1.25*air[...,None]*np.array([.16,.42,.95],np.float32)+fil[...,None]*np.array([.62,.82,1.],np.float32)*.85,0,1)*np.maximum(1-m,fil[...,None])); g=np.exp(-(((x-(cx+np.sin(.36)*R))/34)**2+((y-(cy-np.cos(.36)*R))/17)**2)); o=1-(1-o)*(1-g[...,None]*np.array([.75,.80,.85],np.float32))
-        else:
-            S=mix(np.full((H,W,3),hexc('#8FBDF0')),hexc('#A9D3D6'),terre*.75); nu=ss(-.05,1.1,noise(95,64,6,1,1.7)+.35*n2); S=mix(S,np.ones(3,np.float32),nu*.9); S=mix(S,hexc('#E3F0FE'),np.exp(np.clip(h,-400,0)/42)*.75); m=ss(.7,-.7,h)[...,None]
-            o=o*(1-m)+S*m; o=mix(o,np.ones(3,np.float32),np.clip(np.where(h>0,np.exp(-h/20),0)*.7+fil*.5,0,.95)); o=mix(o,hexc('#EEF5FC'),ss(360,820,y)*.72)
-        fin(o,'orbite_'+('dark' if sombre else 'light'),.004,Z=ZONE2)
-T=dict(aurore=aurore,lumiere=lumiere,soie=soie,halo=halo,papier=papier,eau=eau,volcans=volcans,ciel=ciel,aurore2=aurore2,lumiere2=lumiere2,origami=origami,dunes=dunes,foret=foret,orbite=orbite)
+T=dict(aurore=aurore,lumiere=lumiere,soie=soie,halo=halo,papier=papier,eau=eau,volcans=volcans,ciel=ciel,aurore2=aurore2,lumiere2=lumiere2,origami=origami,dunes=dunes,foret=foret)
 TEINTES={'rose':(('#F08BB4','#C2356F'),('#22091A','#682243','#FDF3F7','#EFB3CB')),'vert':(('#62C98F','#1C7A48'),('#051A0D','#184C32','#F2FAF5','#A3D9BA')),'graphite':(('#AEB6C2','#4A5361'),('#0D1014','#343A45','#F5F6F8','#BFC5CF'))}
 if sys.argv[1:]==['teintes']:
     for k,(h,p) in TEINTES.items(): halo(h,'_'+k); papier(p,'_'+k); origami(p,'_'+k)
